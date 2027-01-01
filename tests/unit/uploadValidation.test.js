@@ -328,3 +328,11 @@ describe('Upload Validation', () => {
     });
   });
 });
+
+test('service image picker policy matches allowed types and the effective processor ceiling', () => {
+  const limits = uploadValidation.getUploadLimits();
+  const policy = uploadValidation.getSupplierImageUploadPolicy();
+  expect(policy.allowedTypes).toEqual(limits.allowedTypes);
+  expect(policy.maxBytes).toBe(Math.min(limits.maxFileSizes.supplier, uploadValidation.MAX_PROCESS_IMAGE_BYTES));
+  expect(policy.allowedFormats).toHaveLength(policy.allowedTypes.length);
+});

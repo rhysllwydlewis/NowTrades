@@ -5,6 +5,7 @@
   let allSuppliers = [];
   // Keep pending files and asynchronous callbacks tied to the editor that owns them.
   let activeDraft = {};
+  let imageUploadPolicy = null;
   let currentFilter = 'all'; // Track current filter state
   const activeOnly = new URLSearchParams(window.location.search).get('state') === 'active';
   // 221 packages used to be drawn at once; now 50 a page, with Previous / Next under the table
@@ -241,6 +242,49 @@
     });
   }
 
+  async function loadImageUploadPolicy() {
+    const input = document.getElementById('imageFileInput');
+    const label = document.getElementById('serviceImagePolicy');
+    try {
+      const { policy } = await api('/api/admin/packages/image-upload-policy');
+      if (!Array.isArray(policy?.allowedTypes) || !policy.allowedTypes.length ||
+          !policy.allowedTypes.every(type => typeof type === 'string' && type.startsWith('image/')) ||
+          !Array.isArray(policy.allowedFormats) || policy.allowedFormats.length !== policy.allowedTypes.length ||
+          !policy.allowedFormats.every(format => typeof format === 'string' && format.trim()) ||
+          !Number.isSafeInteger(policy.maxBytes) || policy.maxBytes <= 0) {
+        throw new Error('Upload policy unavailable');
+      }
+      imageUploadPolicy = policy;
+      input.accept = policy.allowedTypes.join(',');
+      input.disabled = false;
+      document.getElementById('imageUploadZone').setAttribute('aria-disabled', 'false');
+      document.getElementById('changeImageBtn').disabled = false;
+      label.textContent = `Supports: ${policy.allowedFormats.join(', ')} (max ${policy.maxBytes / 1024 / 1024}MB)`;
+    } catch {
+      label.textContent = 'Image upload unavailable. Refresh to retry.';
+    }
+  }
+
+  function resetImageSelectionError() {
+    delete activeDraft.imageSelectionError;
+    const status = document.getElementById('serviceImageSelectionStatus');
+    status.textContent = '';
+    status.hidden = true;
+    document.getElementById('serviceImageKeepBtn').hidden = true;
+  }
+
+  function refuseImageSelection(message) {
+    activeDraft.imageSelectionError = message;
+    const status = document.getElementById('serviceImageSelectionStatus');
+    status.textContent = message;
+    status.hidden = false;
+    const keepButton = document.getElementById('serviceImageKeepBtn');
+    keepButton.textContent = activeDraft.file ? 'Keep selected image' : 'Keep image unchanged';
+    keepButton.hidden = false;
+    document.getElementById('imageFileInput').value = '';
+    notifyError(message);
+  }
+
   function setupImageUpload() {
     const uploadZone = document.getElementById('imageUploadZone');
     const fileInput = document.getElementById('imageFileInput');
@@ -248,7 +292,7 @@
 
     // Click to upload
     uploadZone.addEventListener('click', e => {
-      if (e.target !== changeBtn && !changeBtn.contains(e.target)) {
+      if (imageUploadPolicy && e.target !== changeBtn && !changeBtn.contains(e.target)) {
         fileInput.click();
       }
     });
@@ -258,7 +302,7 @@
         return;
       }
       event.preventDefault();
-      if (!event.repeat) {
+      if (imageUploadPolicy && !event.repeat) {
         fileInput.click();
       }
     });
@@ -274,30 +318,37 @@
     // Drag and drop
     uploadZone.addEventListener('dragover', e => {
       e.preventDefault();
+      if (!imageUploadPolicy) {
+        return;
+      }
       uploadZone.style.borderColor = '#3b82f6';
       uploadZone.style.background = '#eff6ff';
     });
 
     uploadZone.addEventListener('dragleave', e => {
       e.preventDefault();
+      if (!imageUploadPolicy) {
+        return;
+      }
       uploadZone.style.borderColor = '#d4d4d8';
       uploadZone.style.background = '#fafafa';
     });
 
     uploadZone.addEventListener('drop', e => {
       e.preventDefault();
+      if (!imageUploadPolicy) {
+        return;
+      }
       uploadZone.style.borderColor = '#d4d4d8';
       uploadZone.style.background = '#fafafa';
 
       const file = e.dataTransfer.files[0];
-      if (file?.type.startsWith('image/')) {
+      if (file) {
         handleImageFile(file);
-      } else {
-        if (typeof Toast !== 'undefined') {
-          Toast.error('Please drop an image file');
-        }
       }
     });
+
+    document.getElementById('serviceImageKeepBtn').addEventListener('click', resetImageSelectionError);
 
     // Change image button
     changeBtn.addEventListener('click', e => {
@@ -311,29 +362,26 @@
    * @param {File} file - The selected image file
    *
    * Validates:
-   * - File type must be an image
-   * - File size must be under 5MB (aligns with backend 10MB limit)
+   * - File type and size must match the server-provided image policy
    *
    * On success:
    * - Keeps the file with the editor that selected it
    * - Creates and displays a preview using FileReader
    */
   function handleImageFile(file) {
-    // Validate file size (5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      if (typeof Toast !== 'undefined') {
-        Toast.error('Image size must be less than 5MB');
-      }
+    if (!imageUploadPolicy) {
+      refuseImageSelection('Image upload unavailable. Refresh to retry.');
       return;
     }
-
-    // Validate file type
-    if (!file.type.startsWith('image/')) {
-      if (typeof Toast !== 'undefined') {
-        Toast.error('Please select an image file');
-      }
+    if (!imageUploadPolicy.allowedTypes.includes(file.type)) {
+      refuseImageSelection(`Select ${imageUploadPolicy.allowedFormats.join(', ')}.`);
       return;
     }
+    if (!file.size || file.size > imageUploadPolicy.maxBytes) {
+      refuseImageSelection(`Select a non-empty image no larger than ${imageUploadPolicy.maxBytes / 1024 / 1024}MB.`);
+      return;
+    }
+    resetImageSelectionError();
 
     const draft = activeDraft;
     draft.file = file;
@@ -399,6 +447,7 @@
     }
 
     activeDraft = { imageUrl: pkg.image };
+    resetImageSelectionError();
     document.getElementById('imageFileInput').value = '';
     setEditingIdentity(pkg);
     document.getElementById('packageTitle').value = pkg.title || '';
@@ -547,6 +596,7 @@
     document.getElementById('packageForm').reset();
     document.getElementById('packageId').value = '';
     activeDraft = {};
+    resetImageSelectionError();
 
     // Show the dropdown and hide read-only supplier display
     const supplierSelect = document.getElementById('packageSupplierId');
@@ -727,6 +777,10 @@
       return;
     }
     const draft = activeDraft;
+    if (draft.imageSelectionError) {
+      notifyError('Choose a supported image or keep the previous image before saving.');
+      return;
+    }
     const id = document.getElementById('packageId').value;
     const isEditing = Boolean(id);
 
@@ -807,6 +861,7 @@
       document.getElementById('activeServicesNote').hidden = false;
     }
     setupImageUpload();
+    loadImageUploadPolicy();
     // Both lists are needed before a link from another page can pick a supplier or a package
     Promise.all([loadPackages(), loadSuppliers()]).then(applyDeepLink);
 

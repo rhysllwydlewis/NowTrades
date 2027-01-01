@@ -170,6 +170,64 @@ describe('Photo Upload — Input Validation (unit)', () => {
     });
   });
 
+  it.each([
+    { supplierMb: '10', processorBound: true },
+    { supplierMb: '3', processorBound: false },
+  ])(
+    'advertised supplier image limit matches the unchanged processor and configured size rule ($supplierMb MiB)',
+    async ({ supplierMb, processorBound }) => {
+      const previousLimit = process.env.MAX_FILE_SIZE_SUPPLIER_MB;
+      process.env.MAX_FILE_SIZE_SUPPLIER_MB = supplierMb;
+      try {
+        const policyModule = jest.requireActual('../../utils/uploadValidation');
+        const policy = policyModule.getSupplierImageUploadPolicy();
+        const validation = require('../../utils/uploadValidation').validateUpload;
+        const stopBeforeProcessing = 'Fixture stopped before image processing';
+        // Preserve the actual supplier byte-size decision at the processing
+        // boundary. Deliberately stop the fixture before any image or storage work.
+        validation.mockImplementation(async (buffer, context) => {
+          const size = policyModule.validateFileSize(buffer.length, context);
+          return {
+            valid: false,
+            errors: [size.valid ? stopBeforeProcessing : size.error],
+            details: { size },
+          };
+        });
+        expect(policy.maxBytes).toBe((processorBound ? 5 : 3) * 1024 * 1024);
+        await expect(
+          photoUpload.processAndSaveImage(Buffer.alloc(policy.maxBytes), 'fixture.jpg', 'supplier')
+        ).rejects.toMatchObject({ name: 'ValidationError', message: stopBeforeProcessing });
+        expect(validation).toHaveBeenCalledTimes(1);
+        validation.mockClear();
+
+        const overPolicy = photoUpload.processAndSaveImage(
+          Buffer.alloc(policy.maxBytes + 1), 'fixture.jpg', 'supplier'
+        );
+        if (processorBound) {
+          await expect(overPolicy).rejects.toMatchObject({
+            name: 'ValidationError',
+            message: expect.stringContaining('File too large'),
+          });
+          expect(validation).not.toHaveBeenCalled();
+        } else {
+          await expect(overPolicy).rejects.toMatchObject({
+            name: 'ValidationError',
+            message: expect.stringContaining('File size exceeds limit'),
+          });
+          expect(validation).toHaveBeenCalledTimes(1);
+        }
+        expect(require('../../db').isMongoAvailable).not.toHaveBeenCalled();
+        expect(require('sharp')).not.toHaveBeenCalled();
+      } finally {
+        if (previousLimit === undefined) {
+          delete process.env.MAX_FILE_SIZE_SUPPLIER_MB;
+        } else {
+          process.env.MAX_FILE_SIZE_SUPPLIER_MB = previousLimit;
+        }
+      }
+    }
+  );
+
   it('rejects non-Buffer input with ValidationError', async () => {
     await expect(photoUpload.processAndSaveImage('not-a-buffer', 'test.jpg')).rejects.toMatchObject(
       { name: 'ValidationError' }
