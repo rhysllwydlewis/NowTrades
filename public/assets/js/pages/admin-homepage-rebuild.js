@@ -486,8 +486,8 @@
       if (currentIndex === -1 || targetIndex < 0 || targetIndex >= orderedItems.length) {
         return;
       }
-      const [item] = orderedItems.splice(currentIndex, 1);
-      orderedItems.splice(targetIndex, 0, item);
+      const [movedItem] = orderedItems.splice(currentIndex, 1);
+      orderedItems.splice(targetIndex, 0, movedItem);
       library.hero = {
         ...(library.hero || {}),
         order: orderedItems.map(item => item.id),

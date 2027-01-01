@@ -65,7 +65,7 @@ const inTurn = task => {
 
 // Compare the actual stored version, not a manager reconstructed from defaults.
 // The PG settings lock also serialises category changes with media saves and publication.
-async function mutateManager(change) {
+function mutateManager(change) {
   return inTurn(() =>
     dbUnified.withTransaction(
       async () => {

@@ -134,7 +134,7 @@ function inferHomepageVersionFromReferer(req) {
     if (pathname.includes('home-v2')) {
       return 'v2';
     }
-  } catch (_) {
+  } catch {
     if (/^\/home-v1-preview(?:\.html)?(?:[?#]|$)/i.test(referer)) return 'v1';
     if (/home-v3/i.test(referer)) {
       return 'v3';
@@ -150,7 +150,7 @@ function getRequestedHomepageVersion(req) {
   return normaliseHomepageVersion(req.query.version) || inferHomepageVersionFromReferer(req);
 }
 
-function buildPublicCollageWidget(settings = {}, requestedVersion) {
+function buildPublicCollageWidget(settings = {}, requestedVersion = null) {
   const features = settings.features || {};
   const manager = buildHomepageManager(settings);
   const homepageVersion = normaliseHomepageVersion(requestedVersion) || manager.activeVersion;
@@ -265,8 +265,8 @@ router.get('/homepage-settings', async (req, res) => {
         source: collageWidgetResponse.source,
         homepageVersion: publicSettings.homepageVersion,
         activeHomepageVersion: publicSettings.activeHomepageVersion,
-        hasQueries: !!collageWidgetResponse.pexelsQueries,
-        hasVideoQueries: !!collageWidgetResponse.pexelsVideoQueries,
+        hasQueries: Boolean(collageWidgetResponse.pexelsQueries),
+        hasVideoQueries: Boolean(collageWidgetResponse.pexelsVideoQueries),
         uploadGalleryCount: collageWidgetResponse.uploadGallery.length,
       });
     }
@@ -381,7 +381,7 @@ router.get('/homepage-video', apiLimiter, async (req, res) => {
 
     const fallbackVideos = getFallbackHomepageVideos(8);
 
-    res.json({
+    return res.json({
       success: true,
       videos: fallbackVideos,
       query,
@@ -391,7 +391,7 @@ router.get('/homepage-video', apiLimiter, async (req, res) => {
     });
   } catch (error) {
     logger.error('[ERROR] Failed to fetch homepage video playlist:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to fetch homepage video playlist',
       message: process.env.NODE_ENV !== 'production' ? error.message : undefined,
       errorType: error.type || 'unknown',
