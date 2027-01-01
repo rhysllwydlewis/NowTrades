@@ -159,6 +159,21 @@ describe('background job telemetry bridge', () => {
     ).toBe('failed');
   });
 
+  test('a current policy reminder records reminder evidence, not automatic publication', () => {
+    const result = buildDateManagementTelemetry(
+      { performed: true, changed: true, notified: true, datesChanged: false },
+      new Date('2026-07-17T02:00:00Z'),
+      new Date('2026-07-17T02:00:01Z')
+    );
+    expect(result.metrics).toMatchObject({
+      reviewReminderReported: true,
+      publishedDatesChanged: false,
+    });
+    expect(result.metrics).not.toHaveProperty('datesUpdated');
+    expect(result.metrics).not.toHaveProperty('reviewReminderSent');
+    expect(result.metrics).not.toHaveProperty('autoUpdateDisabled');
+  });
+
   test('records badge warnings and invalid results without exposing supplier-level data', () => {
     const payload = buildBadgeTelemetry(
       { total: 12, evaluated: 11, awarded: 2, revoked: 1, errors: 1 },

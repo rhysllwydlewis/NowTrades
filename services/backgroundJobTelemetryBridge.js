@@ -138,12 +138,7 @@ function buildActionPromptFailureTelemetry(
   };
 }
 
-function buildDateManagementTelemetry(
-  result,
-  startedAt,
-  finishedAt = new Date(),
-  trigger = 'scheduler'
-) {
+function classifyDateManagementResult(result) {
   const validResult = Boolean(result && typeof result === 'object' && !Array.isArray(result));
   const failed = !validResult || Boolean(result && (result.error || result.success === false));
   const disabled =
@@ -157,6 +152,17 @@ function buildDateManagementTelemetry(
       String(result.reason || '').startsWith('No git history available') ||
       result.reason === 'Error checking changes');
 
+  return { validResult, failed, disabled, limited };
+}
+
+function buildDateManagementTelemetry(
+  result,
+  startedAt,
+  finishedAt = new Date(),
+  trigger = 'scheduler'
+) {
+  const { validResult, failed, disabled, limited } = classifyDateManagementResult(result);
+
   return {
     jobKey: telemetry.JOB_KEYS.DATE_MANAGEMENT,
     status: failed ? 'failed' : disabled ? 'skipped' : limited ? 'warning' : 'success',
@@ -166,11 +172,15 @@ function buildDateManagementTelemetry(
     metrics: {
       performed: Boolean(validResult && result.performed),
       changed: Boolean(validResult && result.changed),
-      datesUpdated: Boolean(validResult && result.performed && result.success),
-      autoUpdateDisabled: Boolean(disabled),
+      // The legacy reminder function catches delivery failures internally.
+      // This result is its report, not a confirmed notification receipt.
+      reviewReminderReported:
+        validResult && typeof result.notified === 'boolean' ? result.notified : null,
+      publishedDatesChanged: validResult && result.datesChanged === false ? false : null,
+      reviewRemindersDisabled: Boolean(disabled),
     },
     error: failed
-      ? (result && result.error) || 'Legal date management returned no valid result'
+      ? (result && result.error) || 'Policy source review returned no valid result'
       : limited
         ? result.reason
         : null,
