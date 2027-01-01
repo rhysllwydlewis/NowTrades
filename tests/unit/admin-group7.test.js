@@ -278,9 +278,11 @@ describe('Locations page', () => {
   const html = read('public/admin-locations.html');
   const page = read(`${PAGES}admin-locations.js`);
 
-  it('can be searched', () => {
+  it('can be searched from the first page without rendering an outstanding filter result', () => {
     expect(html).toContain('id="efl-admin-search"');
-    expect(page).toContain("searchEl.addEventListener('input', renderList)");
+    expect(page).toMatch(
+      /searchEl\.addEventListener\('input',\s*\(\)\s*=>\s*\{\s*currentPage\s*=\s*1;\s*if\s*\(!loadingList\)\s*\{\s*renderList\(\);\s*\}\s*\}\);/
+    );
   });
 
   it('can unpublish and retire a page, and restore a retired one', () => {
