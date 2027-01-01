@@ -428,7 +428,7 @@
     }
   </style>
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=9e22e880ae39">
-  <link rel="stylesheet" href="/assets/css/admin-cashout-requests.css?v=408280c6bf4c">
+  <link rel="stylesheet" href="/assets/css/admin-cashout-requests.css?v=4fc8cfe1086f">
   <link rel="stylesheet" href="/assets/css/admin-partner-campaign-report.css?v=18.7.0">
 </head>
 <body class="has-admin-navbar admin">
@@ -532,7 +532,7 @@
         <input
           id="partnerSearch"
           type="search"
-          placeholder=" Search name, email or ref code…"
+          placeholder="Name, company, email, code or ID…"
           aria-label="Search partners"
         />
         <select id="statusFilter" aria-label="Filter by status">
@@ -875,6 +875,11 @@
         </tbody>
       </table>
     </div>
+    <nav class="admin-partner-paging" aria-label="Cashout request pages">
+      <button type="button" class="ef-cta acr-filter-btn" id="acr-prev-page" disabled>Previous</button>
+      <span id="acr-page-status" role="status" aria-live="polite">Loading…</span>
+      <button type="button" class="ef-cta acr-filter-btn" id="acr-next-page" disabled>Next</button>
+    </nav>
   </div>
 
   <div id="panel-report" role="tabpanel" aria-labelledby="tab-report" style="display:none;padding:0 1.5rem 1.5rem;" class="pcr-shell">
@@ -884,7 +889,7 @@
         <p class="pcr-sub">Review which partners, sources and campaigns are driving trade business referrals. This supports the manual cashout review and helps spot suspicious or low-quality referral patterns before rewards are issued.</p>
       </div>
       <div class="pcr-actions">
-        <button class="pcr-btn pcr-btn--primary" id="pcr-refresh" type="button">Refresh</button>
+        <input class="pcr-search" id="pcr-search" type="search" aria-label="Search campaign report" placeholder="Search all referrals…"><button class="pcr-btn pcr-btn--primary" id="pcr-refresh" type="button">Refresh</button>
       </div>
     </section>
 
@@ -909,16 +914,19 @@
       <section class="pcr-section">
         <div class="pcr-section-head"><h2 class="pcr-section-title">Campaign summary</h2></div>
         <div class="pcr-table-wrap"><table class="pcr-table"><thead><tr><th>Source</th><th>Medium</th><th>Campaign</th><th>Referrals</th><th>Service</th><th>Subscription</th><th>Points</th></tr></thead><tbody id="pcr-campaign-body"><tr><td colspan="7" class="pcr-empty">Loading…</td></tr></tbody></table></div>
+        <nav class="admin-partner-paging" aria-label="Campaign summary pages"><button type="button" class="pcr-btn" id="pcr-campaigns-previous" disabled>Previous</button><span role="status" aria-live="polite" id="pcr-campaigns-page">Loading…</span><button type="button" class="pcr-btn" id="pcr-campaigns-next" disabled>Next</button></nav>
       </section>
 
       <section class="pcr-section">
         <div class="pcr-section-head"><h2 class="pcr-section-title">Partner summary</h2></div>
         <div class="pcr-table-wrap"><table class="pcr-table"><thead><tr><th>Partner</th><th>Ref code</th><th>Referrals</th><th>Service</th><th>Subscription</th><th>Points</th></tr></thead><tbody id="pcr-partner-body"><tr><td colspan="6" class="pcr-empty">Loading…</td></tr></tbody></table></div>
+        <nav class="admin-partner-paging" aria-label="Partner summary pages"><button type="button" class="pcr-btn" id="pcr-partners-previous" disabled>Previous</button><span role="status" aria-live="polite" id="pcr-partners-page">Loading…</span><button type="button" class="pcr-btn" id="pcr-partners-next" disabled>Next</button></nav>
       </section>
 
       <section class="pcr-section">
-        <div class="pcr-section-head"><h2 class="pcr-section-title">Recent referrals</h2><input class="pcr-search" id="pcr-search" type="search" placeholder="Search partner, supplier, source or campaign…"></div>
+        <div class="pcr-section-head"><h2 class="pcr-section-title">Referrals</h2></div>
         <div class="pcr-table-wrap"><table class="pcr-table"><thead><tr><th>Partner</th><th>Trade business</th><th>Source</th><th>Campaign</th><th>Qualifiers</th><th>Points</th><th>Signed up</th></tr></thead><tbody id="pcr-items-body"><tr><td colspan="7" class="pcr-empty">Loading…</td></tr></tbody></table></div>
+        <nav class="admin-partner-paging" aria-label="Referrals pages"><button type="button" class="pcr-btn" id="pcr-referrals-previous" disabled>Previous</button><span role="status" aria-live="polite" id="pcr-referrals-page">Loading…</span><button type="button" class="pcr-btn" id="pcr-referrals-next" disabled>Next</button></nav>
       </section>
     </div>
   </div>
@@ -1042,9 +1050,9 @@
 <div id="partner-toast" class="partner-toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
-<script src="/assets/js/pages/admin-cashout-requests-init.js?v=780fa8d3cf2a" defer></script>
-<script src="/assets/js/pages/admin-partner-campaign-report-init.js?v=18.5.15" defer></script>
-<script src="/assets/js/pages/admin-partners-init.js?v=546cad62ba68" defer></script>
+<script src="/assets/js/pages/admin-cashout-requests-init.js?v=cfb9ddc6f05d" defer></script>
+<script src="/assets/js/pages/admin-partner-campaign-report-init.js?v=1a8d625819f3" defer></script>
+<script src="/assets/js/pages/admin-partners-init.js?v=3bbe36cb44d4" defer></script>
 </body>
 </html>
 

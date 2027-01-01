@@ -31,7 +31,7 @@
       metaText: 'Users with marketing opt-in only.',
     },
     'all-json': {
-      label: 'Full Platform Export',
+      label: 'Selected data JSON',
       url: '/api/v1/admin/export/all',
       fileType: 'JSON',
       confirmRequired: true,
@@ -44,7 +44,66 @@
     initBackButton();
     initMetaTexts();
     initExportButtons();
+    document.getElementById('refreshExportHistory')?.addEventListener('click', loadExportHistory);
+    loadExportHistory();
   });
+
+  const historyLabels = {
+    'users-export': 'Users CSV',
+    'marketing-export': 'Marketing Contacts CSV',
+    'export-all': 'Selected data JSON',
+  };
+
+  const HISTORY_LIMIT = 20;
+
+  function historyItem(log) {
+    const item = document.createElement('li');
+    const label = Object.hasOwn(historyLabels, log.targetId)
+      ? historyLabels[log.targetId]
+      : 'Other export';
+    const rawDate = log.timestamp || log.createdAt;
+    const date = typeof rawDate === 'string' && rawDate.trim() ? new Date(rawDate) : null;
+    const time = date && Number.isFinite(date.getTime()) ? date.toLocaleString() : 'Date unavailable';
+    item.textContent = `${label} · ${time}`;
+    return item;
+  }
+
+  async function loadExportHistory() {
+    const container = document.getElementById('exportHistoryContainer');
+    const button = document.getElementById('refreshExportHistory');
+    if (!container || !button) {
+      return;
+    }
+    button.disabled = true;
+    container.textContent = 'Loading recent audit records…';
+    try {
+      const result = await AdminShared.adminFetch(
+        `/api/admin/audit-logs?targetType=export&action=data_export&limit=${HISTORY_LIMIT}`
+      );
+      if (
+        !Array.isArray(result?.logs) ||
+        !Number.isSafeInteger(result.total) ||
+        result.total < 0 ||
+        result.logs.length !== Math.min(result.total, HISTORY_LIMIT)
+      ) {
+        throw new Error('Invalid export history');
+      }
+      if (result.logs.length === 0) {
+        container.textContent = 'No recorded exports found.';
+        return;
+      }
+      const summary = document.createElement('p');
+      summary.className = 'small';
+      summary.textContent = `Latest ${result.logs.length} of ${result.total} recorded exports`;
+      const list = document.createElement('ul');
+      list.append(...result.logs.map(historyItem));
+      container.replaceChildren(summary, list);
+    } catch {
+      container.textContent = 'Export history unavailable. Try Refresh.';
+    } finally {
+      button.disabled = false;
+    }
+  }
 
   function initBackButton() {
     const btn = document.getElementById('backToDashboard');
@@ -95,7 +154,7 @@
     }
 
     AdminShared.confirm(
-      'This will export ALL platform data (users, suppliers, packages, events, messages).\n\nThis file may be large. Continue?'
+      'Export the eight listed collections as a JSON file? This is not a complete backup.\n\nThis file may be large. Continue?'
     ).then(confirmed => {
       if (confirmed) {
         triggerDownload(btn, cfg);

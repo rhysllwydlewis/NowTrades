@@ -288,3 +288,13 @@
     .acr-stat-card--delivered  { border-left: 4px solid #22c55e; }
     .acr-stat-card--rejected   { border-left: 4px solid #ef4444; }
   
+
+.admin-partner-paging {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: .75rem;
+}
+.admin-partner-paging button { min-height: 44px; }

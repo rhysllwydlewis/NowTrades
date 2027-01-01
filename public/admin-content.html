@@ -198,11 +198,13 @@
           </div>
           <button type="button" class="ef-cta btn btn-secondary" id="reviewQueueRunBtn">Check for this month's tasks</button>
         </div>
+        <p id="reviewRunStatus" class="small" role="status" aria-live="polite"></p>
+        <p id="reviewQueueStatus" class="small" role="status" aria-live="polite"></p>
         <div id="reviewQueueContent"><p class="small">Loading review tasks...</p></div>
         <div class="info-row">
-          <span class="info-label">Email review digest</span>
+          <span class="info-label">Email review digest <span id="reviewDigestStatus" class="small" role="status">Loading</span></span>
           <label class="switch">
-            <input type="checkbox" id="reviewEmailDigestToggle">
+            <input type="checkbox" id="reviewEmailDigestToggle" disabled aria-describedby="reviewDigestStatus">
             <span class="slider round"></span>
           </label>
         </div>
@@ -267,7 +269,7 @@
 <script src="/assets/js/pages/admin-management-overhaul.js?v=278d2180565c" defer></script>
 <script src="/assets/js/utils/modal-a11y.js?v=0c79098569a1" defer></script>
 <script src="/assets/js/pages/admin-content-receipts.js?v=2" defer></script>
-<script src="/assets/js/pages/admin-content-init.js?v=content-revisions-4-faq" defer></script>
+<script src="/assets/js/pages/admin-content-init.js?v=5837528ad0de" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
 </html>

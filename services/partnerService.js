@@ -330,7 +330,10 @@ async function recordReferral(input) {
 
 const getReferralBySupplierUserId = supplierUserId =>
   dbUnified.findOne('partner_referrals', { supplierUserId });
-const listReferralsByPartnerId = partnerId => dbUnified.find('partner_referrals', { partnerId });
+const listReferralsByPartnerId = (partnerId, options) =>
+  options
+    ? dbUnified.find('partner_referrals', { partnerId }, options)
+    : dbUnified.find('partner_referrals', { partnerId });
 
 async function getReviewQualifications(partnerId) {
   const txns = await dbUnified.find('partner_credit_transactions', {

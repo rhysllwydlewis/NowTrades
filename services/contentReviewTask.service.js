@@ -1,9 +1,12 @@
 'use strict';
 
+const { isDeepStrictEqual } = require('node:util');
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const postmark = require('../utils/postmark');
 const { notifyAdmins } = require('./notifyAdmins.service');
+const { reviewFollowUp, openFollowUp, applyFollowUp } = require('./contentReviewFollowUp');
+const STRICT = { requireCurrent: true, throwOnError: true };
 
 const TASK_COLLECTION = 'content_review_tasks';
 const SETTINGS_COLLECTION = 'content_review_settings';
@@ -47,37 +50,71 @@ function periodLabel(period) {
   }).format(new Date(`${period}-15T12:00:00Z`));
 }
 
+async function readStoredSettings() {
+  const current = await dbUnified.findOne(SETTINGS_COLLECTION, { id: SETTINGS_ID }, STRICT);
+  if (
+    current !== null &&
+    (!current ||
+      current.id !== SETTINGS_ID ||
+      ['enabled', 'emailDigestEnabled'].some(
+        key => Object.hasOwn(current, key) && typeof current[key] !== 'boolean'
+      ))
+  ) {
+    throw new Error('Review settings unavailable');
+  }
+  return current;
+}
+
 async function getSettings() {
-  return {
-    ...DEFAULT_SETTINGS,
-    ...(await dbUnified.findOne(SETTINGS_COLLECTION, { id: SETTINGS_ID })),
-  };
+  return { ...DEFAULT_SETTINGS, ...(await readStoredSettings()) };
 }
 
 async function updateSettings(updates, actor) {
-  const current = await dbUnified.findOne(SETTINGS_COLLECTION, { id: SETTINGS_ID });
-  const systemUpdate = actor?.id === 'system';
-  const next = {
-    ...DEFAULT_SETTINGS,
-    ...current,
-    enabled: updates.enabled === undefined ? (current?.enabled ?? true) : Boolean(updates.enabled),
-    emailDigestEnabled:
-      updates.emailDigestEnabled === undefined
-        ? (current?.emailDigestEnabled ?? false)
-        : Boolean(updates.emailDigestEnabled),
-    lastInspectedDeploymentSha:
-      !systemUpdate || updates.lastInspectedDeploymentSha === undefined
-        ? current?.lastInspectedDeploymentSha || null
-        : String(updates.lastInspectedDeploymentSha || '') || null,
+  const current = await readStoredSettings();
+  const requested = {};
+  if (updates.enabled !== undefined) {
+    requested.enabled = Boolean(updates.enabled);
+  }
+  if (updates.emailDigestEnabled !== undefined) {
+    requested.emailDigestEnabled = Boolean(updates.emailDigestEnabled);
+  }
+  if (actor?.id === 'system' && updates.lastInspectedDeploymentSha !== undefined) {
+    requested.lastInspectedDeploymentSha = String(updates.lastInspectedDeploymentSha || '') || null;
+  }
+  const fields = {
+    ...requested,
     updatedAt: new Date().toISOString(),
     updatedBy: actor?.id || actor?.email || 'system',
   };
+  const changed = Object.keys(requested).length > 0;
   if (current) {
-    await dbUnified.updateOne(SETTINGS_COLLECTION, { id: SETTINGS_ID }, next);
+    if (changed) {
+      await dbUnified.updateOne(SETTINGS_COLLECTION, { id: SETTINGS_ID }, fields, STRICT);
+    }
   } else {
-    await dbUnified.insertOne(SETTINGS_COLLECTION, next);
+    const result = await dbUnified.insertIfAbsent(
+      SETTINGS_COLLECTION,
+      { id: SETTINGS_ID },
+      {
+        ...DEFAULT_SETTINGS,
+        lastInspectedDeploymentSha: null,
+        ...fields,
+      }
+    );
+    if (result?.inserted === false && result.document?.id === SETTINGS_ID && changed) {
+      // A simultaneous first write may initialize the other fields. Apply only
+      // this request's explicit changes, never stale defaults.
+      await dbUnified.updateOne(SETTINGS_COLLECTION, { id: SETTINGS_ID }, fields, STRICT);
+    }
   }
-  return next;
+  const saved = await readStoredSettings();
+  if (
+    !saved ||
+    Object.entries(requested).some(([key, value]) => !isDeepStrictEqual(saved[key], value))
+  ) {
+    throw new Error('Review settings change could not be confirmed');
+  }
+  return { ...DEFAULT_SETTINGS, ...saved };
 }
 
 function taskDefinitions(period) {
@@ -135,6 +172,43 @@ async function sendDigest(created, settings) {
   );
 }
 
+function sameReviewIdentity(stored, task) {
+  return Boolean(
+    stored &&
+    stored.id === task.id &&
+    stored.type === task.type &&
+    (task.type === 'product_policy_impact'
+      ? stored.source?.headSha === task.source.headSha
+      : stored.period === task.period)
+  );
+}
+
+async function persistReviewTask(task) {
+  const existing = await dbUnified.findOne(TASK_COLLECTION, { id: task.id }, STRICT);
+  if (existing) {
+    if (!sameReviewIdentity(existing, task)) {
+      throw new Error('Existing review task identity could not be confirmed');
+    }
+    return { task: existing, created: false };
+  }
+  const result = await dbUnified.insertIfAbsent(TASK_COLLECTION, { id: task.id }, task);
+  const stored = await dbUnified.findOne(TASK_COLLECTION, { id: task.id }, STRICT);
+  if (
+    !sameReviewIdentity(stored, task) ||
+    typeof result?.inserted !== 'boolean' ||
+    !sameReviewIdentity(result.document, task)
+  ) {
+    throw new Error('Review task creation could not be confirmed');
+  }
+  if (
+    result.inserted &&
+    Object.entries(task).some(([key, value]) => !isDeepStrictEqual(stored[key], value))
+  ) {
+    throw new Error('Created review task could not be confirmed');
+  }
+  return { task: stored, created: result.inserted };
+}
+
 async function ensureMonthlyTasks(now = new Date()) {
   const settings = await getSettings();
   if (!settings.enabled) {
@@ -143,9 +217,6 @@ async function ensureMonthlyTasks(now = new Date()) {
   const period = reviewPeriod(now);
   const created = [];
   for (const definition of taskDefinitions(period)) {
-    if (await dbUnified.findOne(TASK_COLLECTION, { id: definition.id })) {
-      continue;
-    }
     const timestamp = now.toISOString();
     const task = {
       ...definition,
@@ -160,26 +231,57 @@ async function ensureMonthlyTasks(now = new Date()) {
       completedAt: null,
       completedBy: null,
     };
-    if (await dbUnified.insertOne(TASK_COLLECTION, task)) {
-      created.push(task);
+    const result = await persistReviewTask(task);
+    if (result.created) {
+      created.push(result.task);
     }
   }
   await sendDigest(created, settings);
   return { created, settings, skipped: false };
 }
 
-async function listTasks() {
-  const tasks = await dbUnified.read(TASK_COLLECTION);
-  return (Array.isArray(tasks) ? tasks : []).sort((a, b) =>
-    String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
-  );
+function projectTask(task) {
+  return { ...task, followUp: reviewFollowUp(task) };
 }
 
-async function updateTask(id, updates, actor) {
-  const task = await dbUnified.findOne(TASK_COLLECTION, { id });
-  if (!task) {
-    return null;
+async function listTasks({ requireCurrent = false } = {}) {
+  const tasks = requireCurrent
+    ? await dbUnified.read(TASK_COLLECTION, STRICT)
+    : await dbUnified.read(TASK_COLLECTION);
+  if (requireCurrent && !Array.isArray(tasks)) {
+    throw new Error('Review queue unavailable');
   }
+  return (Array.isArray(tasks) ? tasks : [])
+    .map(projectTask)
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+
+function taskRevision(task) {
+  const previous = Date.parse(task.updatedAt);
+  const time = Number.isFinite(previous) ? Math.max(Date.now(), previous + 1) : Date.now();
+  return new Date(time).toISOString();
+}
+
+async function saveTask(task, next) {
+  const filter = {
+    id: task.id,
+    updatedAt: task.updatedAt === undefined ? { $exists: false } : task.updatedAt,
+  };
+  const written = await dbUnified.updateOne(TASK_COLLECTION, filter, next, STRICT);
+  if (written !== true) {
+    throw new Error('Review task changed or could not be saved. Refresh and retry.');
+  }
+  const stored = await dbUnified.findOne(TASK_COLLECTION, { id: task.id }, STRICT);
+  if (
+    !stored ||
+    Object.entries(next).some(([key, value]) => !isDeepStrictEqual(stored[key], value))
+  ) {
+    throw new Error('Saved review could not be confirmed. Refresh and retry.');
+  }
+  return projectTask(stored);
+}
+
+function reviewOutcomeDraft(task, updates) {
   const status = updates.status || task.status;
   const outcome = updates.outcome === undefined ? task.outcome : updates.outcome;
   if (!ALLOWED_STATUSES.has(status)) {
@@ -191,26 +293,64 @@ async function updateTask(id, updates, actor) {
   if (status === 'completed' && !outcome) {
     throw new Error('A completed review requires an outcome');
   }
-  const now = new Date().toISOString();
+  const note =
+    typeof updates.note === 'string' ? updates.note.trim().slice(0, 4000) : task.note || '';
+  return { status, outcome, note };
+}
+
+function recordReviewOutcome(task, updates, actorId, now) {
+  const { status, outcome, note } = reviewOutcomeDraft(task, updates);
+  if (task.status === 'completed') {
+    if (status === task.status && outcome === task.outcome && note === (task.note || '')) {
+      return projectTask(task);
+    }
+    throw new Error(
+      'Completed review evidence cannot be overwritten. Record follow-up work separately.'
+    );
+  }
   const next = {
     status,
     outcome,
-    note: typeof updates.note === 'string' ? updates.note.trim().slice(0, 4000) : task.note || '',
-    assignedTo: updates.assignedTo === undefined ? task.assignedTo : updates.assignedTo || null,
+    note,
+    assignedTo:
+      updates.assignedTo === undefined ? (task.assignedTo ?? null) : updates.assignedTo || null,
     updatedAt: now,
     completedAt: status === 'completed' ? now : null,
-    completedBy: status === 'completed' ? actor?.id || actor?.email || 'admin' : null,
+    completedBy: status === 'completed' ? actorId : null,
   };
-  await dbUnified.updateOne(TASK_COLLECTION, { id }, next);
-  return { ...task, ...next };
+  if (status === 'completed' && outcome !== 'no_change') {
+    next.followUp = openFollowUp({ ...task, ...next }, actorId, now);
+  }
+  return saveTask(task, next);
+}
+
+async function updateTask(id, updates, actor) {
+  const task = await dbUnified.findOne(TASK_COLLECTION, { id }, STRICT);
+  if (!task) {
+    return null;
+  }
+  if (
+    Object.hasOwn(updates, 'expectedUpdatedAt') &&
+    updates.expectedUpdatedAt !== (task.updatedAt ?? null)
+  ) {
+    throw new Error('Review task changed. Refresh and retry.');
+  }
+  const now = taskRevision(task);
+  const actorId = actor?.id || actor?.email || 'admin';
+  if (updates.followUp !== undefined) {
+    if (actor?.id === 'ops-bot') {
+      throw new Error('An administrator must record follow-up work.');
+    }
+    return saveTask(task, {
+      followUp: applyFollowUp(task, updates.followUp, actorId, now),
+      updatedAt: now,
+    });
+  }
+  return recordReviewOutcome(task, updates, actorId, now);
 }
 
 async function createProductChangeTask({ headSha, baseSha, files }) {
   const id = `product-policy-review-${String(headSha).slice(0, 16)}`;
-  const existing = await dbUnified.findOne(TASK_COLLECTION, { id });
-  if (existing) {
-    return { task: existing, created: false };
-  }
   const now = new Date().toISOString();
   const task = {
     id,
@@ -229,11 +369,11 @@ async function createProductChangeTask({ headSha, baseSha, files }) {
     completedAt: null,
     completedBy: null,
   };
-  const inserted = await dbUnified.insertOne(TASK_COLLECTION, task);
-  if (inserted) {
-    await sendDigest([task], await getSettings());
+  const result = await persistReviewTask(task);
+  if (result.created) {
+    await sendDigest([result.task], await getSettings());
   }
-  return { task, created: Boolean(inserted) };
+  return result;
 }
 
 module.exports = {

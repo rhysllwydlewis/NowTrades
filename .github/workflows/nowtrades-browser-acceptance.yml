@@ -241,6 +241,8 @@ jobs:
           tests/integration/announcements-routes.test.js
           tests/unit/notification-service-category-retention.test.js
           tests/unit/notifications-route-category-filter.test.js
+      - name: Verify explicit policy review check receipts
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/content-review-run-receipt.test.js tests/unit/content-review-tasks.test.js
       - name: Verify staff reset issuance and provider receipts
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/admin-password-reset-receipt.test.js
       - name: Verify independent moderation policy and held queue
@@ -286,7 +288,7 @@ jobs:
       - name: Verify admin overview hierarchy and eligible Exchange navigation
         run: npx --no-install playwright test e2e/admin-dashboard-hierarchy.spec.js e2e/admin-exchange-priority-display.spec.js --project=chromium
       - name: Verify campaign receipt evidence in Email Centre
-        run: npx --no-install playwright test e2e/admin-campaign-receipt-evidence.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-campaign-receipt-evidence.spec.js e2e/admin-email-preview-workspace.spec.js --project=chromium
       - name: Verify retained admin bookmarks select the canonical tab
         run: npx --no-install playwright test e2e/admin-legacy-tab-bookmarks.spec.js --project=chromium
       - name: Verify Email Centre provider event timeline and receipt times
@@ -323,9 +325,11 @@ jobs:
       - name: Verify trade verification result UI
         run: npx --no-install playwright test e2e/admin-trade-verification-batch.spec.js --project=chromium
       - name: Verify partner state receipts and legacy row in admin UI
-        run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js e2e/admin-partner-report-paging.spec.js --project=chromium
       - name: Verify marketplace and debug task headers across screen sizes
         run: npx --no-install playwright test e2e/admin-compact-task-headers.spec.js --project=chromium
+      - name: Verify all admin section tabs remain visible on narrow screens
+        run: npx --no-install playwright test e2e/admin-tab-fit.spec.js --project=chromium
       - name: Verify system check results across admin debug views
         run: npx playwright test e2e/admin-debug-result-notes.spec.js e2e/admin-debug-workspace.spec.js --project=chromium
       - name: Verify scoped background job telemetry and persistent stale indicators
@@ -334,7 +338,7 @@ jobs:
         run: npx --no-install playwright test e2e/admin-case-dialog-responsive.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
         run: >-
-          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js
+          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js e2e/admin-export-scope.spec.js
           --project=chromium --output=test-results/admin-confirmation-layout
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
