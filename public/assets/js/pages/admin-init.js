@@ -146,7 +146,7 @@
       </div>`;
     const supplierFallbackHtml = `
       <div class="adh-row adh-row--error">
-        <span class="adh-row__label">Supplier account health is temporarily unavailable.</span>
+        <span class="adh-row__label">Trade business account health is unavailable.</span>
         <button type="button" class="adh-btn adh-btn--sm" data-action="retryAccountHealth">Retry</button>
       </div>
       <div class="adh-row">
@@ -282,7 +282,7 @@
 
   const ROLE_BADGES = {
     admin: ['badge-admin', 'Admin'],
-    supplier: ['badge-supplier-account', 'Supplier'],
+    supplier: ['badge-supplier-account', 'Trade business'],
     partner: ['badge-partner', 'Partner'],
     customer: ['badge-customer', 'Customer'],
   };
@@ -609,15 +609,12 @@
     const byRole = counts.usersByRole || {};
     const roleParts =
       Object.keys(byRole)
-        .map(role => `${escapeHtml(role)}: ${Number(byRole[role]) || 0}`)
+        .map(role => `${escapeHtml(role === 'supplier' ? 'Trade business' : humanize(role))}: ${Number(byRole[role]) || 0}`)
         .join(', ') || '—';
     const { last7, last30 } = signupCounts(counts);
     return (
       '<div class="card">' +
-      `<p><strong>Total Users:</strong> ${counts.usersTotal || 0}</p>` +
       `<p><strong>Users by role:</strong> ${roleParts}</p>` +
-      `<p><strong>Total trade businesses:</strong> ${counts.suppliersTotal || 0}</p>` +
-      `<p><strong>Total Services:</strong> ${counts.packagesTotal || 0}</p>` +
       `<p><strong>Signups last 7 days:</strong> ${last7}</p>` +
       `<p><strong>Signups last 30 days:</strong> ${last30}</p>` +
       `<p class="small">Plans: ${metricCount(counts.plansTotal)} · <a href="/admin-messenger">Conversations with messages</a>: ${metricCount(counts.threadsTotal)} · Messages: ${metricCount(counts.messagesTotal)}</p>` +

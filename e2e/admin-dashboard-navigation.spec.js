@@ -76,12 +76,9 @@ test.describe('Admin Dashboard — Quick Action Buttons', () => {
   const quickActions = [
     { id: 'userManagementBtn', label: 'User Management', href: '/admin-users' },
     { id: 'packageManagementBtn', label: 'Services', href: '/admin-packages' },
-    { id: 'homepageChangesBtn', label: 'Homepage', href: '/admin-homepage' },
     { id: 'supportTicketsBtn', label: 'Enquiries', href: '/admin-tickets' },
     { id: 'paymentsAnalyticsBtn', label: 'Payments', href: '/admin-analytics' },
-    { id: 'reportsQueueBtn', label: 'Reports', href: '/admin-moderation' },
     { id: 'auditLogBtn', label: 'Audit Log', href: '/admin-audit' },
-    { id: 'adminSettingsBtn', label: 'Settings', href: '/admin-settings' },
   ];
 
   quickActions.forEach(({ id, label, href }) => {
@@ -141,6 +138,7 @@ test.describe('Admin Dashboard — Export Buttons', () => {
     await page.goto('/admin.html');
     await page.waitForLoadState('domcontentloaded');
 
+    await page.locator('.adh-exports > summary').click();
     const btn = page.locator('#downloadUsersCsv');
     await expect(btn).toBeVisible({ timeout: 5000 });
     await btn.click();
@@ -162,6 +160,7 @@ test.describe('Admin Dashboard — Export Buttons', () => {
     await page.goto('/admin.html');
     await page.waitForLoadState('domcontentloaded');
 
+    await page.locator('.adh-exports > summary').click();
     const btn = page.locator('#downloadMarketingCsv');
     await expect(btn).toBeVisible({ timeout: 5000 });
     await btn.click();
@@ -182,6 +181,7 @@ test.describe('Admin Dashboard — Export Buttons', () => {
     await page.goto('/admin.html');
     await page.waitForLoadState('domcontentloaded');
 
+    await page.locator('.adh-exports > summary').click();
     const btn = page.locator('#downloadAllJson');
     await expect(btn).toBeVisible({ timeout: 5000 });
     await btn.click();

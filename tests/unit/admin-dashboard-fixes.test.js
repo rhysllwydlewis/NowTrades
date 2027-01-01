@@ -227,18 +227,10 @@ describe('the redesigned page', () => {
       'openPayoutRequestsCount',
       'userManagementBtn',
       'packageManagementBtn',
-      'homepageChangesBtn',
       'supportTicketsBtn',
       'paymentsAnalyticsBtn',
-      'reportsQueueBtn',
       'eventsCalendarBtn',
       'auditLogBtn',
-      'adminSettingsBtn',
-      'contentManagementBtn',
-      'mediaCenterBtn',
-      'globalSearchBtn',
-      'analyticsBtn',
-      'emailCentreBtn',
       'analytics',
       'msgModerationSearch',
       'msgModerationStatus',
@@ -265,7 +257,8 @@ describe('the redesigned page', () => {
 
   test('admin.html loads the changed scripts under new versions', () => {
     expect(html).toContain(contentVersionedScript('pages/admin-init.js'));
-    expect(html).toContain('admin-messages-init.js?v=18.3.2');
+    expect(html).toContain(contentVersionedScript('pages/admin-messages-init.js'));
+    expect(html).toContain(contentVersionedScript('pages/admin-exchange-nav.js'));
   });
 });
 

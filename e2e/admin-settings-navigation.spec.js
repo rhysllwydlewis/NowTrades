@@ -60,7 +60,7 @@ test.describe('Admin Settings Navigation', () => {
     expect(href).toBe('/admin-settings');
   });
 
-  test('Quick action settings button navigates to /admin-settings', async ({ page }) => {
+  test('All sections Settings link navigates to /admin-settings', async ({ page }) => {
     // Navigate to admin dashboard
     await page.goto('/admin.html');
 
@@ -68,7 +68,8 @@ test.describe('Admin Settings Navigation', () => {
     await page.waitForLoadState('domcontentloaded');
 
     // Find and click the Admin Settings quick action button
-    const settingsButton = page.locator('button#adminSettingsBtn');
+    await page.locator('#adminQuickNavBtn').click();
+    const settingsButton = page.locator('#adminQuickNav a[href="/admin-settings"]');
     await expect(settingsButton).toBeVisible();
 
     // Verify button has correct text

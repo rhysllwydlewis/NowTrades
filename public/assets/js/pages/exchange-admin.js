@@ -797,6 +797,13 @@
         )
       )
     );
+    nav.append(
+      h(
+        'nav',
+        { 'aria-label': 'NowTrades' },
+        h('a', { class: 'nav-link', href: '/admin' }, 'Back to admin overview')
+      )
+    );
     by('restricted').replaceChildren(icon('shield'), 'Restricted access');
     by('account-tools').replaceChildren(
       scoped('audit')
