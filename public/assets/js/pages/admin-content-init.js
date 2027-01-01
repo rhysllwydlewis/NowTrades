@@ -195,8 +195,20 @@
             data.confirmPublicRepublish = true;
           }
         }
-        const result = await window.NowTradesContentEdits.submit('announcement', announcement ? 'update' : 'create', announcement, data);
-        AdminShared.showToast(result.replayed ? 'Earlier announcement save confirmed' : data.active ? 'Public banner saved' : 'Announcement saved', 'success');
+        const result = await window.NowTradesContentEdits.submit(
+          'announcement',
+          announcement ? 'update' : 'create',
+          announcement,
+          data
+        );
+        AdminShared.showToast(
+          result.replayed
+            ? 'Earlier announcement save confirmed'
+            : data.active
+              ? 'Public banner saved'
+              : 'Announcement saved',
+          'success'
+        );
         modal.remove();
         loadAnnouncements();
       } catch (err) {
@@ -285,7 +297,7 @@
           } else if (action === 'notify') {
             showNotifyModal(announcements.find(a => a.id === id));
           } else if (action === 'delete') {
-            deleteAnnouncement(announcements.find(a=>a.id===id));
+            deleteAnnouncement(announcements.find(a => a.id === id));
           }
         });
       });
@@ -435,17 +447,27 @@
         order: orderVal,
       };
 
-      const submit=modal.querySelector('button[type="submit"]');
-      if(submit.disabled) return;
-      submit.disabled=true;
+      const submit = modal.querySelector('button[type="submit"]');
+      if (submit.disabled) return;
+      submit.disabled = true;
       try {
-        const result=await window.NowTradesContentEdits.submit('faq',faq?'update':'create',faq,data);
-        AdminShared.showToast(result.replayed?'Earlier FAQ save confirmed':'FAQ saved', 'success');
+        const result = await window.NowTradesContentEdits.submit(
+          'faq',
+          faq ? 'update' : 'create',
+          faq,
+          data
+        );
+        AdminShared.showToast(
+          result.replayed ? 'Earlier FAQ save confirmed' : 'FAQ saved',
+          'success'
+        );
         modal.remove();
         loadFAQs();
       } catch (err) {
         AdminShared.showToast(`Failed to save: ${err.message}`, 'error');
-      } finally { submit.disabled=false; }
+      } finally {
+        submit.disabled = false;
+      }
     });
   }
 
@@ -491,7 +513,7 @@
           if (action === 'edit') {
             editFAQ(id);
           } else if (action === 'delete') {
-            deleteFAQ(faqs.find(f=>f.id===id));
+            deleteFAQ(faqs.find(f => f.id === id));
           }
         });
       });
@@ -569,7 +591,7 @@
     }
 
     try {
-      await window.NowTradesContentEdits.submit('announcement','delete',item,{});
+      await window.NowTradesContentEdits.submit('announcement', 'delete', item, {});
       AdminShared.showToast('Announcement deleted', 'success');
       loadAnnouncements();
     } catch (err) {
@@ -599,7 +621,7 @@
     }
 
     try {
-      await window.NowTradesContentEdits.submit('faq','delete',item,{});
+      await window.NowTradesContentEdits.submit('faq', 'delete', item, {});
       AdminShared.showToast('FAQ deleted', 'success');
       loadFAQs();
     } catch (err) {
@@ -632,10 +654,13 @@
     const account = window.__EF_DASHBOARD_USER__?.id;
     if (!account || reconciledFor === account) return;
     reconciledFor = account;
-    window.NowTradesContentEdits.recover((kind,message)=>{
+    window.NowTradesContentEdits.recover((kind, message) => {
       AdminShared.showToast(message, 'success');
-      if(kind==='faq') loadFAQs(); else loadAnnouncements();
-    }).catch(()=>{ /* Storage unavailable: don't invent a completion. */ });
+      if (kind === 'faq') loadFAQs();
+      else loadAnnouncements();
+    }).catch(() => {
+      /* Storage unavailable: don't invent a completion. */
+    });
   }
   window.addEventListener('auth-state-changed', recoverEdits);
   recoverEdits();
@@ -725,76 +750,518 @@
       solicitor_review_required: 'Solicitor review required',
     };
 
-    async function loadReviewQueue() {
-      const data = await AdminShared.api('/api/admin/content-reviews');
-      const el = document.getElementById('reviewQueueContent');
-      const tasks = data.tasks || [];
-      const active = tasks.filter(task => task.status !== 'completed');
-      el.innerHTML = active.length
-        ? active
-            .map(
-              task => `<div class="announcement-item" data-review-task="${AdminShared.escapeHtml(task.id)}">
-            <div class="flex-between-mb"><strong>${AdminShared.escapeHtml(task.title)}</strong><span class="status-badge changed">${AdminShared.escapeHtml(task.status.replace('_', ' '))}</span></div>
-            <p class="small">${AdminShared.escapeHtml(task.description)}</p>
-            <label>Outcome
-              <select data-review-outcome>
-                <option value="">Select an outcome</option>
-                ${Object.entries(outcomeLabels)
-                  .map(([value, label]) => `<option value="${value}">${label}</option>`)
-                  .join('')}
-              </select>
-            </label>
-            <label>Review note <textarea rows="2" maxlength="4000" data-review-note placeholder="Record what you checked and why"></textarea></label>
-            <div class="action-buttons"><button type="button" class="ef-cta btn btn-primary" data-review-complete>Complete review</button></div>
-          </div>`
-            )
-            .join('')
-        : '<p class="small">No open review tasks. Completed reviews remain in the audit record.</p>';
-      document.getElementById('reviewEmailDigestToggle').checked = Boolean(
-        data.settings?.emailDigestEnabled
+    let reviewQueueLastLoaded = null;
+    let reviewQueueReadToken = 0;
+    let reviewDigestConfirmed = null;
+    let reviewDigestGeneration = 0;
+    let reviewDigestSaving = false;
+    const reviewPendingWrites = new Set();
+    const reviewConfirmedRevisions = new Map();
+    const reviewDraftFields = [
+      ['[data-review-outcome]', 'Outcome'],
+      ['[data-review-note]', 'Review note'],
+      ['[data-follow-up-owner]', 'Owner'],
+      ['[data-follow-up-due]', 'Due date'],
+      ['[data-follow-up-note]', 'Closure evidence'],
+    ];
+    const reviewSupersededDrafts = new Map();
+    const reviewReceiptDrafts = new Map();
+
+    function snapshotReviewDraft(card) {
+      const fields = [];
+      for (const [selector, label] of reviewDraftFields) {
+        const input = card.querySelector(selector);
+        if (input) {
+          const initial = input.tagName === 'SELECT' ? '' : input.defaultValue;
+          if (input.value !== initial) {
+            fields.push({ selector, label, value: input.value });
+          }
+        }
+      }
+      return {
+        revision: card.dataset.reviewRevision,
+        title: card.querySelector('strong')?.textContent || 'Review task',
+        fields,
+      };
+    }
+
+    function snapshotReviewDrafts(el) {
+      const drafts = new Map();
+      for (const card of el.querySelectorAll('[data-review-task]')) {
+        const draft = snapshotReviewDraft(card);
+        if (draft.fields.length) {
+          drafts.set(card.dataset.reviewTask, draft);
+        }
+      }
+      return drafts;
+    }
+
+    function submittedReviewFields(body) {
+      if (!body.followUp) {
+        return ['[data-review-outcome]', '[data-review-note]'];
+      }
+      return body.followUp.operation === 'assign'
+        ? ['[data-follow-up-owner]', '[data-follow-up-due]']
+        : ['[data-follow-up-note]'];
+    }
+
+    function preserveReviewReceiptDrafts(el, tasks) {
+      const cards = new Map(
+        [...el.querySelectorAll('[data-review-task]')].map(card => [card.dataset.reviewTask, card])
       );
-      el.querySelectorAll('[data-review-complete]').forEach(button =>
-        button.addEventListener('click', async () => {
-          const card = button.closest('[data-review-task]');
-          const outcome = card.querySelector('[data-review-outcome]').value;
-          if (!outcome) {
-            AdminShared.showToast('Choose a review outcome first', 'error');
-            return;
+      for (const [id, entry] of reviewReceiptDrafts) {
+        const current = tasks.find(task => task.id === id);
+        const revision = String(current?.updatedAt ?? '');
+        if (current && revision === entry.draft.revision) {
+          // A stale queue response does not establish the new revision yet.
+          continue;
+        }
+        const card = cards.get(id);
+        const unmatched = [];
+        for (const field of entry.draft.fields) {
+          const input =
+            card?.dataset.reviewRevision === entry.nextRevision
+              ? card.querySelector(field.selector)
+              : null;
+          if (input) {
+            input.value = field.value;
+          } else {
+            unmatched.push(field);
           }
-          button.disabled = true;
-          try {
-            await AdminShared.api(
-              `/api/admin/content-reviews/${encodeURIComponent(card.dataset.reviewTask)}`,
-              'PATCH',
-              {
-                status: 'completed',
-                outcome,
-                note: card.querySelector('[data-review-note]').value,
-              }
-            );
-            AdminShared.showToast('Review recorded', 'success');
-            await loadReviewQueue();
-          } catch (error) {
-            AdminShared.showToast(`Failed: ${error.message}`, 'error');
-            button.disabled = false;
+        }
+        if (unmatched.length) {
+          reviewSupersededDrafts.set(`${id}:${entry.draft.revision}`, {
+            ...entry.draft,
+            fields: unmatched,
+          });
+        }
+        reviewReceiptDrafts.delete(id);
+      }
+    }
+
+    function restoreReviewDrafts(el, drafts, tasks) {
+      for (const card of el.querySelectorAll('[data-review-task]')) {
+        const draft = drafts.get(card.dataset.reviewTask);
+        if (draft?.revision !== card.dataset.reviewRevision) {
+          continue;
+        }
+        for (const { selector, value } of draft.fields) {
+          const input = card.querySelector(selector);
+          if (input) {
+            input.value = value;
           }
-        })
+        }
+        drafts.delete(card.dataset.reviewTask);
+      }
+      for (const [id, draft] of drafts) {
+        if (reviewConfirmedRevisions.get(id) !== draft.revision) {
+          reviewSupersededDrafts.set(`${id}:${draft.revision}`, draft);
+        }
+      }
+      preserveReviewReceiptDrafts(el, tasks);
+      if (reviewSupersededDrafts.size) {
+        const recovery = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = 'Unsaved drafts from changed reviews';
+        recovery.append(summary);
+        for (const draft of reviewSupersededDrafts.values()) {
+          const heading = document.createElement('p');
+          heading.textContent = `${draft.title} · Previous revision`;
+          const values = document.createElement('pre');
+          values.style.whiteSpace = 'pre-wrap';
+          values.textContent = draft.fields
+            .map(field => `${field.label}: ${field.value}`)
+            .join('\n');
+          recovery.append(heading, values);
+        }
+        const discard = document.createElement('button');
+        discard.type = 'button';
+        discard.className = 'btn btn-secondary';
+        discard.textContent = 'Clear previous drafts';
+        discard.addEventListener('click', () => {
+          reviewSupersededDrafts.clear();
+          recovery.remove();
+        });
+        recovery.append(discard);
+        el.append(recovery);
+      }
+    }
+
+    function updateReviewActionAvailability(el) {
+      for (const card of el.querySelectorAll('[data-review-task]')) {
+        const id = card.dataset.reviewTask;
+        const revision = card.dataset.reviewRevision;
+        const blocked =
+          reviewPendingWrites.has(id) || reviewConfirmedRevisions.get(id) === revision;
+        for (const control of card.querySelectorAll('button, input, select, textarea')) {
+          control.disabled = blocked;
+        }
+      }
+    }
+
+    function displayReviewDigest(current) {
+      const toggle = document.getElementById('reviewEmailDigestToggle');
+      const status = document.getElementById('reviewDigestStatus');
+      toggle.checked = reviewDigestConfirmed === true;
+      toggle.disabled = reviewDigestSaving || !current;
+      if (reviewDigestSaving) {
+        status.textContent = 'Saving';
+      } else if (reviewDigestConfirmed === null) {
+        status.textContent = 'Unavailable';
+      } else {
+        const value = reviewDigestConfirmed ? 'On' : 'Off';
+        status.textContent = current ? value : `Last confirmed: ${value}`;
+      }
+    }
+
+    async function loadReviewQueue() {
+      const el = document.getElementById('reviewQueueContent');
+      const queueStatus = document.getElementById('reviewQueueStatus');
+      let data = null;
+      const token = ++reviewQueueReadToken;
+      const digestGeneration = reviewDigestGeneration;
+      try {
+        data = await AdminShared.api('/api/admin/content-reviews');
+        if (token !== reviewQueueReadToken) {
+          return false;
+        }
+        if (
+          data?.ok !== true ||
+          !Array.isArray(data.tasks) ||
+          typeof data.settings?.emailDigestEnabled !== 'boolean' ||
+          !data.tasks.every(task => typeof task?.id === 'string' && typeof task.status === 'string')
+        ) {
+          throw new Error('Invalid review queue response');
+        }
+      } catch {
+        if (token !== reviewQueueReadToken) {
+          return false;
+        }
+        queueStatus.textContent = reviewQueueLastLoaded
+          ? `Review queue unavailable. Showing last confirmed tasks from ${reviewQueueLastLoaded}.`
+          : 'Review queue unavailable. Select the tab again to retry.';
+        if (!reviewQueueLastLoaded) {
+          el.textContent = 'Review tasks could not be loaded.';
+        }
+        if (digestGeneration === reviewDigestGeneration && !reviewDigestSaving) {
+          displayReviewDigest(false);
+        }
+        return false;
+      }
+      const drafts = snapshotReviewDrafts(el);
+      renderReviewTasks(el, data.tasks);
+      restoreReviewDrafts(el, drafts, data.tasks);
+      for (const [id, revision] of reviewConfirmedRevisions) {
+        if (!data.tasks.some(task => task.id === id && String(task.updatedAt ?? '') === revision)) {
+          reviewConfirmedRevisions.delete(id);
+        }
+      }
+      if (digestGeneration === reviewDigestGeneration && !reviewDigestSaving) {
+        reviewDigestConfirmed = data.settings.emailDigestEnabled;
+        displayReviewDigest(true);
+      }
+      bindReviewActions(el);
+      updateReviewActionAvailability(el);
+      reviewQueueLastLoaded = new Date().toLocaleString('en-GB');
+      queueStatus.textContent = '';
+      return true;
+    }
+
+    const reviewEsc = value => AdminShared.escapeHtml(String(value ?? ''));
+
+    function reviewTime(value) {
+      const date = new Date(value || '');
+      return Number.isFinite(date.getTime())
+        ? date.toLocaleString('en-GB', { timeZone: 'Europe/London' })
+        : 'Not recorded';
+    }
+
+    function reviewToday() {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        timeZone: 'Europe/London',
+      }).formatToParts(new Date());
+      const part = name => parts.find(item => item.type === name)?.value;
+      return `${part('year')}-${part('month')}-${part('day')}`;
+    }
+
+    function reviewRecordMarkup(task) {
+      return `<div class="announcement-item" data-review-task="${reviewEsc(task.id)}" data-review-revision="${reviewEsc(task.updatedAt)}">
+        <div class="flex-between-mb"><strong>${reviewEsc(task.title)}</strong><span class="status-badge changed">${reviewEsc(task.status.replace('_', ' '))}</span></div>
+        <p class="small">${reviewEsc(task.description)}</p>
+        <label>Outcome
+          <select data-review-outcome>
+            <option value="">Select an outcome</option>
+            ${Object.entries(outcomeLabels)
+              .map(([value, label]) => `<option value="${value}">${label}</option>`)
+              .join('')}
+          </select>
+        </label>
+        <label>Review note <textarea rows="2" maxlength="4000" data-review-note placeholder="Record what you checked and why"></textarea></label>
+        <div class="action-buttons"><button type="button" class="ef-cta btn btn-primary" data-review-complete>Record review</button></div>
+      </div>`;
+    }
+
+    function reviewEvidenceMarkup(task) {
+      const followUp = task.followUp;
+      return `<p class="small"><strong>${reviewEsc(outcomeLabels[task.outcome] || 'Unknown outcome')}</strong> · Review recorded ${reviewEsc(reviewTime(task.completedAt))} by ${reviewEsc(task.completedBy || 'Not recorded')}</p>
+        ${task.note ? `<p class="small">${reviewEsc(task.note)}</p>` : ''}
+        ${followUp ? `<p class="small">Owner: ${reviewEsc(followUp.owner || 'Unassigned')} · Due: ${reviewEsc(followUp.dueDate || 'Not set')}</p>` : ''}
+        ${followUp?.status === 'closed' ? `<p class="small"><strong>Closed</strong> ${reviewEsc(reviewTime(followUp.closedAt))} by ${reviewEsc(followUp.closedBy || 'Not recorded')}</p><p class="small">${reviewEsc(followUp.closureNote || 'No closure evidence recorded')}</p>` : ''}`;
+    }
+
+    function followUpMarkup(task) {
+      const follow = task.followUp;
+      const overdue =
+        follow.status !== 'closed' &&
+        typeof follow.dueDate === 'string' &&
+        follow.dueDate < reviewToday();
+      const state =
+        follow.status === 'unrecorded'
+          ? 'Follow-up outcome unrecorded'
+          : follow.status === 'unavailable'
+            ? 'Follow-up unavailable'
+            : overdue
+              ? 'Overdue'
+              : 'Open';
+      const controls =
+        follow.status === 'unavailable'
+          ? ''
+          : `
+        <div class="info-row">
+          <label>Follow-up owner <input data-follow-up-owner type="text" maxlength="120" value="${reviewEsc(follow.owner)}" placeholder="Staff name or reference"></label>
+          <label>Due date <input data-follow-up-due type="date" value="${reviewEsc(follow.dueDate)}"></label>
+          <button type="button" class="ef-cta btn btn-secondary" data-follow-up-assign>Save owner and due date</button>
+        </div>
+        <label>Closure evidence <textarea rows="2" maxlength="4000" data-follow-up-note placeholder="Record the completed work or decision"></textarea></label>
+        <div class="action-buttons"><button type="button" class="ef-cta btn btn-primary" data-follow-up-close>Close follow-up</button></div>`;
+      return `<div class="announcement-item" data-review-task="${reviewEsc(task.id)}" data-review-revision="${reviewEsc(task.updatedAt)}">
+        <div class="flex-between-mb"><strong>${reviewEsc(task.title)}</strong><span class="status-badge changed">${state}</span></div>
+        ${reviewEvidenceMarkup(task)}
+        ${controls}
+      </div>`;
+    }
+
+    function renderReviewTasks(el, tasks) {
+      const active = tasks.filter(task => task.status !== 'completed');
+      const pending = tasks.filter(
+        task => task.status === 'completed' && task.followUp && task.followUp.status !== 'closed'
+      );
+      const history = tasks.filter(
+        task => task.status === 'completed' && (!task.followUp || task.followUp.status === 'closed')
+      );
+      el.innerHTML = `
+        <h3>Review tasks (${active.length})</h3>
+        ${active.map(reviewRecordMarkup).join('') || '<p class="small">No open review tasks.</p>'}
+        <h3>Outstanding follow-up (${pending.length})</h3>
+        ${pending.map(followUpMarkup).join('') || '<p class="small">No outstanding follow-up.</p>'}
+        <details><summary>Completed reviews (${history.length})</summary>
+          ${history.map(task => `<div class="announcement-item"><strong>${reviewEsc(task.title)}</strong>${reviewEvidenceMarkup(task)}</div>`).join('') || '<p class="small">No completed reviews.</p>'}
+        </details>`;
+    }
+
+    function reviewMutationBody(button, card) {
+      if (button.hasAttribute('data-review-complete')) {
+        const outcome = card.querySelector('[data-review-outcome]').value;
+        if (!outcome) {
+          throw new Error('Choose a review outcome first');
+        }
+        return {
+          status: 'completed',
+          outcome,
+          note: card.querySelector('[data-review-note]').value,
+        };
+      }
+      if (button.hasAttribute('data-follow-up-assign')) {
+        const owner = card.querySelector('[data-follow-up-owner]').value.trim();
+        const dueDate = card.querySelector('[data-follow-up-due]').value;
+        if (!owner || !dueDate) {
+          throw new Error('Enter a follow-up owner and due date.');
+        }
+        return { followUp: { operation: 'assign', owner, dueDate } };
+      }
+      const note = card.querySelector('[data-follow-up-note]').value.trim();
+      if (!note) {
+        throw new Error('Record closure evidence first.');
+      }
+      return { followUp: { operation: 'close', note } };
+    }
+
+    function reviewReceiptMatches(task, id, body) {
+      if (!task || task.id !== id) {
+        return false;
+      }
+      if (!body.followUp) {
+        return (
+          task.status === 'completed' &&
+          task.outcome === body.outcome &&
+          task.note === body.note.trim() &&
+          Boolean(task.completedAt && task.completedBy) &&
+          (body.outcome === 'no_change' ||
+            (task.followUp?.id === `${id}:follow-up` && task.followUp.status === 'open'))
+        );
+      }
+      if (task.followUp?.id !== `${id}:follow-up`) {
+        return false;
+      }
+      if (body.followUp.operation === 'close') {
+        return (
+          task.followUp.status === 'closed' &&
+          task.followUp.closureNote === body.followUp.note &&
+          Boolean(task.followUp.closedAt && task.followUp.closedBy)
+        );
+      }
+      return (
+        task.followUp?.status === 'open' &&
+        task.followUp.owner === body.followUp.owner &&
+        task.followUp.dueDate === body.followUp.dueDate
       );
     }
 
-    document.getElementById('reviewQueueRunBtn')?.addEventListener('click', async () => {
-      await AdminShared.api('/api/admin/content-reviews/run', 'POST');
-      await loadReviewQueue();
+    function bindReviewActions(el) {
+      el.querySelectorAll(
+        '[data-review-complete], [data-follow-up-assign], [data-follow-up-close]'
+      ).forEach(button => {
+        button.addEventListener('click', async () => {
+          const card = button.closest('[data-review-task]');
+          const id = card.dataset.reviewTask;
+          if (button.disabled || reviewPendingWrites.has(id)) {
+            return;
+          }
+          let body = null;
+          try {
+            body = reviewMutationBody(button, card);
+          } catch (error) {
+            AdminShared.showToast(error.message, 'error');
+            return;
+          }
+          const draft = snapshotReviewDraft(card);
+          const submitted = submittedReviewFields(body);
+          draft.fields = draft.fields.filter(field => !submitted.includes(field.selector));
+          reviewPendingWrites.add(id);
+          updateReviewActionAvailability(el);
+          try {
+            const receipt = await AdminShared.api(
+              `/api/admin/content-reviews/${encodeURIComponent(id)}`,
+              'PATCH',
+              {
+                ...body,
+                expectedUpdatedAt: card.dataset.reviewRevision || null,
+              }
+            );
+            if (
+              receipt?.ok !== true ||
+              !reviewReceiptMatches(receipt.task, id, body) ||
+              typeof receipt.task.updatedAt !== 'string' ||
+              receipt.task.updatedAt === card.dataset.reviewRevision
+            ) {
+              throw new Error('Review change could not be confirmed.');
+            }
+            reviewConfirmedRevisions.set(id, card.dataset.reviewRevision);
+            reviewSupersededDrafts.delete(`${id}:${card.dataset.reviewRevision}`);
+            if (draft.fields.length) {
+              reviewReceiptDrafts.set(id, { draft, nextRevision: receipt.task.updatedAt });
+            }
+            AdminShared.showToast('Review evidence recorded', 'success');
+            if (!(await loadReviewQueue())) {
+              AdminShared.showToast(
+                'Saved, but the current queue could not be refreshed.',
+                'warning'
+              );
+            }
+          } catch (error) {
+            AdminShared.showToast(`Failed: ${error.message}`, 'error');
+          } finally {
+            reviewPendingWrites.delete(id);
+            updateReviewActionAvailability(el);
+          }
+        });
+      });
+    }
+
+    function reviewRunMessage(receipt) {
+      if (!Number.isSafeInteger(receipt?.createdCount) || receipt.createdCount < 0) {
+        throw new Error('Check result unavailable');
+      }
+      const count = receipt.createdCount;
+      const created = `${count} new review task${count === 1 ? '' : 's'} created.`;
+      if (receipt.outcome === 'partial' && receipt.ok === false) {
+        return `Check incomplete: deployment review unavailable. ${created}`;
+      }
+      if (receipt.ok !== true) {
+        throw new Error('Check result unavailable');
+      }
+      if (receipt.outcome === 'skipped' && count === 0) {
+        return 'Check skipped: review automation is disabled.';
+      }
+      const deployment = receipt.deploymentSkipped === true ? ' Deployment review skipped.' : '';
+      if (receipt.outcome === 'no_new_tasks' && count === 0) {
+        return deployment
+          ? 'No new monthly review tasks. Deployment review skipped.'
+          : 'No new review tasks needed.';
+      }
+      if (receipt.outcome === 'created' && count > 0) {
+        return created + deployment;
+      }
+      throw new Error('Check result unavailable');
+    }
+
+    document.getElementById('reviewQueueRunBtn')?.addEventListener('click', async event => {
+      const button = event.currentTarget;
+      if (button.disabled) {
+        return;
+      }
+      const status = document.getElementById('reviewRunStatus');
+      button.disabled = true;
+      status.textContent = 'Checking for review tasks…';
+      try {
+        const receipt = await AdminShared.api('/api/admin/content-reviews/run', 'POST');
+        const message = reviewRunMessage(receipt);
+        status.textContent = message;
+        if (
+          receipt.outcome !== 'partial' &&
+          receipt.createdCount > 0 &&
+          !(await loadReviewQueue())
+        ) {
+          status.textContent = `${message} Current queue could not be refreshed.`;
+        }
+      } catch {
+        status.textContent =
+          'Review task check failed. Existing tasks are unchanged on screen. Select Check again to retry.';
+      } finally {
+        button.disabled = false;
+      }
     });
     document.getElementById('reviewEmailDigestToggle')?.addEventListener('change', async event => {
+      if (reviewDigestSaving || reviewDigestConfirmed === null) {
+        return;
+      }
+      const requested = event.target.checked;
+      reviewDigestGeneration++;
+      reviewDigestSaving = true;
+      displayReviewDigest(false);
+      let confirmed = false;
       try {
-        await AdminShared.api('/api/admin/content-reviews/settings', 'PUT', {
-          emailDigestEnabled: event.target.checked,
+        const receipt = await AdminShared.api('/api/admin/content-reviews/settings', 'PUT', {
+          emailDigestEnabled: requested,
         });
+        if (receipt?.ok !== true || receipt.settings?.emailDigestEnabled !== requested) {
+          throw new Error('Review email preference could not be confirmed');
+        }
+        reviewDigestConfirmed = requested;
+        confirmed = true;
         AdminShared.showToast('Review email preference saved', 'success');
       } catch (error) {
-        event.target.checked = !event.target.checked;
-        AdminShared.showToast(`Failed: ${error.message}`, 'error');
+        AdminShared.showToast(
+          `Failed: ${error.message}. Refresh the review queue before retrying.`,
+          'error'
+        );
+      } finally {
+        reviewDigestSaving = false;
+        reviewDigestGeneration++;
+        displayReviewDigest(confirmed);
       }
     });
 
