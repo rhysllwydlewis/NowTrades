@@ -51,7 +51,6 @@ const {
 } = require('../utils/supplierProGrant');
 const { PLACEHOLDER_PACKAGE_IMAGE } = require('../utils/constants');
 const { validatePackageImageUrl } = require('../utils/packageImageUrl');
-const photoUpload = require('../photo-upload');
 const { deleteTrade, bulkDeleteTrades } = require('../services/adminTradeDeletion.service');
 const postmark = require('../utils/postmark');
 const { COLORS } = require('../utils/emailComponents');
@@ -3327,6 +3326,101 @@ router.get('/settings/features', authRequired, roleRequired('admin'), async (req
   }
 });
 
+async function migrateAutoApprovedSuppliers(newFeatures, existing, req, requestId) {
+  let bulkAutoApproved = 0;
+  if (
+    newFeatures.autoApproveSupplierVerification === true &&
+    existing.autoApproveSupplierVerification !== true
+  ) {
+    try {
+      const { VERIFICATION_STATES } = require('../utils/supplierVerificationStateMachine'); // skipcq: JS-0123 - narrow try-block import, unrelated to the module-level import
+      // Only suppliers still waiting for a decision. An admin's earlier decision to reject,
+      // ask for changes or suspend must survive this switch being flipped.
+      const decidedStates = [
+        VERIFICATION_STATES.REJECTED,
+        VERIFICATION_STATES.NEEDS_CHANGES,
+        VERIFICATION_STATES.SUSPENDED,
+      ];
+      const awaiting = await dbUnified.find('suppliers', {
+        $or: [
+          { approved: { $ne: true } },
+          { verificationStatus: VERIFICATION_STATES.PENDING_REVIEW },
+          { verificationStatus: VERIFICATION_STATES.UNVERIFIED },
+        ],
+      });
+      const pendingSuppliers = awaiting.filter(
+        candidate => !decidedStates.includes(candidate.verificationStatus)
+      );
+      const approvedAt = new Date().toISOString();
+      for (const s of pendingSuppliers) {
+        if (s.approved === true && s.verificationStatus === VERIFICATION_STATES.APPROVED) {
+          continue; // already fully approved, skip
+        }
+        if (!approvalDecision(s).allowed) {
+          logger.warn(`[${requestId}] Auto-approval skipped fixture/quarantined supplier`, {
+            supplierId: s.id,
+          });
+          continue;
+        }
+        await dbUnified.updateOne(
+          'suppliers',
+          { id: s.id },
+          {
+            $set: {
+              approved: true,
+              approvedAt,
+              approvedBy: 'system',
+              verified: true,
+              verificationStatus: VERIFICATION_STATES.APPROVED,
+              updatedAt: approvedAt,
+            },
+          }
+        );
+        bulkAutoApproved += 1;
+      }
+      if (bulkAutoApproved > 0) {
+        logger.info(
+          `[${requestId}] Auto-approve enabled: bulk-approved ${bulkAutoApproved} pending supplier(s)`
+        );
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: 'SUPPLIERS_BULK_AUTO_APPROVED',
+          targetType: 'suppliers',
+          targetId: null,
+          details: { count: bulkAutoApproved, triggeredBy: 'autoApproveSupplierVerification' },
+        });
+      }
+    } catch (bulkErr) {
+      // Non-fatal: log and continue — the feature flag was saved successfully
+      logger.error(
+        `[${requestId}] Bulk auto-approve migration failed (feature flag still saved):`,
+        bulkErr.message
+      );
+    }
+  }
+
+  return bulkAutoApproved;
+}
+
+async function verifyFeaturePolicies(result, photoAutoApprove, autoApproveReviews, createTimeout) {
+  if (photoAutoApprove !== undefined || autoApproveReviews !== undefined) {
+    const verified = await Promise.race([
+      dbUnified.read('settings', { requireCurrent: true }),
+      createTimeout(5000, 'Policy verification'),
+    ]);
+    if (
+      !verified?.features ||
+      (photoAutoApprove !== undefined && verified.features.photoAutoApprove !== photoAutoApprove) ||
+      (autoApproveReviews !== undefined &&
+        verified.features.autoApproveReviews !== autoApproveReviews)
+    ) {
+      throw new Error('Moderation policy change could not be verified');
+    }
+    result.data = verified;
+  }
+}
+
 /**
  * PUT /api/admin/settings/features
  * Update feature flags with timeout protection
@@ -3424,11 +3518,15 @@ router.put(
       // An explicitly supplied, validated boolean can repair that exact flag;
       // otherwise leave the settings untouched and report the unresolved policy.
       const unknownOmitted = moderationFlagNames.filter(
-        key => req.body[key] === undefined && existing[key] !== undefined && typeof existing[key] !== 'boolean'
+        key =>
+          req.body[key] === undefined &&
+          existing[key] !== undefined &&
+          typeof existing[key] !== 'boolean'
       );
       if (unknownOmitted.length) {
         return res.status(409).json({
-          error: 'An existing moderation policy is unknown. Confirm it before saving other settings.',
+          error:
+            'An existing moderation policy is unknown. Confirm it before saving other settings.',
           fields: unknownOmitted,
         });
       }
@@ -3480,22 +3578,7 @@ router.put(
       if (!result?.success || !result.verified || !result.data?.features) {
         throw new Error('Feature change could not be verified');
       }
-      if (photoAutoApprove !== undefined || autoApproveReviews !== undefined) {
-        const verified = await Promise.race([
-          dbUnified.read('settings', { requireCurrent: true }),
-          createTimeout(5000, 'Policy verification'),
-        ]);
-        if (
-          !verified?.features ||
-          (photoAutoApprove !== undefined &&
-            verified.features.photoAutoApprove !== photoAutoApprove) ||
-          (autoApproveReviews !== undefined &&
-            verified.features.autoApproveReviews !== autoApproveReviews)
-        ) {
-          throw new Error('Moderation policy change could not be verified');
-        }
-        result.data = verified;
-      }
+      await verifyFeaturePolicies(result, photoAutoApprove, autoApproveReviews, createTimeout);
 
       logger.info(
         `[${requestId}] Database write and verify completed in ${Date.now() - writeStart}ms`
@@ -3528,78 +3611,12 @@ router.put(
       // (see the merge() above), autoApproveSupplierVerification can stay
       // true across many unrelated saves, and this would otherwise rescan
       // the entire suppliers table on every single one of them.
-      let bulkAutoApproved = 0;
-      if (
-        newFeatures.autoApproveSupplierVerification === true &&
-        existing.autoApproveSupplierVerification !== true
-      ) {
-        try {
-          const { VERIFICATION_STATES } = require('../utils/supplierVerificationStateMachine'); // skipcq: JS-0123 - narrow try-block import, unrelated to the module-level import
-          // Only suppliers still waiting for a decision. An admin's earlier decision to reject,
-          // ask for changes or suspend must survive this switch being flipped.
-          const decidedStates = [
-            VERIFICATION_STATES.REJECTED,
-            VERIFICATION_STATES.NEEDS_CHANGES,
-            VERIFICATION_STATES.SUSPENDED,
-          ];
-          const awaiting = await dbUnified.find('suppliers', {
-            $or: [
-              { approved: { $ne: true } },
-              { verificationStatus: VERIFICATION_STATES.PENDING_REVIEW },
-              { verificationStatus: VERIFICATION_STATES.UNVERIFIED },
-            ],
-          });
-          const pendingSuppliers = awaiting.filter(
-            candidate => !decidedStates.includes(candidate.verificationStatus)
-          );
-          const approvedAt = new Date().toISOString();
-          for (const s of pendingSuppliers) {
-            if (s.approved === true && s.verificationStatus === VERIFICATION_STATES.APPROVED) {
-              continue; // already fully approved, skip
-            }
-            if (!approvalDecision(s).allowed) {
-              logger.warn(`[${requestId}] Auto-approval skipped fixture/quarantined supplier`, {
-                supplierId: s.id,
-              });
-              continue;
-            }
-            await dbUnified.updateOne(
-              'suppliers',
-              { id: s.id },
-              {
-                $set: {
-                  approved: true,
-                  approvedAt,
-                  approvedBy: 'system',
-                  verified: true,
-                  verificationStatus: VERIFICATION_STATES.APPROVED,
-                  updatedAt: approvedAt,
-                },
-              }
-            );
-            bulkAutoApproved += 1;
-          }
-          if (bulkAutoApproved > 0) {
-            logger.info(
-              `[${requestId}] Auto-approve enabled: bulk-approved ${bulkAutoApproved} pending supplier(s)`
-            );
-            auditLog({
-              adminId: req.user.id,
-              adminEmail: req.user.email,
-              action: 'SUPPLIERS_BULK_AUTO_APPROVED',
-              targetType: 'suppliers',
-              targetId: null,
-              details: { count: bulkAutoApproved, triggeredBy: 'autoApproveSupplierVerification' },
-            });
-          }
-        } catch (bulkErr) {
-          // Non-fatal: log and continue — the feature flag was saved successfully
-          logger.error(
-            `[${requestId}] Bulk auto-approve migration failed (feature flag still saved):`,
-            bulkErr.message
-          );
-        }
-      }
+      const bulkAutoApproved = await migrateAutoApprovedSuppliers(
+        newFeatures,
+        existing,
+        req,
+        requestId
+      );
 
       // Return verified data from database
       return res.json({ success: true, features: result.data.features, bulkAutoApproved });
@@ -4591,7 +4608,7 @@ router.post(
           if (saved) {
             confirmed = { ...reservation, ...saved };
           }
-        } catch (error) {
+        } catch {
           // The saved dispatch claim remains, so no retry can duplicate the
           // attempt. Return only the saved reply and unconfirmed receipt.
           logger.warn('Ticket reply email receipt not confirmed', {
@@ -5208,7 +5225,7 @@ router.post(
   authRequired,
   roleRequired('admin'),
   csrfProtection,
-  async (req, res) => {
+  (req, res) => {
     if (typeof req.body?.approved !== 'boolean') {
       return res.status(400).json({ error: 'Choose approve or reject.' });
     }
