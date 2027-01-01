@@ -75,3 +75,58 @@ describe('NowTrades FAQ search and metadata', () => {
     `);
   });
 });
+
+describe('Canonical FAQ source', () => {
+  test('initial CMS matches shipped FAQ questions, links and order', () => {
+    run(String.raw`
+      const fs = require('node:fs');
+      const { JSDOM } = require('jsdom');
+      const { publicFaqRows } = require('./services/publicFaq.service');
+      const { renderFaqPage } = require('./utils/public-faq-render');
+      const staticPage = fs.readFileSync('public/faq.html', 'utf8');
+      const original = new JSDOM(staticPage).window.document;
+      const rendered = new JSDOM(renderFaqPage(staticPage, publicFaqRows({}))).window.document;
+      const inspect = document => [...document.querySelectorAll('.faq-item')].map(el => [
+        el.dataset.category, el.querySelector('summary').textContent, el.querySelector('p').textContent,
+        el.querySelector('a').getAttribute('href')
+      ]);
+      expect(inspect(rendered)).toEqual(inspect(original));
+    `);
+  });
+
+  test('uses the confirmed order and topics; explicit empty stays empty', () => {
+    run(String.raw`
+      const fs = require('node:fs');
+      const { JSDOM } = require('jsdom');
+      const { publicFaqRows, orderedFaqRows } = require('./services/publicFaq.service');
+      const { renderFaqPage } = require('./utils/public-faq-render');
+      const page = fs.readFileSync('public/faq.html', 'utf8');
+      const content = { faqs: [
+        { id: 'b', question: 'Tools?', answer: 'Oak & ash <wood>', category: 'Materials', order: 10, createdBy: 'fixture@example.invalid' },
+        { id: 'a', question: 'When?', answer: 'First answer.', category: 'Scheduling', order: 2 },
+        { id: 'c', question: 'More tools?', answer: 'Another answer.', category: 'Materials', order: 10 }
+      ] };
+      const rows = publicFaqRows(content);
+      expect(orderedFaqRows(content).map(r => r.id)).toEqual(['a', 'b', 'c']);
+      const html = renderFaqPage(page, rows);
+      const { window } = new JSDOM(html, {runScripts: 'outside-only'});
+      const { document } = window;
+      const items = [...document.querySelectorAll('.faq-item')];
+      expect(items.map(el => el.querySelector('summary').textContent)).toEqual(['When?', 'Tools?', 'More tools?']);
+      expect(JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent).mainEntity.map(e => [e.name,e.acceptedAnswer.text]))
+        .toEqual(items.map(el => [el.querySelector('summary').textContent, el.querySelector('p').textContent]));
+      expect(html).not.toContain('fixture@example.invalid');
+      expect(document.querySelector('wood')).toBeNull();
+      window.eval(fs.readFileSync('public/assets/js/pages/nowtrades-faq.js', 'utf8'));
+      const topic = document.getElementById('faq-topic');
+      expect([...topic.options].map(o => o.value)).toEqual(['', 'Scheduling', 'Materials']);
+      topic.value = 'Materials';
+      topic.dispatchEvent(new window.Event('change'));
+      expect(items.filter(el => !el.hidden)).toHaveLength(2);
+      const empty = new JSDOM(renderFaqPage(page, publicFaqRows({faqs: []}))).window.document;
+      expect(empty.querySelectorAll('.faq-item')).toHaveLength(0);
+      expect(empty.querySelector('script[type="application/ld+json"]')).toBeNull();
+      expect(empty.getElementById('nt-faq-questions').textContent).toContain('No FAQs have been published');
+    `);
+  });
+});

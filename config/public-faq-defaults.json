@@ -1,0 +1,68 @@
+[
+  {
+    "id": "builtin-faq-1",
+    "question": "How do I find a tradesperson?",
+    "answer": "Choose a trade and enter your town or postcode on the homepage. Open a business profile to see its available details, services and reviews.",
+    "category": "hiring",
+    "order": 1,
+    "link": {
+      "href": "/suppliers",
+      "label": "Find trades →"
+    }
+  },
+  {
+    "id": "builtin-faq-2",
+    "question": "How do I request a quote?",
+    "answer": "Find a trade business and choose Request a quote. Tell them about the property, work, start date and budget. Your request is sent to that business; quotes are agreed directly.",
+    "category": "hiring",
+    "order": 2,
+    "link": {
+      "href": "/#request-quotes",
+      "label": "Request quotes →"
+    }
+  },
+  {
+    "id": "builtin-faq-3",
+    "question": "What does approved mean?",
+    "answer": "Approval means a profile was reviewed for publication. It does not independently establish identity, insurance, qualifications or capability. Ask the business for appropriate evidence before hiring.",
+    "category": "hiring",
+    "order": 3,
+    "link": {
+      "href": "/#listing-standards",
+      "label": "Listing standards →"
+    }
+  },
+  {
+    "id": "builtin-faq-4",
+    "question": "Can tradespeople join?",
+    "answer": "Yes. Create a trade business account, add your details and submit your profile for approval. Keep your service area and contact details current.",
+    "category": "account",
+    "order": 4,
+    "link": {
+      "href": "/auth?tab=create&role=supplier",
+      "label": "Create a trade account →"
+    }
+  },
+  {
+    "id": "builtin-faq-5",
+    "question": "How can I manage my account?",
+    "answer": "Sign in to access your customer or trade dashboard. Your available tools depend on your account type.",
+    "category": "account",
+    "order": 5,
+    "link": {
+      "href": "/auth",
+      "label": "Sign in →"
+    }
+  },
+  {
+    "id": "builtin-faq-6",
+    "question": "Where can I get help?",
+    "answer": "Use the contact form to contact the NowTrades team.",
+    "category": "account",
+    "order": 6,
+    "link": {
+      "href": "/contact",
+      "label": "Contact support →"
+    }
+  }
+]
