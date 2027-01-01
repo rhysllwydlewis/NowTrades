@@ -311,6 +311,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-report-case-evidence.spec.js --project=chromium
       - name: Verify separated public announcement and private notification controls
         run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js --project=chromium
+      - name: Verify FAQ and announcement receipts, conflicts and recovery
+        run: npx --no-install playwright test e2e/admin-content-edit-receipts.spec.js --project=chromium
       - name: Verify truthful staff password reset UI receipts
         run: npx --no-install playwright test e2e/admin-reset-receipt.spec.js --project=chromium
       - name: Verify enquiry status and unavailable queue in the admin UI
@@ -396,6 +398,12 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-package-persistence-postgres.test.js
+      - name: Verify revisioned FAQ and announcement edits on isolated PostgreSQL
+        env:
+          ADMIN_CONTENT_EDITOR_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-content-editor-postgres.test.js
       - name: Verify trade deletion and retained media on isolated PostgreSQL
         env:
           ADMIN_TRADE_DELETION_TEST_POSTGRES: '1'

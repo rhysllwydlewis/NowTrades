@@ -4,6 +4,7 @@ const origin = 'https://announcement-fixture.test';
 const scripts = [
   '/assets/js/admin-shared.js',
   '/assets/js/utils/modal-a11y.js',
+  '/assets/js/pages/admin-content-receipts.js',
   '/assets/js/pages/admin-content-init.js',
 ];
 
@@ -13,12 +14,17 @@ test('Quick Notify is in-app only, private notice retains audience, public banne
   const announcements = [
     {
       id: 'legacy',
+      editRevision: 'fixture-old',
       message: 'Synthetic legacy notice',
       active: true,
       notifiedCount: 1,
       publicationUnverified: true,
     },
   ];
+  await page.addInitScript(() => {
+    window.__EF_DASHBOARD_USER__ = { id: 'fixture-admin' };
+    window.__CSRF_TOKEN__ = 'fixture';
+  });
   const operations = [];
   const base = '/api/admin/content/announcements';
   await page.route('**/*', async route => {
@@ -60,14 +66,34 @@ test('Quick Notify is in-app only, private notice retains audience, public banne
       operations.push({ path: url.pathname, body });
       const legacy = announcements.find(row => row.id === 'legacy');
       Object.assign(legacy, body, { visibility: 'public-banner', publicationUnverified: false });
-      return route.fulfill({ json: { success: true, announcement: legacy } });
+      return route.fulfill({
+        json: {
+          success: true,
+          requestId: body.requestId,
+          kind: 'announcement',
+          action: 'update',
+          id: legacy.id,
+          editRevision: 'fixture-new',
+          announcement: legacy,
+        },
+      });
     }
     if (url.pathname === base && method === 'POST') {
       const body = route.request().postDataJSON();
       operations.push({ path: url.pathname, body });
       const notice = { id: 'public', ...body, visibility: 'public-banner' };
       announcements.push(notice);
-      return route.fulfill({ json: { success: true, announcement: notice } });
+      return route.fulfill({
+        json: {
+          success: true,
+          requestId: body.requestId,
+          kind: 'announcement',
+          action: 'create',
+          id: notice.id,
+          editRevision: 'fixture-new',
+          announcement: notice,
+        },
+      });
     }
     return route.fulfill({ json: [] });
   });
@@ -117,7 +143,15 @@ test('Quick Notify is in-app only, private notice retains audience, public banne
       body: { message: 'Synthetic staff notice', type: 'info', target: 'admins' },
     },
     { path: base + '/private/notify', body: { target: 'admins' } },
-    { path: base, body: { message: 'Synthetic public banner', type: 'info', active: true } },
+    {
+      path: base,
+      body: {
+        requestId: expect.any(String),
+        message: 'Synthetic public banner',
+        type: 'info',
+        active: true,
+      },
+    },
   ]);
   const legacyRow = page
     .locator('.announcement-item')
@@ -144,6 +178,8 @@ test('Quick Notify is in-app only, private notice retains audience, public banne
       type: 'info',
       active: true,
       confirmPublicRepublish: true,
+      requestId: expect.any(String),
+      expectedRevision: 'fixture-old',
     },
   });
 });

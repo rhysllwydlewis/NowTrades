@@ -195,20 +195,8 @@
             data.confirmPublicRepublish = true;
           }
         }
-        const result = await AdminShared.api(
-          announcement
-            ? `/api/admin/content/announcements/${encodeURIComponent(announcement.id)}`
-            : '/api/admin/content/announcements',
-          announcement ? 'PUT' : 'POST',
-          data
-        );
-        if (result.success !== true || !result.announcement) {
-          throw new Error('Announcement save not confirmed.');
-        }
-        AdminShared.showToast(
-          data.active ? 'Public banner saved' : 'Announcement saved',
-          'success'
-        );
+        const result = await window.NowTradesContentEdits.submit('announcement', announcement ? 'update' : 'create', announcement, data);
+        AdminShared.showToast(result.replayed ? 'Earlier announcement save confirmed' : data.active ? 'Public banner saved' : 'Announcement saved', 'success');
         modal.remove();
         loadAnnouncements();
       } catch (err) {
@@ -297,7 +285,7 @@
           } else if (action === 'notify') {
             showNotifyModal(announcements.find(a => a.id === id));
           } else if (action === 'delete') {
-            deleteAnnouncement(id);
+            deleteAnnouncement(announcements.find(a=>a.id===id));
           }
         });
       });
@@ -435,8 +423,8 @@
     modal.querySelector('#faqForm').addEventListener('submit', async e => {
       e.preventDefault();
 
-      const orderRaw = parseInt(document.getElementById('faqOrder').value, 10);
-      const orderVal = !isNaN(orderRaw) && orderRaw >= 0 ? orderRaw : 0;
+      const orderVal = modal.querySelector('#faqOrder').valueAsNumber;
+      if (!Number.isSafeInteger(orderVal) || orderVal < 0 || orderVal > 100000) return AdminShared.showToast('Enter a whole order between 0 and 100000.', 'error');
       const data = {
         question: document.getElementById('faqQuestion').value,
         answer: document.getElementById('faqAnswer').value,
@@ -444,18 +432,17 @@
         order: orderVal,
       };
 
+      const submit=modal.querySelector('button[type="submit"]');
+      if(submit.disabled) return;
+      submit.disabled=true;
       try {
-        if (faq) {
-          await AdminShared.api(`/api/admin/content/faqs/${faq.id}`, 'PUT', data);
-        } else {
-          await AdminShared.api('/api/admin/content/faqs', 'POST', data);
-        }
-        AdminShared.showToast('FAQ saved successfully', 'success');
+        const result=await window.NowTradesContentEdits.submit('faq',faq?'update':'create',faq,data);
+        AdminShared.showToast(result.replayed?'Earlier FAQ save confirmed':'FAQ saved', 'success');
         modal.remove();
         loadFAQs();
       } catch (err) {
         AdminShared.showToast(`Failed to save: ${err.message}`, 'error');
-      }
+      } finally { submit.disabled=false; }
     });
   }
 
@@ -502,7 +489,7 @@
           if (action === 'edit') {
             editFAQ(id);
           } else if (action === 'delete') {
-            deleteFAQ(id);
+            deleteFAQ(faqs.find(f=>f.id===id));
           }
         });
       });
@@ -568,7 +555,8 @@
     }
   };
 
-  window.deleteAnnouncement = async id => {
+  window.deleteAnnouncement = async item => {
+    if (!item?.id || !item.editRevision) return;
     if (
       !(await AdminShared.showConfirmModal({
         title: 'Delete',
@@ -580,7 +568,7 @@
     }
 
     try {
-      await AdminShared.api(`/api/admin/content/announcements/${id}`, 'DELETE');
+      await window.NowTradesContentEdits.submit('announcement','delete',item,{});
       AdminShared.showToast('Announcement deleted', 'success');
       loadAnnouncements();
     } catch (err) {
@@ -597,7 +585,8 @@
     }
   };
 
-  window.deleteFAQ = async id => {
+  window.deleteFAQ = async item => {
+    if (!item?.id || !item.editRevision) return;
     if (
       !(await AdminShared.showConfirmModal({
         title: 'Delete',
@@ -609,7 +598,7 @@
     }
 
     try {
-      await AdminShared.api(`/api/admin/content/faqs/${id}`, 'DELETE');
+      await window.NowTradesContentEdits.submit('faq','delete',item,{});
       AdminShared.showToast('FAQ deleted', 'success');
       loadFAQs();
     } catch (err) {
@@ -636,6 +625,19 @@
       AdminShared.showToast(`Failed to update: ${err.message}`, 'error');
     }
   };
+
+  let reconciledFor = null;
+  function recoverEdits() {
+    const account = window.__EF_DASHBOARD_USER__?.id;
+    if (!account || reconciledFor === account) return;
+    reconciledFor = account;
+    window.NowTradesContentEdits.recover((kind,message)=>{
+      AdminShared.showToast(message, 'success');
+      if(kind==='faq') loadFAQs(); else loadAnnouncements();
+    }).catch(()=>{ /* Storage unavailable: don't invent a completion. */ });
+  }
+  window.addEventListener('auth-state-changed', recoverEdits);
+  recoverEdits();
 
   // Initial load
   loadAnnouncements();
