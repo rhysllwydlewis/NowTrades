@@ -188,6 +188,13 @@ jobs:
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/unit/admin-enquiry-state-receipts.test.js
           tests/unit/admin-enquiry-strict-local.test.js
+      - name: Verify homepage version routes, saved media, and tile receipts
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/template-renderer-homepage-versions.test.js
+          tests/unit/homepage-presentation.test.js
+          tests/unit/admin-homepage-manager-routes.test.js
+          tests/integration/homepage-settings-video.test.js
       - name: Verify external enquiry persistence and separate staff queue labels
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -236,6 +243,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Verify moderation policy recovery and held photo visibility
         run: npx --no-install playwright test e2e/admin-moderation-policy.spec.js --project=chromium
+      - name: Verify homepage artwork across screen sizes and isolated editor receipts
+        run: >-
+          npx --no-install playwright test e2e/homepage-saved-hero.spec.js
+          e2e/admin-homepage-hardening.spec.js --project=chromium
       - name: Verify account-bound admin subscription changes
         run: npx --no-install playwright test e2e/admin-user-subscription-context.spec.js --project=chromium
       - name: Verify conversation identity and actions across screen sizes
@@ -303,6 +314,8 @@ jobs:
           --project=chromium --output=test-results/admin-confirmation-layout
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
+      - name: Verify confirmed reporting period, CSV and analytics freshness
+        run: npx --no-install playwright test e2e/admin-reporting-period.spec.js --project=chromium
       - name: Verify pending and partial refunds in the Payments tab
         run: npx --no-install playwright test e2e/admin-payment-refund-receipts.spec.js --project=chromium
       - name: Verify selected cashout case privacy in Chromium
@@ -402,6 +415,12 @@ jobs:
         env:
           MEDIA_REGISTRY_CI_SERVICE: '1'
         run: node --test scripts/homepage-media/registry-proof.test.cjs
+      - name: Verify homepage publishing readback and rollback on isolated PostgreSQL
+        env:
+          ADMIN_HOMEPAGE_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-homepage-presentation-postgres.test.js
       - name: Verify service create and edit rollback with bounded history on isolated PostgreSQL
         env:
           ADMIN_PACKAGE_PERSISTENCE_TEST_POSTGRES: '1'

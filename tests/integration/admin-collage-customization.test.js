@@ -80,29 +80,29 @@ describe('Homepage Hero Customization Tests', () => {
       expect(htmlContent).toContain('value="uploads"');
       expect(htmlContent).toContain('id="heroMediaPhotos"');
       expect(htmlContent).toContain('id="heroMediaVideos"');
-      expect(htmlContent).toContain('id="heroFallbackEnabled"');
-      expect(htmlContent).toContain('id="heroFallbackMinimum"');
+      expect(htmlContent).not.toContain('id="heroFallbackEnabled"');
+      expect(htmlContent).not.toContain('id="heroFallbackMinimum"');
       expect(htmlContent).toContain('id="heroEnabled"');
-      expect(htmlContent).toContain('id="heroIntervalSeconds"');
-      expect(htmlContent).toContain('id="heroTransitionEffect"');
-      expect(htmlContent).toContain('id="heroTransitionDuration"');
+      expect(htmlContent).not.toContain('id="heroIntervalSeconds"');
+      expect(htmlContent).not.toContain('id="heroTransitionEffect"');
+      expect(htmlContent).not.toContain('id="heroTransitionDuration"');
       expect(htmlContent).toContain('id="heroAutoplay"');
       expect(htmlContent).toContain('id="heroMuted"');
       expect(htmlContent).toContain('id="heroLoop"');
-      expect(htmlContent).toContain('id="heroQuality"');
+      expect(htmlContent).not.toContain('id="heroQuality"');
     });
 
-    it('should expose per-category Pexels search terms', () => {
+    it('does not advertise automatic provider searches on a saved-only hero', () => {
       const htmlContent = fs.readFileSync('public/admin-homepage.html', 'utf8');
 
-      expect(htmlContent).toContain('id="queryPhotoVenues"');
-      expect(htmlContent).toContain('id="queryPhotoCatering"');
-      expect(htmlContent).toContain('id="queryPhotoEntertainment"');
-      expect(htmlContent).toContain('id="queryPhotoPhotography"');
-      expect(htmlContent).toContain('id="queryVideoVenues"');
-      expect(htmlContent).toContain('id="queryVideoCatering"');
-      expect(htmlContent).toContain('id="queryVideoEntertainment"');
-      expect(htmlContent).toContain('id="queryVideoPhotography"');
+      expect(htmlContent).not.toContain('id="queryPhotoVenues"');
+      expect(htmlContent).not.toContain('id="queryPhotoCatering"');
+      expect(htmlContent).not.toContain('id="queryPhotoEntertainment"');
+      expect(htmlContent).not.toContain('id="queryPhotoPhotography"');
+      expect(htmlContent).not.toContain('id="queryVideoVenues"');
+      expect(htmlContent).not.toContain('id="queryVideoCatering"');
+      expect(htmlContent).not.toContain('id="queryVideoEntertainment"');
+      expect(htmlContent).not.toContain('id="queryVideoPhotography"');
     });
 
     it('should expose selected hero media queue management', () => {
@@ -117,7 +117,8 @@ describe('Homepage Hero Customization Tests', () => {
     it('should keep shared body and category image management on the page', () => {
       const htmlContent = fs.readFileSync('public/admin-homepage.html', 'utf8');
 
-      expect(htmlContent).toContain('Shared body content');
+      expect(htmlContent).toContain('Shared category records');
+      expect(htmlContent).toContain('id="popularTradeTiles"');
       expect(htmlContent).toContain('id="categoryCardsGrid"');
       expect(htmlContent).toContain('id="categoryList"');
       expect(htmlContent).toContain('id="categoryModal"');

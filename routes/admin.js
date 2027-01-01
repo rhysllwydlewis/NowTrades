@@ -558,8 +558,8 @@ router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_r
 
     // Load users and plans to count by createdAt date
     const [users, plans] = await Promise.all([
-      dbUnified.read('users').then(d => d || []),
-      dbUnified.read('plans').then(d => d || []),
+      dbUnified.read('users', { throwOnError: true, requireCurrent: true }),
+      dbUnified.read('plans', { throwOnError: true, requireCurrent: true }),
     ]);
 
     // Count signups per day
@@ -601,13 +601,16 @@ router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_r
 router.get('/metrics', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
     const [users, suppliers, plans, msgs, pkgs, threads] = await Promise.all([
-      dbUnified.read('users').then(d => d || []),
-      dbUnified.read('suppliers').then(d => d || []),
-      dbUnified.read('plans').then(d => d || []),
-      dbUnified.read('messages').then(d => d || []),
-      dbUnified.read('packages').then(d => d || []),
-      dbUnified.read('threads').then(d => d || []),
+      dbUnified.read('users', { throwOnError: true, requireCurrent: true }),
+      dbUnified.read('suppliers', { throwOnError: true, requireCurrent: true }),
+      dbUnified.read('plans', { throwOnError: true, requireCurrent: true }),
+      dbUnified.read('messages', { throwOnError: true, requireCurrent: true }),
+      dbUnified.read('packages', { throwOnError: true, requireCurrent: true }),
+      dbUnified.read('threads', { throwOnError: true, requireCurrent: true }),
     ]);
+    if (![users, suppliers, plans, msgs, pkgs, threads].every(Array.isArray)) {
+      throw new Error('Platform metrics source unavailable');
+    }
     // New accounts in the last 7 and 30 days, counted here so the Analytics page does not have to
     // download every user just to count them
     const signedUpWithin = days => {
@@ -644,24 +647,7 @@ router.get('/metrics', authRequired, roleRequired('admin'), async (_req, res) =>
     });
   } catch (error) {
     logger.error('Error fetching metrics:', error);
-    res.status(500).json({
-      error: 'Failed to fetch metrics',
-      counts: {
-        usersTotal: 0,
-        signupsLast7Days: 0,
-        signupsLast30Days: 0,
-        usersByRole: {},
-        suppliersTotal: 0,
-        pendingSuppliers: 0,
-        proSuppliers: 0,
-        packagesTotal: 0,
-        pendingPackages: 0,
-        featuredPackages: 0,
-        plansTotal: 0,
-        messagesTotal: 0,
-        threadsTotal: 0,
-      },
-    });
+    res.status(500).json({ error: 'Failed to fetch metrics' });
   }
 });
 

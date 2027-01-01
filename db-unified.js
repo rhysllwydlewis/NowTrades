@@ -1119,7 +1119,9 @@ async function count(collectionName, filter = {}, options = {}) {
       const collection = mongodb.collection(collectionName);
       return await collection.countDocuments(filter);
     } else {
-      const all = store.read(collectionName);
+      const all = options.requireCurrent
+        ? store.read(collectionName, { requireCurrent: true })
+        : store.read(collectionName);
       if (Object.keys(filter).length === 0) {
         return all.length;
       }
@@ -1127,7 +1129,7 @@ async function count(collectionName, filter = {}, options = {}) {
     }
   } catch (error) {
     logger.error(`Error counting in ${collectionName}:`, error.message);
-    if (options.throwOnError) {
+    if (options.throwOnError || options.requireCurrent) {
       throw error;
     }
     return 0;
@@ -1466,7 +1468,9 @@ async function findWithOptions(collectionName, filter = {}, options = {}) {
       }
       return await query.skip(skip).limit(limit).toArray();
     } else {
-      let all = store.read(collectionName, { requireCurrent: options.requireCurrent });
+      let all = options.requireCurrent
+        ? store.read(collectionName, { requireCurrent: true })
+        : store.read(collectionName);
       if (Object.keys(filter).length > 0) {
         all = all.filter(item => matchesFilter(item, filter));
       }

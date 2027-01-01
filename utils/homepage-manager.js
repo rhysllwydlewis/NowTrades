@@ -17,6 +17,7 @@ const HOMEPAGE_MEDIA_MODES = [
   'selected_pexels',
   'selected_with_fallback',
 ];
+const POPULAR_TRADE_TILES = Object.freeze(['plumbing', 'electrical', 'roofing', 'carpentry', 'decorating', 'heating-gas', 'landscaping', 'tiling', 'handyman']);
 const HOMEPAGE_MEDIA_TARGETS = ['hero', 'collage', 'general'];
 
 const DEFAULT_PEXELS_QUERIES = {
@@ -634,13 +635,13 @@ function buildDefaultVersion(version, existingCollageWidget = {}) {
     tabName: DEFAULT_VERSION_LABELS[version],
     enabled: true,
     status: isV3 ? 'preview' : 'draft',
-    previewPath: version === 'v1' ? '/' : `/home-${version}-preview`,
+    previewPath: `/home-${version}-preview`,
     description:
       version === 'v1'
-        ? 'Original homepage experience with shared category and hero controls.'
+        ? 'Original homepage layout.'
         : version === 'v2'
-          ? 'Modern homepage layout with collage and media controls.'
-          : 'Premium video-led homepage with playlist and hero video controls.',
+          ? 'Alternate homepage layout.'
+          : 'Video-led homepage layout.',
     settings: {
       hero: {},
       search: {},
@@ -679,6 +680,7 @@ function normaliseVersion(version, existingVersion = {}, fallbackCollageWidget =
   return {
     ...defaults,
     ...clone(existingVersion),
+    previewPath: defaults.previewPath,
     id: version,
     tabName: normaliseTabName(version, existingVersion.tabName || defaults.tabName),
     enabled:
@@ -942,6 +944,12 @@ function validateHomepageVersionPayload(payload = {}) {
     return 'Homepage collage widget settings must be an object';
   }
 
+  const hidden = payload.settings?.hiddenCategorySlugs;
+  if (hidden !== undefined && (!Array.isArray(hidden) || hidden.length > POPULAR_TRADE_TILES.length ||
+      hidden.some(slug => !POPULAR_TRADE_TILES.includes(slug)))) {
+    return 'Choose valid homepage category tiles.';
+  }
+
   if (payload.settings?.mediaLibrary !== undefined) {
     const mediaLibraryError = validateMediaLibraryPatch(payload.settings.mediaLibrary);
     if (mediaLibraryError) {
@@ -1064,6 +1072,7 @@ function duplicateHomepageVersion(settings = {}, sourceVersion, targetVersion, u
 
 module.exports = {
   HOMEPAGE_VERSION_KEYS,
+  POPULAR_TRADE_TILES,
   HOMEPAGE_MEDIA_MODES,
   HOMEPAGE_MEDIA_TARGETS,
   DEFAULT_COLLAGE_WIDGET,

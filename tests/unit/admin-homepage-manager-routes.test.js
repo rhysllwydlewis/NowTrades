@@ -32,6 +32,7 @@ jest.mock('../../middleware/rateLimits', () => ({
 }));
 
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(work => work()),
   read: jest.fn(),
   writeAndVerify: jest.fn(),
 }));
@@ -73,7 +74,11 @@ describe('admin homepage manager routes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     dbUnified.read.mockResolvedValue({});
-    dbUnified.writeAndVerify.mockImplementation(async (_name, data) => ({ success: true, data }));
+    dbUnified.writeAndVerify.mockImplementation(async (_name, data) => ({
+      success: true,
+      verified: true,
+      data,
+    }));
   });
 
   describe('every route', () => {
@@ -178,7 +183,7 @@ describe('admin homepage manager routes', () => {
 
     test.each([
       ['selected_pexels', /selected Pexels media only/],
-      ['selected_with_fallback', /selected media with automatic fallback/],
+      ['selected_with_fallback', /saved Pexels media and uploads/],
     ])('describes the %s media source', async (modeAfterAssign, message) => {
       const res = await admin(request(app()).post(url)).send({
         target: 'hero',
@@ -222,7 +227,7 @@ describe('admin homepage manager routes', () => {
       dbUnified.read.mockImplementation(async () => stored);
       dbUnified.writeAndVerify.mockImplementation(async (_n, data) => {
         stored = data;
-        return { success: true, data };
+        return { success: true, verified: true, data };
       });
       const added = await admin(request(app()).post(`${BASE}/media-library/v1/pexels`)).send({
         target: 'collage',
@@ -265,6 +270,38 @@ describe('admin homepage manager routes', () => {
       });
       expect(res.status).toBe(400);
       expect(res.body.error).toEqual(expect.any(String));
+    });
+  });
+
+  describe('version tile visibility and confirmation', () => {
+    test('persists one tile on the selected version, retaining the other version', async () => {
+      let fixture = {};
+      dbUnified.read.mockImplementation(async () => JSON.parse(JSON.stringify(fixture)));
+      dbUnified.writeAndVerify.mockImplementation(async (_n, data) => {
+        fixture = structuredClone(data);
+        return { success: true, verified: true, data: fixture };
+      });
+      const hide = slug =>
+        admin(request(app()).put(`${BASE}/version/v2/category/${slug}`)).send({ visible: false });
+      await Promise.all([hide('plumbing').expect(200), hide('roofing').expect(200)]);
+      expect(fixture.homepageManager.versions.v2.settings.hiddenCategorySlugs).toEqual([
+        'plumbing',
+        'roofing',
+      ]);
+      expect(fixture.homepageManager.versions.v1.settings.hiddenCategorySlugs).toBeUndefined();
+      await hide('not-a-tile').expect(400);
+    });
+
+    test.each([
+      { success: false },
+      { success: true, verified: true, data: {} },
+      { success: true, verified: false, data: {} },
+    ])('rejects unconfirmed or mismatched persistence without success audit: %p', async receipt => {
+      dbUnified.writeAndVerify.mockResolvedValueOnce(receipt);
+      await admin(request(app()).put(`${BASE}/version/v1/category/plumbing`))
+        .send({ visible: false })
+        .expect(503);
+      expect(auditLog).not.toHaveBeenCalled();
     });
   });
 

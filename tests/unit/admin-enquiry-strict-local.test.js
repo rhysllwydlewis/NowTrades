@@ -148,6 +148,18 @@ describe('strict local enquiry reads and writes', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  test('reporting count and sorted-edge reads distinguish a missing primary and genuine empty data', async () => {
+    const edge = () =>
+      db.findWithOptions('community_reports', {}, { ...strict, limit: 1, sort: { timestamp: 1 } });
+    await expect(db.count('community_reports', {}, strict)).rejects.toThrow();
+    await expect(edge()).rejects.toThrow();
+    fixture.set(queueName, '[]');
+    await expect(db.count('community_reports', {}, strict)).resolves.toBe(0);
+    await expect(edge()).resolves.toEqual([]);
+    expect(read.mock.calls.some(([file]) => String(file).endsWith('.bak'))).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+  });
+
   test('unregistered external collection fails without initialization', async () => {
     await expect(db.read('external_contacts', strict)).rejects.toThrow('Unknown collection');
     await expect(db.findOne('external_contacts', { id: 'fixture' }, strict)).rejects.toThrow(
