@@ -98,6 +98,7 @@ const ASSET_VERSIONS = {
  */
 const CONTENT_VERSIONED = new Set([
   '/assets/css/community.css',
+  '/assets/css/admin-community-tabs.css',
   '/assets/css/tokens.css',
   '/assets/css/styles.css',
   '/assets/css/components.css',
@@ -168,7 +169,8 @@ ${page.adminGuard ? '    <script src="/assets/js/dashboard-guard.js?v=916ef03bc7
     <link rel="stylesheet" href="/assets/css/community.css?v=${version('/assets/css/community.css')}" />
 ${
   page.adminGuard
-    ? `    <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653" />
+    ? `    <link rel="stylesheet" href="/assets/css/admin-community-tabs.css?v=${version('/assets/css/admin-community-tabs.css')}" />
+    <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653" />
     <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=${version('/assets/css/admin-enhanced.css')}" />
     <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=${version('/assets/css/admin-navbar.css')}" />
     <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c" />

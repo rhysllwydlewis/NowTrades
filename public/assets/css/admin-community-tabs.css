@@ -1,0 +1,7 @@
+/* The active community tab must fit the scroll strip even at enlarged text. */
+#efc-admin .efc-tab {
+  box-sizing: border-box;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
