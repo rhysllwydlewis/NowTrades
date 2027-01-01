@@ -326,6 +326,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-community-decision-receipts.spec.js --project=chromium
       - name: Verify trade verification result UI
         run: npx --no-install playwright test e2e/admin-trade-verification-batch.spec.js --project=chromium
+      - name: Verify trade detail status and current trust snapshot
+        run: npx --no-install playwright test e2e/admin-trade-status-consistency.spec.js --project=chromium
       - name: Verify partner state receipts and legacy row in admin UI
         run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js e2e/admin-partner-report-paging.spec.js --project=chromium
       - name: Verify marketplace and debug task headers across screen sizes
