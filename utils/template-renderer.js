@@ -27,7 +27,7 @@ const GLOBAL_ANALYTICS_SCRIPTS = [
   '    <script src="/assets/js/behaviour-analytics.js?v=c1b347af7540" defer></script>',
 ];
 const ADMIN_BEHAVIOUR_ANALYTICS_SCRIPT =
-  '    <script src="/assets/js/pages/admin-behaviour-analytics.js?v=18.7.1" defer></script>';
+  '    <script src="/assets/js/pages/admin-behaviour-analytics.js?v=73ab6eee4d24" defer></script>';
 const GOOGLE_ADS_ID_PATTERN = /^AW-[0-9]{5,20}$/;
 // Token-bearing routes: loading a third-party script here would send the
 // current URL (including the verification/reset token) to Google via the

@@ -96,6 +96,16 @@ for (const first of ['overview', 'payments']) {
       if (tab === 'payments')
         await expect(page.locator('#paymentsCount')).toHaveText('Showing 0 of 0 payments');
       await expect(page.locator('#analyticsRefreshBtn')).toBeEnabled();
+      const header = page.locator('#analyticsRefreshBtn');
+      const freshness = page.locator('#analyticsLiveRefreshStatus');
+      if (tab === 'payments') {
+        await expect(header).toHaveAccessibleName('Refresh payment records');
+        await expect(header).toHaveAttribute('title', 'Refresh payment records');
+        await expect(freshness).toBeHidden();
+      } else {
+        await expect(header).toHaveAccessibleName(/Refresh overview/);
+        await expect(freshness).toBeVisible();
+      }
       const before = { ...counts };
       await page.evaluate(() => window.refreshDashboardData());
       await expect.poll(() => counts[tab]).toBe(before[tab] + 1);

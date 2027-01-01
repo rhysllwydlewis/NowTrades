@@ -246,12 +246,14 @@ async function loadAdminSummary(days, offsetDays) {
   }
 
   await ensureAnalyticsIndexes();
-  const events = await dbUnified.find(COLLECTION_NAME, {
-    timestamp: {
-      $gte: window.start.toISOString(),
-      $lt: window.end.toISOString(),
-    },
-  });
+  const events = await dbUnified.find(
+    COLLECTION_NAME,
+    { timestamp: { $gte: window.start.toISOString(), $lt: window.end.toISOString() } },
+    { throwOnError: true, requireCurrent: true }
+  );
+  if (!Array.isArray(events)) {
+    throw new Error('Analytics events unavailable');
+  }
   const summary = buildSummary(events, window.periodDays, window.end);
   summary.decision = buildDecisionSummary(events, summary);
   summary.window = {
@@ -354,12 +356,17 @@ router.get('/admin/status', authRequired, roleRequired('admin'), async (_req, re
   try {
     const config = getConfig();
     await ensureAnalyticsIndexes();
+    const strict = { throwOnError: true, requireCurrent: true };
     const [eventCount, earliest, latest] = await Promise.all([
-      dbUnified.count(COLLECTION_NAME),
-      dbUnified.findWithOptions(COLLECTION_NAME, {}, { limit: 1, sort: { timestamp: 1 } }),
-      dbUnified.findWithOptions(COLLECTION_NAME, {}, { limit: 1, sort: { timestamp: -1 } }),
+      dbUnified.count(COLLECTION_NAME, {}, strict),
+      dbUnified.findWithOptions(COLLECTION_NAME, {}, { ...strict, limit: 1, sort: { timestamp: 1 } }),
+      dbUnified.findWithOptions(COLLECTION_NAME, {}, { ...strict, limit: 1, sort: { timestamp: -1 } }),
     ]);
 
+    if (!Number.isSafeInteger(eventCount) || eventCount < 0 ||
+        !Array.isArray(earliest) || !Array.isArray(latest)) {
+      throw new Error('Analytics source unavailable');
+    }
     res.setHeader('Cache-Control', 'no-store, private');
     return res.json({
       success: true,

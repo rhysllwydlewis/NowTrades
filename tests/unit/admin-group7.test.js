@@ -47,6 +47,7 @@ jest.mock('../../utils/logger', () => ({
 
 const express = require('express');
 const request = require('supertest');
+const adminRoutes = require('../../routes/admin');
 
 describe('Contact form stores what was typed', () => {
   const saved = {};
@@ -118,12 +119,30 @@ describe('GET /api/admin/metrics counts new accounts, so Analytics does not down
     ];
     const server = express();
     server.use(express.json());
-    server.use('/api/admin', require('../../routes/admin'));
+    server.use('/api/admin', adminRoutes);
     const res = await request(server).get('/api/admin/metrics').expect(200);
     expect(res.body.counts.usersTotal).toBe(6);
     expect(res.body.counts.signupsLast7Days).toBe(2);
     expect(res.body.counts.signupsLast30Days).toBe(3);
   });
+
+  it.each(['/metrics', '/metrics/timeseries'])(
+    'fails an unavailable source on %s without manufacturing a healthy count',
+    async route => {
+      const db = require('../../db-unified');
+      const server = express();
+      server.use('/api/admin', adminRoutes);
+      db.read.mockClear();
+      db.read.mockRejectedValueOnce(new Error('Unavailable fixture'));
+      const res = await request(server)
+        .get('/api/admin' + route)
+        .expect(500);
+      expect(res.body).not.toHaveProperty('counts');
+      for (const [, options] of db.read.mock.calls) {
+        expect(options).toEqual({ throwOnError: true, requireCurrent: true });
+      }
+    }
+  );
 
   it('the Analytics page uses those counts and no longer fetches /api/admin/users', () => {
     const page = read(`${PAGES}admin-analytics-init.js`);

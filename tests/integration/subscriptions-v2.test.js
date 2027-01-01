@@ -458,6 +458,16 @@ describe('Subscription Service Integration Tests', () => {
   });
 
   describe('isInTrial', () => {
+    it.each([
+      undefined,
+      null,
+      {},
+      { status: 'trialing', trialEnd: '' },
+      { status: 'trialing', trialEnd: null },
+    ])('returns false for absent trial data: %p', subscription => {
+      expect(subscriptionService.isInTrial(subscription)).toBe(false);
+    });
+
     it('should return true for subscription in trial period', () => {
       const subscription = {
         status: 'trialing',
