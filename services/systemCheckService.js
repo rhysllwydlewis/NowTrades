@@ -488,7 +488,7 @@ async function checkApiBody(name, res) {
   ) {
     return { error: 'Expected a JSON response.' };
   }
-  let body;
+  let body = null;
   try {
     body = await res.json();
   } catch (err) {
@@ -508,6 +508,22 @@ async function checkApiBody(name, res) {
     details: status ? { status } : {},
     warning: name === 'health-api' && status !== 'ok' ? `Application status: ${status}` : null,
   };
+}
+
+// Describe the already-observed redirect; this does not perform another request.
+function redirectWarning(wasRedirected, finalUrl, redirectAuthExpected) {
+  const redirectedToAuth =
+    wasRedirected &&
+    finalUrl !== null &&
+    (finalUrl.includes('/auth') || finalUrl.includes('/login'));
+
+  if (redirectAuthExpected && redirectedToAuth) {
+    return 'Auth redirect (unauthenticated — use admin-health-api for confirmed admin health)';
+  }
+  if (wasRedirected && redirectedToAuth && !redirectAuthExpected) {
+    return `Unexpected auth redirect to: ${String(finalUrl).slice(0, 128)}`;
+  }
+  return null;
 }
 
 /**
@@ -541,20 +557,7 @@ async function runCheck(check) {
     // page was auth-gated. Capture this for transparency without marking as fail.
     const wasRedirected = res.redirected === true;
     const finalUrl = wasRedirected ? res.url || null : null;
-    const redirectedToAuth =
-      wasRedirected &&
-      finalUrl !== null &&
-      (finalUrl.includes('/auth') || finalUrl.includes('/login'));
-
-    // Build a human-readable warning for admin page checks that redirected to auth.
-    // These checks still pass (redirect to /auth means routing is working), but we
-    // note they are not a definitive confirmation that the page renders for admins.
-    let warning = null;
-    if (redirectAuthExpected && redirectedToAuth) {
-      warning = 'Auth redirect (unauthenticated — use admin-health-api for confirmed admin health)';
-    } else if (wasRedirected && redirectedToAuth && !redirectAuthExpected) {
-      warning = `Unexpected auth redirect to: ${String(finalUrl).slice(0, 128)}`;
-    }
+    let warning = redirectWarning(wasRedirected, finalUrl, redirectAuthExpected);
 
     let error = expectedStatus ? null : `HTTP ${statusCode}`;
     let details = {};
@@ -680,11 +683,24 @@ async function runSystemChecks({ triggeredBy } = {}) {
 /**
  * Return the latest N system-check runs, newest first.
  * @param {number} [limit=30]
+ * @param {{requireCurrent?: boolean}} [options] Require confirmed admin display data
  * @returns {Promise<Array>}
  */
-async function getRecentRuns(limit = 30) {
+async function getRecentRuns(limit = 30, { requireCurrent = false } = {}) {
+  const options = { sort: { startedAt: -1 }, limit };
+  if (requireCurrent) {
+    return dbUnified.findWithOptions(
+      COLLECTION,
+      {},
+      {
+        ...options,
+        requireCurrent: true,
+        throwOnError: true,
+      }
+    );
+  }
   try {
-    return await dbUnified.findWithOptions(COLLECTION, {}, { sort: { startedAt: -1 }, limit });
+    return await dbUnified.findWithOptions(COLLECTION, {}, options);
   } catch (err) {
     logger.error('[SystemCheck] Error fetching recent runs:', err.message);
     return [];

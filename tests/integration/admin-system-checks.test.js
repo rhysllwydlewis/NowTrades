@@ -124,19 +124,19 @@ describe('GET /api/admin/system-checks', () => {
   it('respects ?limit query parameter (clamped to 100)', async () => {
     const app = createApp({ id: 'admin-1', role: 'admin' });
     await request(app).get('/api/admin/system-checks?limit=5');
-    expect(systemCheckService.getRecentRuns).toHaveBeenCalledWith(5);
+    expect(systemCheckService.getRecentRuns).toHaveBeenCalledWith(5, { requireCurrent: true });
   });
 
   it('uses default limit of 30 for invalid limit param', async () => {
     const app = createApp({ id: 'admin-1', role: 'admin' });
     await request(app).get('/api/admin/system-checks?limit=abc');
-    expect(systemCheckService.getRecentRuns).toHaveBeenCalledWith(30);
+    expect(systemCheckService.getRecentRuns).toHaveBeenCalledWith(30, { requireCurrent: true });
   });
 
   it('clamps limit to 100 maximum', async () => {
     const app = createApp({ id: 'admin-1', role: 'admin' });
     await request(app).get('/api/admin/system-checks?limit=999');
-    expect(systemCheckService.getRecentRuns).toHaveBeenCalledWith(100);
+    expect(systemCheckService.getRecentRuns).toHaveBeenCalledWith(100, { requireCurrent: true });
   });
 
   it('returns 500 when service throws', async () => {

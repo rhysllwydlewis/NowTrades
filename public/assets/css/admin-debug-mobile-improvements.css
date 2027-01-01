@@ -255,6 +255,10 @@
   overflow-wrap: anywhere;
 }
 
+#sc-data-status:empty {
+  display: none;
+}
+
 @media (max-width: 720px) {
   .admin-main-content .dashboard-header {
     margin-bottom: 0.75rem;

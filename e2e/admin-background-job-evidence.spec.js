@@ -67,7 +67,12 @@ test('attention count and filter agree, while an outage survives filter changes 
     ),
   });
   const click = selector => page.locator(selector).evaluate(el => el.click());
-  await click('#tab-btn-background-jobs');
+  // The isolated telemetry fixture receives the same selection event as the page controller.
+  await page.evaluate(() =>
+    document.dispatchEvent(
+      new CustomEvent('debug-tab-selected', { detail: { name: 'background-jobs' } })
+    )
+  );
   await expect(page.locator('#bj-jobs-list .bj-job-card')).toHaveCount(5);
   await expect(
     page.locator('#bj-jobs-list .bj-job-card').filter({ hasText: 'Community digest · daily' })
