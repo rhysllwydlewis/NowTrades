@@ -363,7 +363,7 @@ async function processAndSaveImage(buffer, originalFilename, context = 'supplier
   }
 
   // Validate file size (max 5MB)
-  const maxSize = uploadValidation.MAX_PROCESS_IMAGE_BYTES;
+  const maxSize = 5 * 1024 * 1024;
   if (buffer.length > maxSize) {
     const error = new Error(
       `File too large: ${(buffer.length / 1024 / 1024).toFixed(2)}MB (max 5MB)`

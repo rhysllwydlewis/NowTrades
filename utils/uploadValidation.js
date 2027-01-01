@@ -33,7 +33,8 @@ const MAX_FILE_SIZE_SUPPLIER =
   parseInt(process.env.MAX_FILE_SIZE_SUPPLIER_MB || '10', 10) * 1024 * 1024;
 const MAX_FILE_SIZE_AVATAR = parseInt(process.env.MAX_FILE_SIZE_AVATAR_MB || '5', 10) * 1024 * 1024;
 
-// Processor-wide byte ceiling, also consumed by the service editor policy.
+// Existing image processor ceiling, mirrored for the service editor policy.
+// The photo upload integration contract checks this against the actual processor.
 const MAX_PROCESS_IMAGE_BYTES = 5 * 1024 * 1024;
 
 // Maximum pixel count to prevent decompression bombs (25 megapixels)
