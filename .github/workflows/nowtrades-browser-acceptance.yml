@@ -170,6 +170,12 @@ jobs:
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/unit/admin-enquiry-state-receipts.test.js
           tests/unit/admin-enquiry-strict-local.test.js
+      - name: Verify external enquiry persistence and separate staff queue labels
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/external-contacts-ingestion.behaviour.test.js
+          tests/unit/admin-enquiry-queue-labels.test.js
+          tests/unit/admin-notification-centre.test.js
       - name: Verify normalized audit filters, receipts and case disclosure
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -399,6 +405,12 @@ jobs:
         run: node --test scripts/neon-adapter/campaign-run-acceptance.test.cjs
       - name: Verify recurring newsletter settings on isolated PostgreSQL
         run: node --test scripts/neon-adapter/newsletter-automation-acceptance.test.cjs
+      - name: Verify incoming partner enquiry receipt and staff queues on isolated PostgreSQL
+        env:
+          ADMIN_EXTERNAL_ENQUIRY_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-external-enquiry-postgres.test.js
       - name: Verify atomic email callback receipts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/email-webhook-receipt-acceptance.test.cjs
       - name: Verify isolated staff reset issuance and receipt persistence
