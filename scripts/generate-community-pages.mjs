@@ -99,6 +99,7 @@ const ASSET_VERSIONS = {
 const CONTENT_VERSIONED = new Set([
   '/assets/css/community.css',
   '/assets/css/admin-community-tabs.css',
+  '/assets/css/admin-tab-fit.css',
   '/assets/css/tokens.css',
   '/assets/css/styles.css',
   '/assets/css/components.css',
@@ -185,7 +186,7 @@ ${
     <link rel="mask-icon" href="/safari-pinned-tab.svg?v=0af93693b015" color="#10283A" />
     <link rel="manifest" href="/site.webmanifest?v=ac2c41178c47" />
     <meta name="msapplication-config" content="/browserconfig.xml" />
-  </head>
+${page.adminGuard ? `    <link rel="stylesheet" href="/assets/css/admin-tab-fit.css?v=${version('/assets/css/admin-tab-fit.css')}" />\n` : ''}  </head>
   <body class="efc${page.adminGuard ? ' admin-body admin' : ''}">
 ${
   page.adminGuard

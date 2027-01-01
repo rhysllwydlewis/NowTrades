@@ -58,6 +58,21 @@ describe('the committed community shells match their template', () => {
     expect(fs.readFileSync(target, 'utf8')).toBe(before);
   });
 
+  it('loads the exact tab-fit stylesheet only on the generated admin community shell', () => {
+    const asset = '/assets/css/admin-tab-fit.css';
+    const version = createHash('sha256')
+      .update(fs.readFileSync(path.join(PUBLIC, asset)))
+      .digest('hex')
+      .slice(0, 12);
+    for (const page of generatedPages()) {
+      if (page.name === 'admin-community.html') {
+        expect(page.html).toContain(`<link rel="stylesheet" href="${asset}?v=${version}" />`);
+      } else {
+        expect(page.html).not.toContain(asset);
+      }
+    }
+  });
+
   it('keeps the redesigned hero in the template, not just in the committed file', () => {
     // The specific regression this suite exists for. If someone reverts the
     // template to the shared `hero()` band, the drift check above catches it —
