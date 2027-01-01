@@ -294,3 +294,71 @@ test('public detail uses structured location and hides obsolete free or unknown 
     else await expect(side).toContainText(fixture.id === 'zero' ? '£0.00' : '£12.34');
   }
 });
+
+test('the calendar staff rejection reason dialog sends only a confirmed optional reason', async ({
+  page,
+}) => {
+  const requests = [
+    { id: 'blank-request', supplierName: 'Fixture one', status: 'pending' },
+    { id: 'noted-request', supplierName: 'Fixture two', status: 'pending' },
+  ];
+  const writes = [];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/public-calendar')
+      return route.fulfill({ path: 'public/public-calendar.html', contentType: 'text/html' });
+    if (url.pathname === '/assets/js/pages/public-calendar-init.js')
+      return route.fulfill({ path: 'public' + url.pathname });
+    if (url.pathname.endsWith('.js'))
+      return route.fulfill({ body: '', contentType: 'application/javascript' });
+    if (url.pathname.endsWith('.css')) return route.fulfill({ path: 'public' + url.pathname });
+    if (url.pathname.endsWith('/auth/me'))
+      return route.fulfill({ json: { user: { id: 'fixture-admin', role: 'admin' } } });
+    if (url.pathname.endsWith('/csrf-token'))
+      return route.fulfill({ json: { csrfToken: 'fixture' } });
+    if (url.pathname === api + '/publisher-requests') return route.fulfill({ json: { requests } });
+    if (url.pathname.startsWith(api + '/publisher-requests/') && request.method() === 'POST') {
+      const id = url.pathname.split('/').at(-2);
+      writes.push({ id, body: request.postDataJSON() });
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fulfill({ json: { events: [], total: 0 } });
+  });
+  await page.goto(origin + '/public-calendar');
+  const blank = page.locator(
+    '[data-request-id="blank-request"][data-admin-request-action="reject"]'
+  );
+  const noted = page.locator(
+    '[data-request-id="noted-request"][data-admin-request-action="reject"]'
+  );
+  const dialog = page.getByRole('dialog', { name: 'Reject publishing request' });
+  const reason = dialog.getByLabel('Optional rejection reason for the supplier');
+  await blank.click();
+  await expect(dialog).toBeVisible();
+  await expect(reason).toBeFocused();
+  await reason.fill('Unsaved local draft');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(blank).toBeFocused();
+  await blank.click();
+  await expect(reason).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(blank).toBeFocused();
+  expect(writes).toHaveLength(0);
+  await blank.click();
+  await dialog.getByRole('button', { name: 'Reject request' }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(blank).toBeEnabled();
+  await noted.click();
+  await reason.fill('Fixture reason');
+  await dialog.getByRole('button', { name: 'Reject request' }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes).toEqual([
+    { id: 'blank-request', body: { reason: '' } },
+    { id: 'noted-request', body: { reason: 'Fixture reason' } },
+  ]);
+});

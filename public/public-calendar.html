@@ -347,6 +347,8 @@
         position: relative;
         box-shadow: 0 24px 64px rgba(0,0,0,0.2);
       }
+      .pc-rejection-dialog { position: fixed; inset: 0; margin: auto; width: min(calc(100% - 2rem), 480px); border: 0; }
+      .pc-rejection-dialog::backdrop { background: rgba(0,0,0,.55); }
       .pc-modal__header {
         display: flex;
         align-items: center;
@@ -771,6 +773,20 @@
       </div>
     </div>
 
+    <dialog id="pc-rejection-dialog" class="pc-modal pc-rejection-dialog" aria-labelledby="pc-rejection-title">
+      <h2 id="pc-rejection-title" class="pc-modal__title">Reject publishing request</h2>
+      <form method="dialog">
+        <div class="pc-form__group">
+          <label for="pc-rejection-reason" class="pc-form__label">Optional rejection reason for the supplier</label>
+          <textarea id="pc-rejection-reason" class="pc-form__control" autofocus></textarea>
+        </div>
+        <div class="pc-form__footer">
+          <button type="submit" value="cancel" class="ef-cta pc-btn pc-btn-ghost">Cancel</button>
+          <button type="submit" value="reject" class="ef-cta pc-btn pc-btn-danger">Reject request</button>
+        </div>
+      </form>
+    </dialog>
+
     <footer class="nt-site-footer" role="contentinfo" data-nowtrades-footer>
   <div class="nt-site-footer-inner">
     <div class="nt-site-footer-brand">
@@ -855,7 +871,7 @@
     <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
     <link rel="stylesheet" href="/assets/css/announcement-banner.css?v=1.0.0">
     <script src="/assets/js/announcement-banner.js?v=1.0.0" defer></script>
-    <script src="/assets/js/pages/public-calendar-init.js?v=28eb4cf7858d" defer></script>
+    <script src="/assets/js/pages/public-calendar-init.js?v=62d032b0ee36" defer></script>
 </body>
 </html>
 

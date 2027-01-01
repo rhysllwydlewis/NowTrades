@@ -94,6 +94,7 @@
     }
     document.getElementById('pc-request-form')?.reset();
     closePublisherRequestModal();
+    document.getElementById('pc-rejection-dialog')?.close();
     closeModal();
     closeCalendarWidget();
     const list = document.getElementById('pc-events-list');
@@ -525,15 +526,38 @@
     </article>`;
   }
 
+  function requestRejectionReason() {
+    const dialog = document.getElementById('pc-rejection-dialog');
+    const reason = document.getElementById('pc-rejection-reason');
+    if (dialog.open) {
+      return Promise.resolve(null);
+    }
+    dialog.returnValue = '';
+    reason.value = '';
+    return new Promise(resolve => {
+      dialog.addEventListener(
+        'close',
+        () => resolve(dialog.returnValue === 'reject' ? reason.value : null),
+        { once: true }
+      );
+      dialog.showModal();
+    });
+  }
+
   async function handleAdminRequestAction(btn) {
     const action = btn.dataset.adminRequestAction;
     const requestId = btn.dataset.requestId;
-    const reason =
-      action === 'reject'
-        ? window.prompt('Optional rejection reason for the supplier:') || ''
-        : 'Approved for shared calendar publishing';
     btn.disabled = true;
     try {
+      const reason =
+        action === 'reject'
+          ? await requestRejectionReason()
+          : 'Approved for shared calendar publishing';
+      if (reason === null || accountChanged || !btn.isConnected) {
+        btn.disabled = false;
+        btn.focus();
+        return;
+      }
       await apiFetch(
         `/api/v1/public-calendar/publisher-requests/${encodeURIComponent(requestId)}/${action}`,
         {
@@ -577,7 +601,7 @@
             <span class="pc-empty__icon">📅</span>
             <p class="pc-empty__title">No events found</p>
             <p class="pc-empty__text">Try adjusting your filters, or check back soon for upcoming events.</p>
-            ${isAdmin || isPublisher ? `<button class="ef-cta pc-btn pc-btn-primary" id="pc-empty-add-btn" style="margin-top:1rem;" type="button">+ Add the first event</button>` : ''}
+            ${isAdmin || isPublisher ? '<button class="ef-cta pc-btn pc-btn-primary" id="pc-empty-add-btn" style="margin-top:1rem;" type="button">+ Add the first event</button>' : ''}
           </div>
         </div>`;
       document.getElementById('pc-empty-add-btn')?.addEventListener('click', openAddModal);

@@ -746,7 +746,7 @@
     try {
       featureFlags = await api('/api/admin/settings/features');
       updateApprovalSettingUi();
-    } catch (err) {
+    } catch {
       if (status) {
         status.textContent = 'Failed to load approval setting.';
       }
