@@ -1,0 +1,74 @@
+/* The registry is a compact workspace; the editor remains a separate dialog. */
+.efl.admin .efl-admin-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.75rem 0;
+}
+.efl.admin .efl-admin-filters input[type='search'],
+.efl.admin .efl-admin-filters select {
+  min-width: 0;
+  max-width: 100%;
+}
+.efl.admin .efl-admin-legend {
+  font-size: 0.875rem;
+  margin-block: 0.5rem;
+}
+.efl.admin .efl-admin-pager {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: space-between;
+  margin-block: 0.75rem;
+}
+.efl.admin .efl-admin-pager[hidden] {
+  display: none;
+}
+.efl.admin .efl-admin-pager button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.efl.admin #efl-admin-list .efl-card {
+  padding: 0.8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.efl.admin #efl-admin-list .efl-card .efl-actions {
+  gap: 0.4rem;
+  margin-block: 0.2rem;
+}
+.efl.admin #efl-admin-list .efl-card details {
+  font-size: 0.875rem;
+}
+.efl.admin #efl-admin-list summary:focus-visible,
+.efl.admin .efl-category-register summary:focus-visible {
+  outline: 3px solid var(--nt-brand-focus, #b56a08);
+  outline-offset: 2px;
+}
+@media (max-width: 34rem) {
+  .efl.admin .efl-admin-filters {
+    align-items: stretch;
+  }
+  .efl.admin .efl-admin-filters input[type='search'] {
+    width: 100%;
+  }
+}
+
+.efl-category-register {
+  padding: 1rem;
+}
+
+.efl-category-register .efl-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.efl-category-register .efl-grid {
+  margin-top: 0.75rem;
+}
+
+#efl-city-hero-fields[hidden] {
+  display: none;
+}

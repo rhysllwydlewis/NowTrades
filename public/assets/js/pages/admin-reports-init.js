@@ -195,15 +195,16 @@
 
   function showResolveModal(reportId) {
     const modal = document.createElement('div');
-    modal.className = 'modal-overlay active';
-    modal.style.cssText =
-      'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;';
+    modal.className = 'modal-overlay active admin-case-overlay';
     modal.innerHTML = `
-      <div class="modal modal-medium" style="min-width:340px;">
-        <h3 id="resolveDialogTitle">Resolve Report</h3>
+      <div class="modal admin-case-form-panel">
+        <div class="admin-case-header">
+          <h3 id="resolveDialogTitle">Resolve Report</h3>
+          <button type="button" class="ef-cta modal-close" id="closeResolve" aria-label="Close resolve report">&times;</button>
+        </div>
         <form id="resolveForm" action="#">
           <div class="form-row">
-            <label>Resolution</label>
+            <label for="resolveResolution">Resolution</label>
             <select id="resolveResolution">
               <option value="valid">Valid — content violates policy</option>
               <option value="invalid">Invalid — report is unfounded</option>
@@ -211,7 +212,7 @@
             </select>
           </div>
           <div class="form-row">
-            <label>Action Taken</label>
+            <label for="resolveAction">Action Taken</label>
             <select id="resolveAction">
               <option value="no_action">No action required</option>
               <option value="content_removed">Content removed</option>
@@ -220,7 +221,7 @@
             </select>
           </div>
           <div class="form-row">
-            <label>Notes (optional)</label>
+            <label for="resolveNotes">Notes (optional)</label>
             <textarea id="resolveNotes" rows="3" placeholder="Any additional notes for audit trail..."></textarea>
           </div>
           <div class="action-buttons">
@@ -230,7 +231,23 @@
         </form>
       </div>`;
     document.body.appendChild(modal);
-    window.EFModalA11y?.enhance(modal, { labelledBy: 'resolveDialogTitle' });
+    window.EFModalA11y?.enhance(modal, {
+      labelledBy: 'resolveDialogTitle',
+      containFocus: true,
+      restoreFocus: () => {
+        const buttons = Array.from(document.querySelectorAll('#reportsContainer button[data-id]'));
+        return (
+          buttons.find(
+            button => button.dataset.id === reportId && button.dataset.action === 'resolve'
+          ) ||
+          buttons.find(
+            button => button.dataset.id === reportId && button.dataset.action === 'view-report'
+          ) ||
+          document.getElementById('statusFilter')
+        );
+      },
+    });
+    modal.querySelector('#closeResolve').addEventListener('click', () => modal.remove());
     modal.querySelector('#cancelResolve').addEventListener('click', () => modal.remove());
     modal.addEventListener('click', e => {
       if (e.target === modal) {
@@ -252,8 +269,8 @@
           notes,
         });
         AdminShared.showToast('Report resolved successfully', 'success');
-        modal.remove();
         await loadReports();
+        modal.remove();
       } catch (error) {
         AdminShared.showToast(error.message || 'Failed to resolve report', 'error');
         submitBtn.disabled = false;

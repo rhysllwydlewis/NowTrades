@@ -86,9 +86,24 @@
     }
   }
 
+  function ticketPriceLabel(event) {
+    if (
+      !['paid', 'donation'].includes(event.priceType) ||
+      event.ticketPrice === null ||
+      event.ticketPrice === undefined ||
+      String(event.ticketPrice).trim() === '' ||
+      !['string', 'number'].includes(typeof event.ticketPrice)
+    ) {
+      return '';
+    }
+    const price = Number(event.ticketPrice);
+    return Number.isFinite(price) && price >= 0
+      ? new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(price)
+      : '';
+  }
+
   function locationSummary(event) {
     return (
-      event.location ||
       [
         event.venueName,
         event.addressLine1,
@@ -99,6 +114,7 @@
       ]
         .filter(Boolean)
         .join(', ') ||
+      event.location ||
       (event.isOnline ? 'Online event' : '')
     );
   }
@@ -428,17 +444,18 @@
             ${event.parkingInfo ? `<p><strong>Parking:</strong> ${esc(event.parkingInfo)}</p>` : ''}
             <div class="event-actions">
               ${cancelled ? '' : `<button class="ef-btn ef-btn-primary" type="button" data-event-action="${saveAction}">${saveLabel}</button>`}
-              <a class="ef-btn ef-btn-secondary" href="/api/v1/public-calendar/events/${encodeURIComponent(event.id)}/ics">Download event (.ics)</a>
+              <a class="ef-btn ef-btn-secondary" href="/api/v1/public-calendar/events/${encodeURIComponent(event.id)}/ics">Download calendar file (.ics)</a>
               ${bookingUrl ? `<a class="ef-btn ef-btn-secondary" href="${esc(bookingUrl)}" target="_blank" rel="noopener noreferrer">Book / more info</a>` : ''}
               <button class="ef-btn ef-btn-secondary" type="button" data-event-action="report">Report this event</button>
             </div>
+            ${cancelled ? '<p>This is a one-off calendar file. Update or remove previously imported entries in your calendar yourself.</p>' : ''}
           </div>
           <aside class="event-side">
             <p><strong>Organiser</strong></p>
             <p>${esc(event.organiserName || 'NowTrades trade business')}</p>
             ${event.contactEmail ? `<p>${esc(event.contactEmail)}</p>` : ''}
             ${event.contactPhone ? `<p>${esc(event.contactPhone)}</p>` : ''}
-            ${event.ticketPrice ? `<p><strong>Ticket price:</strong> £${esc(event.ticketPrice)}</p>` : ''}
+            ${ticketPriceLabel(event) ? `<p><strong>${event.priceType === 'donation' ? 'Suggested donation' : 'Ticket price'}:</strong> ${esc(ticketPriceLabel(event))}</p>` : ''}
           </aside>
         </div>
       </div>`;

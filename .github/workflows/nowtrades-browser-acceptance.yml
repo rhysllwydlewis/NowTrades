@@ -198,6 +198,13 @@ jobs:
           tests/unit/homepage-guidance.test.js
           tests/unit/admin-homepage-upload-retirement.test.js
           tests/unit/admin-category-replacement-receipt.test.js
+      - name: Verify location registry and editorial controls
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/admin-locations-editor.test.js
+          tests/unit/admin-locations-editor-behaviour.test.js
+          tests/integration/admin-locations-api.test.js
+          tests/integration/admin-location-categories-api.test.js
       - name: Verify external enquiry persistence and separate staff queue labels
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -251,6 +258,8 @@ jobs:
           npx --no-install playwright test e2e/homepage-saved-hero.spec.js
           e2e/admin-homepage-hardening.spec.js e2e/admin-reviewed-homepage-settings.spec.js
           e2e/admin-upload-archive.spec.js e2e/admin-category-save-integrity.spec.js --project=chromium
+      - name: Verify location registry pagination and responsive editor
+        run: npx --no-install playwright test e2e/admin-locations-registry.spec.js --project=chromium
       - name: Verify account-bound admin subscription changes
         run: npx --no-install playwright test e2e/admin-user-subscription-context.spec.js --project=chromium
       - name: Verify conversation identity and actions across screen sizes
@@ -314,6 +323,8 @@ jobs:
         run: npx playwright test e2e/admin-debug-result-notes.spec.js e2e/admin-debug-workspace.spec.js --project=chromium
       - name: Verify scoped background job telemetry and persistent stale indicators
         run: npx --no-install playwright test e2e/admin-background-job-evidence.spec.js --project=chromium
+      - name: Verify responsive report, ticket and listing dialogs
+        run: npx --no-install playwright test e2e/admin-case-dialog-responsive.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
         run: >-
           npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js
@@ -351,7 +362,7 @@ jobs:
       - name: Verify enquiry status and unavailable queue in the admin UI
         run: npx --no-install playwright test e2e/admin-enquiry-state-receipts.spec.js --project=chromium
       - name: Verify admin calendar revision and permission receipts
-        run: npx --no-install playwright test e2e/admin-calendar-revisions.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-calendar-revisions.spec.js e2e/admin-calendar-data.spec.js --project=chromium
       - name: Generate source inventory (not runtime coverage)
         run: QA_DIR=nowtrades-inventory node scripts/qa/inventory.cjs
       - name: Inventory served public fixture documents and assets
@@ -435,6 +446,10 @@ jobs:
           tests/integration/admin-homepage-presentation-postgres.test.js
       - name: Verify reviewed homepage edits and upload archives on isolated PostgreSQL
         run: node --test --test-concurrency=1 scripts/neon-adapter/admin-homepage-version-acceptance.test.cjs scripts/neon-adapter/admin-homepage-upload-acceptance.test.cjs
+      - name: Verify concurrent location editorial revisions on isolated PostgreSQL
+        env:
+          ADMIN_LOCATION_REVISION_TEST_POSTGRES: '1'
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/integration/admin-location-revision-postgres.test.js
       - name: Verify service create and edit rollback with bounded history on isolated PostgreSQL
         env:
           ADMIN_PACKAGE_PERSISTENCE_TEST_POSTGRES: '1'
