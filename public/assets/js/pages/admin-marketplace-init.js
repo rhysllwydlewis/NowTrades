@@ -438,45 +438,33 @@
 
     // Create modal for editing
     const modal = document.createElement('div');
-    modal.style.cssText = `
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: rgba(0,0,0,0.5);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 10000;
-      padding: 20px;
-    `;
+    modal.className = 'modal-overlay active admin-case-overlay';
 
     modal.innerHTML = `
-      <div style="background: white; border-radius: 12px; padding: 24px; max-width: 600px; width: 100%; max-height: 90vh; overflow-y: auto;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-          <h2 style="margin: 0;">Edit Listing</h2>
-          <button class="ef-cta" id="closeModal" style="background: none; border: none; font-size: 24px; cursor: pointer; color: #666;">&times;</button>
+      <div class="modal admin-case-form-panel">
+        <div class="admin-case-header">
+          <h2 id="editListingTitle">Edit Listing</h2>
+          <button type="button" class="ef-cta modal-close" id="closeModal" aria-label="Close edit listing">&times;</button>
         </div>
         <form id="editListingForm" style="display: flex; flex-direction: column; gap: 16px;">
           <div>
-            <label style="display: block; margin-bottom: 4px; font-weight: 500;">Title</label>
+            <label for="editTitle" style="display: block; margin-bottom: 4px; font-weight: 500;">Title</label>
             <input type="text" id="editTitle" value="${escapeHtml(listing.title)}" required style="width: 100%; padding: 8px; border: 1px solid #d6d2c8; border-radius: 6px;">
           </div>
           <div>
-            <label style="display: block; margin-bottom: 4px; font-weight: 500;">Description</label>
+            <label for="editDescription" style="display: block; margin-bottom: 4px; font-weight: 500;">Description</label>
             <textarea id="editDescription" rows="4" required style="width: 100%; padding: 8px; border: 1px solid #d6d2c8; border-radius: 6px;">${escapeHtml(listing.description)}</textarea>
           </div>
           <div>
-            <label style="display: block; margin-bottom: 4px; font-weight: 500;">Price (£)</label>
+            <label for="editPrice" style="display: block; margin-bottom: 4px; font-weight: 500;">Price (£)</label>
             <input type="number" id="editPrice" value="${listing.price}" required min="0" step="0.01" style="width: 100%; padding: 8px; border: 1px solid #d6d2c8; border-radius: 6px;">
           </div>
           <div>
-            <label style="display: block; margin-bottom: 4px; font-weight: 500;">Location</label>
+            <label for="editLocation" style="display: block; margin-bottom: 4px; font-weight: 500;">Location</label>
             <input type="text" id="editLocation" value="${escapeHtml(listing.location || '')}" style="width: 100%; padding: 8px; border: 1px solid #d6d2c8; border-radius: 6px;">
           </div>
           <div>
-            <label style="display: block; margin-bottom: 4px; font-weight: 500;">Category</label>
+            <label for="editCategory" style="display: block; margin-bottom: 4px; font-weight: 500;">Category</label>
             <select id="editCategory" required style="width: 100%; padding: 8px; border: 1px solid #d6d2c8; border-radius: 6px;">
               ${Object.entries(tradeCategories)
                 .map(
@@ -488,7 +476,7 @@
             </select>
           </div>
           <div>
-            <label style="display: block; margin-bottom: 4px; font-weight: 500;">Condition</label>
+            <label for="editCondition" style="display: block; margin-bottom: 4px; font-weight: 500;">Condition</label>
             <select id="editCondition" required style="width: 100%; padding: 8px; border: 1px solid #d6d2c8; border-radius: 6px;">
               <option value="new" ${listing.condition === 'new' ? 'selected' : ''}>New</option>
               <option value="like-new" ${listing.condition === 'like-new' ? 'selected' : ''}>Like New</option>
@@ -497,16 +485,16 @@
             </select>
           </div>
           <div>
-            <label style="display: block; margin-bottom: 4px; font-weight: 500;">Status</label>
+            <label for="editStatus" style="display: block; margin-bottom: 4px; font-weight: 500;">Status</label>
             <select id="editStatus" required ${listing.status === 'active' && listing.approved === true ? '' : 'disabled'} style="width: 100%; padding: 8px; border: 1px solid #d6d2c8; border-radius: 6px;">
               <option value="${escapeHtml(listing.status)}" selected>${escapeHtml(statusText(listing))}</option>
               ${listing.status === 'active' && listing.approved === true ? '<option value="sold">Sold</option><option value="removed">Removed</option>' : ''}
 
             </select>
           </div>
-          <div style="display: flex; gap: 12px; margin-top: 8px;">
-            <button type="submit" class="cta" style="flex: 1;">Save Changes</button>
-            <button type="button" id="cancelEdit" class="cta secondary" style="flex: 1;">Cancel</button>
+          <div class="admin-case-actions" style="margin-top: 8px;">
+            <button type="submit" class="cta">Save Changes</button>
+            <button type="button" id="cancelEdit" class="cta secondary">Cancel</button>
           </div>
         </form>
       </div>
@@ -516,6 +504,15 @@
 
     // Close modal handlers
     const closeModal = () => modal.remove();
+    window.EFModalA11y?.enhance(modal, {
+      labelledBy: 'editListingTitle',
+      containFocus: true,
+      onEscape: closeModal,
+      restoreFocus: () =>
+        Array.from(document.querySelectorAll('[data-listing-action="edit"]')).find(
+          button => button.dataset.listingId === id
+        ) || document.getElementById('searchInput'),
+    });
     modal.querySelector('#closeModal').addEventListener('click', closeModal);
     modal.querySelector('#cancelEdit').addEventListener('click', closeModal);
     modal.addEventListener('click', e => {
@@ -561,8 +558,8 @@
         }
 
         showToast('Listing updated successfully');
-        closeModal();
         await loadListings();
+        closeModal();
       } catch (error) {
         console.error('Error updating listing:', error);
         showToast('Failed to update listing', 'error');

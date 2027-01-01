@@ -310,6 +310,8 @@ jobs:
         run: npx playwright test e2e/admin-debug-result-notes.spec.js --project=chromium
       - name: Verify scoped background job telemetry and persistent stale indicators
         run: npx --no-install playwright test e2e/admin-background-job-evidence.spec.js --project=chromium
+      - name: Verify responsive report, ticket and listing dialogs
+        run: npx --no-install playwright test e2e/admin-case-dialog-responsive.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
         run: >-
           npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js
