@@ -79,6 +79,16 @@ jobs:
             tests/unit/admin-false-saved.test.js \
             tests/unit/system-check-service.test.js \
             tests/unit/admin-debug-mobile-improvements.test.js
+      - name: Verify service persistence, truthful decisions and bounded history
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-package-write-receipts.test.js
+          tests/integration/admin-package-create-image.test.js
+          tests/integration/admin-v2-package-update.test.js
+          tests/integration/package-image-url-routes.test.js
+          tests/unit/admin-packages-cache-invalidation.test.js
+          tests/unit/package-price-sync.test.js
+          tests/integration/admin-package-image-upload.test.js
       - name: Verify user and trade deletion results and retained media
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -170,6 +180,12 @@ jobs:
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/unit/admin-enquiry-state-receipts.test.js
           tests/unit/admin-enquiry-strict-local.test.js
+      - name: Verify external enquiry persistence and separate staff queue labels
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/unit/external-contacts-ingestion.behaviour.test.js
+          tests/unit/admin-enquiry-queue-labels.test.js
+          tests/unit/admin-notification-centre.test.js
       - name: Verify normalized audit filters, receipts and case disclosure
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -180,6 +196,7 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-ticket-conflict.test.js
+          tests/unit/admin-ticket-triage.test.js
           tests/unit/partner-routes-integration.test.js
           tests/integration/tickets-routes.test.js
       - name: Verify general report evidence and authorised case boundaries
@@ -252,6 +269,8 @@ jobs:
         run: >-
           npx --no-install playwright test e2e/admin-marketplace-bulk-receipts.spec.js e2e/marketplace-category-policy.spec.js
           --project=chromium --output=test-results/admin-marketplace-bulk
+      - name: Verify service draft retention and actual receipt in Chromium
+        run: npx --no-install playwright test e2e/admin-service-write-receipts.spec.js --project=chromium
       - name: Verify mobile trade profile save clears the bottom navigation
         run: >-
           npx playwright test e2e/profile-customization-theme-modes.spec.js --project=chromium
@@ -282,6 +301,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-ticket-reply-receipt.spec.js --project=chromium
       - name: Verify ticket decision reload and draft retention
         run: npx --no-install playwright test e2e/admin-ticket-decision-revisions.spec.js --project=chromium
+      - name: Verify triage ordering and waiting age
+        run: npx --no-install playwright test e2e/admin-ticket-triage.spec.js --project=chromium
       - name: Verify report summaries and selected case details
         run: npx --no-install playwright test e2e/admin-report-case-evidence.spec.js --project=chromium
       - name: Verify separated public announcement and private notification controls
@@ -365,6 +386,12 @@ jobs:
         env:
           MEDIA_REGISTRY_CI_SERVICE: '1'
         run: node --test scripts/homepage-media/registry-proof.test.cjs
+      - name: Verify service create and edit rollback with bounded history on isolated PostgreSQL
+        env:
+          ADMIN_PACKAGE_PERSISTENCE_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-package-persistence-postgres.test.js
       - name: Verify trade deletion and retained media on isolated PostgreSQL
         env:
           ADMIN_TRADE_DELETION_TEST_POSTGRES: '1'
@@ -401,6 +428,12 @@ jobs:
         run: node --test scripts/neon-adapter/campaign-run-acceptance.test.cjs
       - name: Verify recurring newsletter settings on isolated PostgreSQL
         run: node --test scripts/neon-adapter/newsletter-automation-acceptance.test.cjs
+      - name: Verify incoming partner enquiry receipt and staff queues on isolated PostgreSQL
+        env:
+          ADMIN_EXTERNAL_ENQUIRY_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-external-enquiry-postgres.test.js
       - name: Verify atomic email callback receipts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/email-webhook-receipt-acceptance.test.cjs
       - name: Verify isolated staff reset issuance and receipt persistence

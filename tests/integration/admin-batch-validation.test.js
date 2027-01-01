@@ -84,19 +84,37 @@ describe('Admin Batch Operations - Validation (contract tests)', () => {
       mockRead.mockResolvedValue([
         { id: 'package-fixture', title: 'Test', approved: false },
         { id: 'package-real', title: 'Full Day Photography', approved: false },
+        { id: 'package-already', title: 'Garden service', approved: true },
       ]);
 
       const res = await request(app)
         .post('/api/admin/packages/bulk-approve')
         .send({
-          packageIds: ['package-fixture', 'package-real'],
+          packageIds: [
+            'package-fixture',
+            'package-real',
+            'package-missing',
+            'package-already',
+            'package-real',
+          ],
           approved: true,
         });
 
       expect(res.status).toBe(409);
-      expect(res.body).toEqual({
+      expect(res.body).toMatchObject({
+        success: false,
         error: 'Fixture approval blocked',
         blockedIds: ['package-fixture'],
+        updatedCount: 0,
+        failedCount: 3,
+        skippedCount: 1,
+        notAppliedCount: 1,
+        results: [
+          { id: 'package-fixture', outcome: 'failed', code: 'confirmed_test_fixture' },
+          { id: 'package-real', outcome: 'failed', code: 'BATCH_NOT_APPLIED' },
+          { id: 'package-missing', outcome: 'failed', code: 'PACKAGE_NOT_FOUND' },
+          { id: 'package-already', outcome: 'skipped' },
+        ],
       });
       expect(mockUpdateOne).not.toHaveBeenCalled();
     });

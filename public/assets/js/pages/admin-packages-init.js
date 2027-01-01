@@ -37,7 +37,10 @@
     try {
       // Load from MongoDB API
       const data = await api('/api/admin/packages');
-      allPackages = data.items || [];
+      if (!Array.isArray(data.items)) {
+        throw new Error('Service list could not be confirmed');
+      }
+      allPackages = data.items;
       applyFiltersAndRender();
     } catch (err) {
       console.error('Failed to load services:', err);
@@ -408,32 +411,74 @@
     scrollToForm();
   };
 
-  window.toggleApproval = async function (id, approved) {
-    try {
-      await api(`/api/admin/packages/${id}/approve`, 'POST', { approved });
-      if (typeof Toast !== 'undefined') {
-        Toast.success(approved ? 'Service approved' : 'Service unapproved');
-      }
-      await loadPackages();
-    } catch (err) {
-      if (typeof Toast !== 'undefined') {
-        Toast.error(`Failed to update service: ${err.message}`);
+  function requireServiceReceipt(receipt, id, expected = {}, created = false) {
+    const pkg = receipt?.package;
+    const confirmed =
+      receipt?.success === true &&
+      typeof receipt.changed === 'boolean' &&
+      receipt.outcome === (receipt.changed ? 'changed' : 'skipped') &&
+      typeof pkg?.id === 'string' &&
+      pkg.id &&
+      (!id || pkg.id === id) &&
+      (!created || receipt.changed);
+    if (!confirmed) {
+      throw new Error('Service change was not confirmed.');
+    }
+    for (const [key, value] of Object.entries(expected)) {
+      if (key === 'price_display') {
+        const price = String(value ?? '')
+          .trim()
+          .slice(0, 60);
+        if (pkg.price_display !== price || pkg.price !== price) {
+          throw new Error('Saved service price was not confirmed.');
+        }
+      } else if (
+        key === 'image'
+          ? pkg[key] !== String(value).trim() && pkg[key] !== value
+          : pkg[key] !== value
+      ) {
+        throw new Error('Saved service details were not confirmed.');
       }
     }
+    return receipt;
+  }
+
+  async function setServiceFlag(id, field, value, path, message) {
+    try {
+      const receipt = requireServiceReceipt(
+        await api(`/api/admin/packages/${encodeURIComponent(id)}/${path}`, 'POST', {
+          [field]: value,
+        }),
+        id,
+        { [field]: value }
+      );
+      const text = receipt.changed ? message : 'Service already in the requested state';
+      if (typeof Toast !== 'undefined') {Toast.success(text);}
+      else {window.AdminShared?.showToast(text, 'success');}
+      await loadPackages();
+    } catch (err) {
+      notifyError(`Failed to update service: ${err.message}`);
+    }
+  }
+
+  window.toggleApproval = async function (id, approved) {
+    await setServiceFlag(
+      id,
+      'approved',
+      approved,
+      'approve',
+      approved ? 'Service approved' : 'Service unapproved'
+    );
   };
 
   window.toggleFeatured = async function (id, featured) {
-    try {
-      await api(`/api/admin/packages/${id}/feature`, 'POST', { featured });
-      if (typeof Toast !== 'undefined') {
-        Toast.success(featured ? 'Service featured' : 'Service unfeatured');
-      }
-      await loadPackages();
-    } catch (err) {
-      if (typeof Toast !== 'undefined') {
-        Toast.error(`Failed to update service: ${err.message}`);
-      }
-    }
+    await setServiceFlag(
+      id,
+      'featured',
+      featured,
+      'feature',
+      featured ? 'Service featured' : 'Service unfeatured'
+    );
   };
 
   window.deletePackage = async function (id) {
@@ -590,7 +635,15 @@
       throw new Error(uploadErrorMessage(await uploadResponse.json()));
     }
     const uploadData = await uploadResponse.json();
-    return uploadData.imageUrl;
+    if (
+      uploadData.ok !== true ||
+      typeof uploadData.imageUrl !== 'string' ||
+      !uploadData.imageUrl ||
+      uploadData.package?.image !== uploadData.imageUrl
+    ) {
+      throw new Error('Image upload was not confirmed.');
+    }
+    return requireServiceReceipt(uploadData, packageId, { image: uploadData.imageUrl });
   }
 
   /** Saves a package whose image is a file the admin chose, which can only be uploaded once it exists. */
@@ -601,25 +654,38 @@
     // A new package is created first, with the placeholder, so the upload has somewhere to go.
     if (!isEditing) {
       packageData.image = PLACEHOLDER_IMAGE;
-      const createResponse = await api('/api/admin/packages', 'POST', packageData);
+      const createResponse = requireServiceReceipt(
+        await api('/api/admin/packages', 'POST', packageData),
+        null,
+        packageData,
+        true
+      );
       packageId = createResponse.package.id;
       draft.createdId = packageId;
       if (activeDraft === draft) {
         setEditingIdentity(createResponse.package);
       }
     }
-    const imageUrl = await uploadPackageImage(packageId, file);
+    const uploadReceipt = await uploadPackageImage(packageId, file);
+    const imageUrl = uploadReceipt.imageUrl;
     // The upload endpoint has already stored this image. If the metadata PUT fails,
     // retry that PUT with the confirmed URL rather than uploading a second gallery item.
     draft.imageUrl = imageUrl;
+    draft.imageAttachmentConfirmed = true;
     if (draft.file === file) {
       delete draft.file;
     }
     // An edited package is updated with the new image URL; a new one already has it from the upload.
     if (isEditing) {
       packageData.image = imageUrl;
-      await api(`/api/admin/packages/${id}`, 'PUT', packageData);
+      const editReceipt = requireServiceReceipt(
+        await api(`/api/admin/packages/${encodeURIComponent(id)}`, 'PUT', packageData),
+        id,
+        packageData
+      );
+      return { changed: uploadReceipt.changed || editReceipt.changed };
     }
+    return { changed: true };
   }
 
   /** Saves a package whose image is a URL, the one already on it, or the placeholder. */
@@ -627,9 +693,18 @@
     const typedUrl = document.getElementById('packageImage').value;
     packageData.image = activeDraft.imageUrl || typedUrl || PLACEHOLDER_IMAGE;
     if (isEditing) {
-      await api(`/api/admin/packages/${id}`, 'PUT', packageData);
+      return requireServiceReceipt(
+        await api(`/api/admin/packages/${encodeURIComponent(id)}`, 'PUT', packageData),
+        id,
+        packageData
+      );
     } else {
-      await api('/api/admin/packages', 'POST', packageData);
+      return requireServiceReceipt(
+        await api('/api/admin/packages', 'POST', packageData),
+        null,
+        packageData,
+        true
+      );
     }
   }
 
@@ -658,15 +733,16 @@
       saveBtn.disabled = true;
       saveBtn.textContent = 'Saving...';
 
-      if (draft.file) {
-        await saveWithUploadedFile(id, isEditing, packageData, draft);
-      } else {
-        await saveWithImageUrl(id, isEditing, packageData);
-      }
-
-      if (typeof Toast !== 'undefined') {
-        Toast.success(isEditing ? 'Service updated successfully' : 'Service created successfully');
-      }
+      const receipt = draft.file
+        ? await saveWithUploadedFile(id, isEditing, packageData, draft)
+        : await saveWithImageUrl(id, isEditing, packageData);
+      const message = receipt.changed
+        ? isEditing
+          ? 'Service updated successfully'
+          : 'Service created successfully'
+        : 'Service details unchanged';
+      if (typeof Toast !== 'undefined') {Toast.success(message);}
+      else {window.AdminShared?.showToast(message, 'success');}
 
       if (draft === activeDraft) {
         document.getElementById('packageFormSection').style.display = 'none';
@@ -677,6 +753,9 @@
     } catch (err) {
       if (!isEditing && draft.createdId) {
         notifyError(`Service created, but the image upload was not confirmed. ${err.message}`);
+        await loadPackages();
+      } else if (draft.imageAttachmentConfirmed && !draft.file) {
+        notifyError(`Service image saved, but other details were not confirmed. Your draft is retained. ${err.message}`);
         await loadPackages();
       } else {
         notifyError(`Failed to save service: ${err.message}`);

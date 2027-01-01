@@ -19,8 +19,9 @@ jest.mock('../../services/notifyAdmins.service', () => ({
 }));
 
 jest.mock('../../db-unified', () => ({
-  find: jest.fn().mockResolvedValue([]),
-  insertOne: jest.fn(async (_collection, doc) => doc),
+  withTransaction: jest.fn(),
+  findOne: jest.fn(),
+  insertOne: jest.fn(),
 }));
 
 const dbUnified = require('../../db-unified');
@@ -48,6 +49,10 @@ describe('External contacts ingestion behaviour', () => {
   let originalSecret;
   let originalSources;
   let app;
+  let rows;
+  let transactionTail;
+  let committed;
+  let alertsBeforeCommit;
 
   beforeAll(() => {
     originalSecret = process.env.EXTERNAL_CONTACTS_INGEST_SECRET;
@@ -58,9 +63,45 @@ describe('External contacts ingestion behaviour', () => {
     jest.clearAllMocks();
     process.env.EXTERNAL_CONTACTS_INGEST_SECRET = 'test-secret';
     process.env.EXTERNAL_CONTACTS_ALLOWED_SOURCES = 'vexi,chlo';
-    dbUnified.find.mockResolvedValue([]);
-    dbUnified.insertOne.mockImplementation(async (_collection, doc) => doc);
-    notifyAdmins.mockResolvedValue(undefined);
+    rows = [];
+    committed = false;
+    alertsBeforeCommit = 0;
+    transactionTail = Promise.resolve();
+    dbUnified.withTransaction.mockImplementation(work => {
+      const result = transactionTail.then(async () => {
+        const before = structuredClone(rows);
+        committed = false;
+        try {
+          const receipt = await work();
+          committed = true;
+          return receipt;
+        } catch (error) {
+          rows = before;
+          throw error;
+        }
+      });
+      transactionTail = result.catch(() => {});
+      return result;
+    });
+    dbUnified.findOne.mockImplementation(async (collection, filter) => {
+      expect(collection).toBe('external_contacts');
+      return (
+        rows.find(row =>
+          Object.entries(filter).every(([key, value]) =>
+            value?.$gte ? row[key] >= value.$gte : row[key] === value
+          )
+        ) || null
+      );
+    });
+    dbUnified.insertOne.mockImplementation(async (_collection, doc) => {
+      rows.push(structuredClone(doc));
+      return doc;
+    });
+    notifyAdmins.mockImplementation(async () => {
+      if (!committed) {
+        alertsBeforeCommit += 1;
+      }
+    });
     app = buildApp();
   });
 
@@ -155,7 +196,13 @@ describe('External contacts ingestion behaviour', () => {
   });
 
   test('suppresses duplicates within the dedupe window', async () => {
-    dbUnified.find.mockResolvedValue([{ id: 'existing-contact-id' }]);
+    rows.push({
+      id: 'existing-contact-id',
+      source: 'vexi',
+      email: validPayload.email,
+      message: validPayload.message,
+      receivedAt: new Date().toISOString(),
+    });
 
     const res = await request(app)
       .post('/api/v1/integrations/external-contacts')
@@ -166,6 +213,86 @@ describe('External contacts ingestion behaviour', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true, id: 'existing-contact-id', duplicate: true });
     expect(dbUnified.insertOne).not.toHaveBeenCalled();
+  });
+
+  const send = app =>
+    request(app)
+      .post('/api/v1/integrations/external-contacts')
+      .set('X-EventFlow-Integration-Secret', 'test-secret')
+      .set('X-EventFlow-Source', 'vexi')
+      .send(validPayload);
+
+  test('confirms the stored record before acknowledging or notifying', async () => {
+    const res = await send(app);
+    expect(res.status).toBe(201);
+    expect(rows).toEqual([
+      expect.objectContaining({ id: res.body.id, source: 'vexi', status: 'new' }),
+    ]);
+    expect(dbUnified.findOne).toHaveBeenLastCalledWith(
+      'external_contacts',
+      { id: res.body.id },
+      { throwOnError: true, requireCurrent: true }
+    );
+    expect(dbUnified.withTransaction).toHaveBeenCalledWith(expect.any(Function), {
+      requireRollback: true,
+      lockCollections: ['external_contacts'],
+    });
+    expect(notifyAdmins).toHaveBeenCalledTimes(1);
+    expect(notifyAdmins).toHaveBeenCalledWith(
+      expect.objectContaining({ actionUrl: `/admin-tickets?tab=external&id=${res.body.id}` })
+    );
+    expect(committed).toBe(true);
+    expect(alertsBeforeCommit).toBe(0);
+  });
+
+  test.each([null, false, { id: 'wrong-fixture' }])(
+    'does not acknowledge a missing or mismatched insert receipt %p',
+    async receipt => {
+      dbUnified.insertOne.mockResolvedValueOnce(receipt);
+      const failed = await send(app);
+      expect(failed.status).toBe(500);
+      expect(failed.body).toEqual({ ok: false, error: 'Storage error' });
+      expect(notifyAdmins).not.toHaveBeenCalled();
+      expect(rows).toHaveLength(0);
+      const accepted = await send(app);
+      expect(accepted.status).toBe(201);
+      expect(rows).toHaveLength(1);
+      expect(notifyAdmins).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  test('unconfirmed lookup, read-back or commit does not advertise an ID or alert', async () => {
+    dbUnified.findOne.mockRejectedValueOnce(new Error('Synthetic read failure'));
+    const lookup = await send(app);
+    expect(lookup.status).toBe(500);
+    expect(lookup.body.id).toBeUndefined();
+    expect(dbUnified.insertOne).not.toHaveBeenCalled();
+    dbUnified.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    const readBack = await send(app);
+    expect(readBack.status).toBe(500);
+    expect(readBack.body.id).toBeUndefined();
+    expect(rows).toHaveLength(0);
+    dbUnified.withTransaction.mockImplementationOnce(async work => {
+      await work();
+      rows = [];
+      throw new Error('Synthetic commit failure');
+    });
+    const commit = await send(app);
+    expect(commit.status).toBe(500);
+    expect(commit.body.id).toBeUndefined();
+    expect(notifyAdmins).not.toHaveBeenCalled();
+    const retry = await send(app);
+    expect(retry.status).toBe(201);
+    expect(rows).toHaveLength(1);
+    expect(notifyAdmins).toHaveBeenCalledTimes(1);
+  });
+
+  test('overlapping duplicate submissions return one durable ID and one alert', async () => {
+    const responses = await Promise.all([send(app), send(app)]);
+    expect(responses.map(res => res.status).sort()).toEqual([200, 201]);
+    expect(responses[0].body.id).toBe(responses[1].body.id);
+    expect(rows).toHaveLength(1);
+    expect(notifyAdmins).toHaveBeenCalledTimes(1);
   });
 
   test('does not store unsafe pageUrl values as clickable admin links', async () => {

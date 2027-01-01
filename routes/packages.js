@@ -13,6 +13,16 @@ const { validatePackageImageUrl } = require('../utils/packageImageUrl');
 const { deleteUnusedStoredCopies } = require('../utils/photoStoredCopies');
 const { packageGalleryAppendUpdate } = require('../utils/packageGalleryUpdate');
 const { packagePhotoRecords } = require('../utils/removedRecordPhotos');
+const {
+  strictPackageStorage,
+  strictBoolean,
+  confirmPackageFlag,
+  confirmPackageEdit,
+  packageError,
+  packageFailure,
+  invalidateConfirmedPackageChange,
+  writeFlatPackageAudit,
+} = require('../services/adminPackagePersistence.service');
 const router = express.Router();
 
 // Keep eventTypes on the wire so existing records and API clients remain readable.
@@ -1171,20 +1181,21 @@ router.post(
   applyRoleRequired('admin'),
   applyCsrfProtection,
   async (req, res) => {
-    const pkg = await dbUnified.findOne('packages', { id: req.params.id });
-    if (!pkg) {
-      return res.status(404).json({ error: 'Not found' });
+    try {
+      const requested = strictBoolean(req.body?.approved, 'approved');
+      const result = await confirmPackageFlag(
+        dbUnified,
+        req,
+        req.params.id,
+        'approved',
+        requested,
+        requested ? 'package_approved' : 'package_rejected'
+      );
+      invalidateConfirmedPackageChange(result);
+      return res.json({ ok: true, success: true, ...result });
+    } catch (error) {
+      return packageFailure(res, error, 'Failed to update service');
     }
-    const approved = Boolean(req.body?.approved);
-    await dbUnified.updateOne(
-      'packages',
-      { id: req.params.id },
-      {
-        $set: { approved },
-      }
-    );
-    suppliersRouter.invalidatePackageCaches();
-    return res.json({ ok: true, package: { ...pkg, approved } });
   }
 );
 
@@ -1198,20 +1209,21 @@ router.post(
   applyRoleRequired('admin'),
   applyCsrfProtection,
   async (req, res) => {
-    const pkg = await dbUnified.findOne('packages', { id: req.params.id });
-    if (!pkg) {
-      return res.status(404).json({ error: 'Not found' });
+    try {
+      const requested = strictBoolean(req.body?.featured, 'featured');
+      const result = await confirmPackageFlag(
+        dbUnified,
+        req,
+        req.params.id,
+        'featured',
+        requested,
+        requested ? 'package_featured' : 'package_unfeatured'
+      );
+      invalidateConfirmedPackageChange(result);
+      return res.json({ ok: true, success: true, ...result });
+    } catch (error) {
+      return packageFailure(res, error, 'Failed to update service');
     }
-    const featured = Boolean(req.body?.featured);
-    await dbUnified.updateOne(
-      'packages',
-      { id: req.params.id },
-      {
-        $set: { featured },
-      }
-    );
-    suppliersRouter.invalidatePackageCaches();
-    return res.json({ ok: true, package: { ...pkg, featured } });
   }
 );
 
@@ -1225,62 +1237,63 @@ router.put(
   applyRoleRequired('admin'),
   applyCsrfProtection,
   async (req, res) => {
-    const { id } = req.params;
-    const pkg = await dbUnified.findOne('packages', { id });
+    try {
+      const result = await confirmPackageEdit(
+        dbUnified,
+        req.params.id,
+        req.user.id,
+        pkg => {
+          const pkgUpdates = {};
 
-    if (!pkg) {
-      return res.status(404).json({ error: 'Package not found' });
+          // Update allowed fields
+          if (req.body.title) {
+            pkgUpdates.title = req.body.title;
+          }
+          if (req.body.description) {
+            pkgUpdates.description = req.body.description;
+          }
+          // The admin screens send price_display and the supplier form sends price: either sets the price.
+          const submittedPrice = req.body.price_display || req.body.price;
+          if (submittedPrice) {
+            Object.assign(pkgUpdates, priceFields(submittedPrice));
+          }
+          const checkedImage = req.body.image ? validatePackageImageUrl(req.body.image) : null;
+          if (checkedImage && !checkedImage.ok && !isStoredImage(req.body.image, pkg)) {
+            throw packageError(400, 'Invalid image', 'INVALID_IMAGE');
+          }
+          if (checkedImage?.ok) {
+            const newImage = checkedImage.value;
+            pkgUpdates.image = newImage;
+            // Sync to gallery so the detail view resolvedGallery reflects the new image
+            if (!isPlaceholderImage(newImage)) {
+              const existingGallery = pkg.gallery || [];
+              const alreadyInGallery = existingGallery.some(item => {
+                const imageUrl = typeof item === 'string' ? item : item.url || '';
+                return imageUrl === newImage;
+              });
+              if (!alreadyInGallery) {
+                pkgUpdates.gallery = [
+                  { url: newImage, approved: true, uploadedAt: Date.now() },
+                  ...existingGallery,
+                ];
+              }
+            }
+          }
+          if (typeof req.body.approved === 'boolean') {
+            pkgUpdates.approved = req.body.approved;
+          }
+          if (typeof req.body.featured === 'boolean') {
+            pkgUpdates.featured = req.body.featured;
+          }
+          return pkgUpdates;
+        },
+        (row, changes) => writeFlatPackageAudit(dbUnified, req, 'package_edited', row, { changes })
+      );
+      invalidateConfirmedPackageChange(result);
+      return res.json({ ok: true, success: true, ...result });
+    } catch (error) {
+      return packageFailure(res, error, 'Failed to update service');
     }
-
-    const now = new Date().toISOString();
-    const pkgUpdates = {};
-
-    // Update allowed fields
-    if (req.body.title) {
-      pkgUpdates.title = req.body.title;
-    }
-    if (req.body.description) {
-      pkgUpdates.description = req.body.description;
-    }
-    // The admin screens send price_display and the supplier form sends price: either sets the price.
-    const submittedPrice = req.body.price_display || req.body.price;
-    if (submittedPrice) {
-      Object.assign(pkgUpdates, priceFields(submittedPrice));
-    }
-    const checkedImage = req.body.image ? validatePackageImageUrl(req.body.image) : null;
-    if (checkedImage && !checkedImage.ok && !isStoredImage(req.body.image, pkg)) {
-      return res.status(400).json({ error: 'Invalid image', details: checkedImage.error });
-    }
-    if (checkedImage?.ok) {
-      const newImage = checkedImage.value;
-      pkgUpdates.image = newImage;
-      // Sync to gallery so the detail view resolvedGallery reflects the new image
-      if (!isPlaceholderImage(newImage)) {
-        const existingGallery = pkg.gallery || [];
-        const alreadyInGallery = existingGallery.some(item => {
-          const imageUrl = typeof item === 'string' ? item : item.url || '';
-          return imageUrl === newImage;
-        });
-        if (!alreadyInGallery) {
-          pkgUpdates.gallery = [
-            { url: newImage, approved: true, uploadedAt: Date.now() },
-            ...existingGallery,
-          ];
-        }
-      }
-    }
-    if (typeof req.body.approved === 'boolean') {
-      pkgUpdates.approved = req.body.approved;
-    }
-    if (typeof req.body.featured === 'boolean') {
-      pkgUpdates.featured = req.body.featured;
-    }
-    pkgUpdates.updatedAt = now;
-
-    await dbUnified.updateOne('packages', { id }, { $set: pkgUpdates });
-    suppliersRouter.invalidatePackageCaches();
-
-    return res.json({ ok: true, package: { ...pkg, ...pkgUpdates } });
   }
 );
 
@@ -1337,7 +1350,11 @@ router.post(
   async (req, res) => {
     try {
       const packageId = req.params.id;
-      const pkgForUpload = await dbUnified.findOne('packages', { id: packageId });
+      const pkgForUpload = await dbUnified.findOne(
+        'packages',
+        { id: packageId },
+        strictPackageStorage
+      );
 
       if (!pkgForUpload) {
         return res.status(404).json({ error: 'Package not found' });
@@ -1353,6 +1370,7 @@ router.post(
         mimetype: req.file.mimetype,
       });
 
+      const initialRevision = pkgForUpload.updatedAt;
       // Process and save the image
       const imageData = await photoUpload.processAndSaveImage(
         req.file.buffer,
@@ -1360,36 +1378,48 @@ router.post(
         'supplier'
       );
 
-      const pkg = pkgForUpload;
-      const uploadedUrl = imageData.optimized || imageData.large;
+      const uploadedUrl = imageData?.optimized || imageData?.large;
+      if (typeof uploadedUrl !== 'string' || !uploadedUrl) {
+        throw packageError(503, 'Image storage was not confirmed.', 'PACKAGE_IMAGE_UNCONFIRMED');
+      }
 
-      // Build update: always set pkg.image; also prepend to gallery so the
-      // detail-view resolvedGallery reflects the newly uploaded image.
-      const existingGallery = pkg.gallery || [];
-      const alreadyInGallery = existingGallery.some(item => {
-        const imageUrl = typeof item === 'string' ? item : item.url || '';
-        return imageUrl === uploadedUrl;
-      });
-      const updatedGallery = alreadyInGallery
-        ? existingGallery
-        : [{ url: uploadedUrl, approved: true, uploadedAt: Date.now() }, ...existingGallery];
-
-      // Update package with new image URL
-      const imageUpdates = {
-        image: uploadedUrl,
-        gallery: updatedGallery,
-        updatedAt: new Date().toISOString(),
-      };
-      await dbUnified.updateOne('packages', { id: packageId }, { $set: imageUpdates });
-      suppliersRouter.invalidatePackageCaches();
-
-      logger.info(`Package image uploaded successfully for package ${packageId}`);
-
-      return res.json({
-        ok: true,
-        package: { ...pkgForUpload, ...imageUpdates },
-        imageUrl: imageUpdates.image,
-      });
+      // The image bytes were prepared outside the transaction. Attach only to
+      // the same revision we read before preparation, and commit metadata,
+      // bounded history and audit together. If attachment fails, leave prepared
+      // storage to the existing orphan-review process rather than deleting any
+      // potentially shared or ambiguously committed image.
+      const result = await confirmPackageEdit(
+        dbUnified,
+        packageId,
+        req.user.id,
+        current => {
+          if (current.updatedAt !== initialRevision) {
+            throw packageError(
+              409,
+              'Service changed while the image was prepared. Refresh and try again.',
+              'PACKAGE_CHANGED'
+            );
+          }
+          const gallery = Array.isArray(current.gallery) ? current.gallery : [];
+          const alreadyInGallery = gallery.some(
+            item => (typeof item === 'string' ? item : item?.url) === uploadedUrl
+          );
+          return {
+            image: uploadedUrl,
+            gallery: alreadyInGallery
+              ? gallery
+              : [{ url: uploadedUrl, approved: true, uploadedAt: Date.now() }, ...gallery],
+          };
+        },
+        (row, changes) =>
+          writeFlatPackageAudit(dbUnified, req, 'package_edited', row, {
+            changes,
+            source: 'image_upload',
+          })
+      );
+      invalidateConfirmedPackageChange(result);
+      logger.info(`Confirmed package image attachment for package ${packageId}`);
+      return res.json({ ok: true, success: true, ...result, imageUrl: uploadedUrl });
     } catch (error) {
       logger.error('Error uploading package image:', {
         error: error.message,
@@ -1397,6 +1427,10 @@ router.post(
         details: error.details,
         ...(process.env.NODE_ENV !== 'production' && { stack: error.stack }),
       });
+
+      if (error.packageDecision || error.code === 'TRANSACTION_REQUIRED') {
+        return packageFailure(res, error, 'Failed to attach service image');
+      }
 
       // Handle validation errors with appropriate status codes and detailed feedback
       if (error.name === 'ValidationError') {

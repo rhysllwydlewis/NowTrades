@@ -34,11 +34,13 @@ describe('admin package routes invalidate featured/spotlight caches', () => {
     packagesRouter = require('../../routes/packages');
     data = {
       packages: [
-        { id: 'pkg_1', supplierId: 'sup_1', title: 'Wedding chauffeur hire', approved: true },
+        { id: 'pkg_1', supplierId: 'sup_1', title: 'Wedding chauffeur hire', approved: false },
       ],
     };
 
     const dbUnified = {
+      withTransaction: jest.fn(async work => work()),
+      insertOne: jest.fn(async (_collection, doc) => doc),
       findOne: jest.fn(async (collection, filter) => {
         const rows = data[collection] || [];
         return rows.find(row => Object.keys(filter).every(key => row[key] === filter[key])) || null;
@@ -92,6 +94,15 @@ describe('admin package routes invalidate featured/spotlight caches', () => {
 
     expect(res.status).toBe(200);
     expect(invalidatePackageCaches).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips an already-unapproved service and does not invalidate caches', async () => {
+    const res = await request(app())
+      .post('/admin/packages/pkg_1/approve')
+      .send({ approved: false });
+    expect(res.status).toBe(200);
+    expect(res.body.outcome).toBe('skipped');
+    expect(invalidatePackageCaches).not.toHaveBeenCalled();
   });
 
   it('POST /admin/packages/:id/feature invalidates package caches', async () => {

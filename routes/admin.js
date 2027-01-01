@@ -44,7 +44,7 @@ const {
   ticketMutationFilter,
   nextTicketTimestamp,
 } = require('../utils/ticketNormalization');
-const { PRIORITY_RANK } = require('../utils/tierPriority');
+const { ticketWaiting, compareTicketTriage, triageTimestamp } = require('../utils/ticketTriage');
 const {
   buildSupplierProGrantUpdate,
   buildSupplierProRevokeUpdate,
@@ -68,6 +68,16 @@ const { boundedCronExpression } = require('../utils/actionPromptCron');
 const locationRegistry = require('../services/locationRegistry.service');
 const locationPageService = require('../services/locationPage.service');
 const { approvalDecision } = require('../services/seoRecordLifecycle.util');
+const {
+  strictPackageStorage,
+  packageError,
+  strictBoolean,
+  confirmCreatedPackage,
+  confirmPackageFlag,
+  confirmPackageFlagBatch,
+  packageFailure,
+  invalidateConfirmedPackageChange,
+} = require('../services/adminPackagePersistence.service');
 const { canPublishPublicCalendar } = require('../utils/calendarPermissions');
 const { buildPaymentsView } = require('../services/adminPaymentsView');
 const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
@@ -1389,7 +1399,10 @@ router.post(
  */
 router.get('/packages', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    let items = await dbUnified.read('packages');
+    let items = await dbUnified.read('packages', strictPackageStorage);
+    if (!Array.isArray(items)) {
+      throw new Error('Service list could not be confirmed');
+    }
     const { supplierId, featured } = req.query;
     if (supplierId) {
       items = items.filter(pkg => pkg.supplierId === supplierId || pkg.supplier_id === supplierId);
@@ -1436,82 +1449,87 @@ router.post('/packages', authRequired, roleRequired('admin'), csrfProtection, as
       return res.status(400).json({ error: 'Supplier ID and title are required' });
     }
 
-    // Validate that supplier exists
-    const suppliers = await dbUnified.read('suppliers');
-    const supplier = suppliers.find(s => s.id === supplierId);
-    if (!supplier) {
-      return res.status(400).json({ error: 'Invalid supplier ID' });
-    }
+    if (approved !== undefined) {strictBoolean(approved, 'approved');}
+    if (featured !== undefined) {strictBoolean(featured, 'featured');}
+    const result = await confirmCreatedPackage(
+      dbUnified,
+      async () => {
+        // Validate that supplier exists
+        const suppliers = await dbUnified.read('suppliers', strictPackageStorage);
+        const supplier = suppliers.find(s => s.id === supplierId);
+        if (!supplier) {
+          throw packageError(400, 'Invalid supplier ID', 'INVALID_SUPPLIER');
+        }
 
-    const packages = await dbUnified.read('packages');
-    const now = new Date().toISOString();
+        const packages = await dbUnified.read('packages', strictPackageStorage);
+        const now = new Date().toISOString();
 
-    // Generate slug from title
-    const slug = generateSlug(title);
-    if (!slug) {
-      return res
-        .status(400)
-        .json({ error: 'Title must contain valid characters for slug generation' });
-    }
+        // Generate slug from title
+        const slug = generateSlug(title);
+        if (!slug) {
+          throw packageError(
+            400,
+            'Title must contain valid characters for slug generation',
+            'INVALID_TITLE'
+          );
+        }
 
-    // Check if slug already exists
-    const existingPackage = packages.find(p => p.slug === slug);
-    if (existingPackage) {
-      return res
-        .status(400)
-        .json({ error: 'A package with this title already exists. Please use a different title.' });
-    }
+        // Check if slug already exists
+        const existingPackage = packages.find(p => p.slug === slug);
+        if (existingPackage) {
+          throw packageError(
+            400,
+            'A package with this title already exists. Please use a different title.',
+            'DUPLICATE_TITLE'
+          );
+        }
 
-    // The image is stored as-is and rendered into <img src> on public pages, so reject anything
-    // that is not a real image address (see utils/packageImageUrl.js).
-    const checkedImage = validatePackageImageUrl(image || '');
-    if (!checkedImage.ok) {
-      return res.status(400).json({ error: 'Invalid image', details: checkedImage.error });
-    }
+        // The image is stored as-is and rendered into <img src> on public pages, so reject anything
+        // that is not a real image address (see utils/packageImageUrl.js).
+        const checkedImage = validatePackageImageUrl(image || '');
+        if (!checkedImage.ok) {
+          throw packageError(400, 'Invalid image', 'INVALID_IMAGE');
+        }
 
-    // Create new package
-    const newPackage = {
-      id: uid(),
-      supplierId,
-      title,
-      slug,
-      description: description || '',
-      // The admin screens edit price_display and suppliers edit price: store one price in both.
-      ...priceFields(price_display || price),
-      image: checkedImage.value || PLACEHOLDER_PACKAGE_IMAGE,
-      approved: approved === true,
-      featured: featured === true,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: req.user.id,
-      versionHistory: [],
-    };
-    const packageApproval = approvalDecision(newPackage);
-    if (newPackage.approved && !packageApproval.allowed) {
-      return res
-        .status(409)
-        .json({ error: 'Fixture approval blocked', code: packageApproval.reason });
-    }
+        // Create new package
+        const newPackage = {
+          id: uid(),
+          supplierId,
+          title,
+          slug,
+          description: description || '',
+          // The admin screens edit price_display and suppliers edit price: store one price in both.
+          ...priceFields(price_display || price),
+          image: checkedImage.value || PLACEHOLDER_PACKAGE_IMAGE,
+          approved: approved === true,
+          featured: featured === true,
+          createdAt: now,
+          updatedAt: now,
+          createdBy: req.user.id,
+          versionHistory: [],
+        };
+        const packageApproval = approvalDecision(newPackage);
+        if (newPackage.approved && !packageApproval.allowed) {
+          throw packageError(409, 'Fixture approval blocked', packageApproval.reason);
+        }
 
-    const adminPkgInserted = await dbUnified.insertOne('packages', newPackage);
-    if (!adminPkgInserted) {
-      logger.error('[ADMIN] package insertOne failed', { pkgId: newPackage.id });
-    }
-
-    // Create audit log
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.PACKAGE_CREATED,
-      targetType: 'package',
-      targetId: newPackage.id,
-      details: { packageTitle: newPackage.title },
-    });
-
-    return res.status(201).json({ success: true, package: newPackage });
+        return newPackage;
+      },
+      row =>
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: AUDIT_ACTIONS.PACKAGE_CREATED,
+          targetType: 'package',
+          targetId: row.id,
+          details: { packageTitle: row.title },
+        }),
+      ['suppliers', 'packages', 'audit_logs']
+    );
+    invalidateConfirmedPackageChange(result);
+    return res.status(201).json({ success: true, ...result });
   } catch (error) {
-    logger.error('Error creating package:', error);
-    return res.status(500).json({ error: 'Failed to create package' });
+    return packageFailure(res, error, 'Failed to create package');
   }
 });
 
@@ -1525,17 +1543,21 @@ router.post(
   roleRequired('admin'),
   csrfProtection,
   async (req, res) => {
-    const pkg = await dbUnified.findOne('packages', { id: req.params.id });
-    if (!pkg) {
-      return res.status(404).json({ error: 'Not found' });
+    try {
+      const requested = strictBoolean(req.body?.approved, 'approved');
+      const result = await confirmPackageFlag(
+        dbUnified,
+        req,
+        req.params.id,
+        'approved',
+        requested,
+        requested ? 'package_approved' : 'package_rejected'
+      );
+      invalidateConfirmedPackageChange(result);
+      return res.json({ ok: true, success: true, ...result });
+    } catch (error) {
+      return packageFailure(res, error, 'Failed to update service');
     }
-    const approved = Boolean(req.body?.approved);
-    const approval = approvalDecision(pkg);
-    if (approved && !approval.allowed) {
-      return res.status(409).json({ error: 'Fixture approval blocked', code: approval.reason });
-    }
-    await dbUnified.updateOne('packages', { id: req.params.id }, { $set: { approved } });
-    return res.json({ ok: true, package: { ...pkg, approved } });
   }
 );
 
@@ -1549,13 +1571,21 @@ router.post(
   roleRequired('admin'),
   csrfProtection,
   async (req, res) => {
-    const pkg = await dbUnified.findOne('packages', { id: req.params.id });
-    if (!pkg) {
-      return res.status(404).json({ error: 'Not found' });
+    try {
+      const requested = strictBoolean(req.body?.featured, 'featured');
+      const result = await confirmPackageFlag(
+        dbUnified,
+        req,
+        req.params.id,
+        'featured',
+        requested,
+        requested ? 'package_featured' : 'package_unfeatured'
+      );
+      invalidateConfirmedPackageChange(result);
+      return res.json({ ok: true, success: true, ...result });
+    } catch (error) {
+      return packageFailure(res, error, 'Failed to update service');
     }
-    const featured = Boolean(req.body?.featured);
-    await dbUnified.updateOne('packages', { id: req.params.id }, { $set: { featured } });
-    return res.json({ ok: true, package: { ...pkg, featured } });
   }
 );
 
@@ -1571,68 +1601,67 @@ router.post(
   csrfProtection,
   async (req, res) => {
     try {
-      const { packageIds, approved = true } = req.body;
-
-      if (!Array.isArray(packageIds) || packageIds.length === 0) {
-        return res.status(400).json({ error: 'packageIds must be a non-empty array' });
+      const { packageIds, approved = true } = req.body || {};
+      if (
+        !Array.isArray(packageIds) ||
+        packageIds.length === 0 ||
+        packageIds.some(id => typeof id !== 'string' || !id)
+      ) {
+        return res
+          .status(400)
+          .json({ error: 'packageIds must be a non-empty array of service IDs' });
       }
-
-      // Limit batch size to prevent overload
       const MAX_BATCH_SIZE = 100;
       if (packageIds.length > MAX_BATCH_SIZE) {
-        return res.status(400).json({
-          error: `Batch size cannot exceed ${MAX_BATCH_SIZE} items`,
-        });
+        return res.status(400).json({ error: `Batch size cannot exceed ${MAX_BATCH_SIZE} items` });
       }
-
-      const packages = await dbUnified.read('packages');
+      strictBoolean(approved, 'approved');
+      const packages = await dbUnified.read('packages', strictPackageStorage);
       const blocked = approved
         ? packages.filter(pkg => packageIds.includes(pkg.id) && !approvalDecision(pkg).allowed)
         : [];
       if (blocked.length) {
+        const blockedIds = blocked.map(pkg => pkg.id);
+        const byId = new Map(packages.map(pkg => [pkg.id, pkg]));
+        const results = [...new Set(packageIds)].map(id => {
+          const pkg = byId.get(id);
+          if (!pkg) {
+            return { id, outcome: 'failed', code: 'PACKAGE_NOT_FOUND', error: 'Service not found' };
+          }
+          if (blockedIds.includes(id)) {
+            return {
+              id, outcome: 'failed', code: approvalDecision(pkg).reason,
+              error: 'Fixture approval blocked',
+            };
+          }
+          if (pkg.approved === approved) {
+            return { id, outcome: 'skipped' };
+          }
+          return {
+            id, outcome: 'failed', code: 'BATCH_NOT_APPLIED',
+            error: 'Batch not applied because another service was blocked',
+          };
+        });
         return res.status(409).json({
-          error: 'Fixture approval blocked',
-          blockedIds: blocked.map(pkg => pkg.id),
+          success: false, error: 'Fixture approval blocked', blockedIds, results,
+          updatedCount: 0,
+          failedCount: results.filter(row => row.outcome === 'failed').length,
+          skippedCount: results.filter(row => row.outcome === 'skipped').length,
+          notAppliedCount: results.filter(row => row.code === 'BATCH_NOT_APPLIED').length,
         });
       }
-      const now = new Date().toISOString();
-      const toUpdate = packageIds.filter(id => packages.some(p => p.id === id));
-      const updatedCount = toUpdate.length;
-
-      if (updatedCount > 0) {
-        await Promise.all(
-          toUpdate.map(id =>
-            dbUnified.updateOne(
-              'packages',
-              { id },
-              {
-                $set: { approved: Boolean(approved), updatedAt: now, approvedBy: req.user.id },
-              }
-            )
-          )
-        );
-      }
-
-      // Create audit log
-      await auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: approved ? 'BULK_PACKAGES_APPROVED' : 'BULK_PACKAGES_REJECTED',
-        targetType: 'packages',
-        targetId: 'bulk',
-        details: { packageIds, count: updatedCount, approved },
-        ipAddress: req.ip || req.connection.remoteAddress,
-        userAgent: req.get('user-agent'),
-      });
-
-      return res.json({
-        success: true,
-        message: `Successfully ${approved ? 'approved' : 'rejected'} ${updatedCount} package(s)`,
-        updatedCount,
-      });
+      const result = await confirmPackageFlagBatch(
+        dbUnified,
+        req,
+        packageIds,
+        'approved',
+        approved,
+        approved ? 'BULK_PACKAGES_APPROVED' : 'BULK_PACKAGES_REJECTED'
+      );
+      invalidateConfirmedPackageChange(result);
+      return res.json({ success: result.failedCount === 0, ...result });
     } catch (error) {
-      logger.error('Error bulk approving packages:', error);
-      return res.status(500).json({ error: 'Failed to bulk approve packages' });
+      return packageFailure(res, error, 'Failed to bulk approve services');
     }
   }
 );
@@ -1649,51 +1678,33 @@ router.post(
   csrfProtection,
   async (req, res) => {
     try {
-      const { packageIds, featured = true } = req.body;
-
-      if (!Array.isArray(packageIds) || packageIds.length === 0) {
-        return res.status(400).json({ error: 'packageIds must be a non-empty array' });
+      const { packageIds, featured = true } = req.body || {};
+      if (
+        !Array.isArray(packageIds) ||
+        packageIds.length === 0 ||
+        packageIds.some(id => typeof id !== 'string' || !id)
+      ) {
+        return res
+          .status(400)
+          .json({ error: 'packageIds must be a non-empty array of service IDs' });
       }
-
-      const packages = await dbUnified.read('packages');
-      const now = new Date().toISOString();
-      const toUpdate = packageIds.filter(id => packages.some(p => p.id === id));
-      const updatedCount = toUpdate.length;
-
-      if (updatedCount > 0) {
-        await Promise.all(
-          toUpdate.map(id =>
-            dbUnified.updateOne(
-              'packages',
-              { id },
-              {
-                $set: { featured: Boolean(featured), updatedAt: now, featuredBy: req.user.id },
-              }
-            )
-          )
-        );
+      const MAX_BATCH_SIZE = 100;
+      if (packageIds.length > MAX_BATCH_SIZE) {
+        return res.status(400).json({ error: `Batch size cannot exceed ${MAX_BATCH_SIZE} items` });
       }
-
-      // Create audit log
-      await auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: featured ? 'BULK_PACKAGES_FEATURED' : 'BULK_PACKAGES_UNFEATURED',
-        targetType: 'packages',
-        targetId: 'bulk',
-        details: { packageIds, count: updatedCount, featured },
-        ipAddress: req.ip || req.connection.remoteAddress,
-        userAgent: req.get('user-agent'),
-      });
-
-      return res.json({
-        success: true,
-        message: `Successfully ${featured ? 'featured' : 'unfeatured'} ${updatedCount} package(s)`,
-        updatedCount,
-      });
+      strictBoolean(featured, 'featured');
+      const result = await confirmPackageFlagBatch(
+        dbUnified,
+        req,
+        packageIds,
+        'featured',
+        featured,
+        featured ? 'BULK_PACKAGES_FEATURED' : 'BULK_PACKAGES_UNFEATURED'
+      );
+      invalidateConfirmedPackageChange(result);
+      return res.json({ success: result.failedCount === 0, ...result });
     } catch (error) {
-      logger.error('Error bulk featuring packages:', error);
-      return res.status(500).json({ error: 'Failed to bulk feature packages' });
+      return packageFailure(res, error, 'Failed to bulk feature services');
     }
   }
 );
@@ -4310,6 +4321,9 @@ const CURRENT_TICKET = { throwOnError: true, requireCurrent: true };
 function adminTicketRecord(rawTicket) {
   return {
     ...normalizeTicketRecord(rawTicket, { generateId: uid }),
+    createdAt: triageTimestamp(rawTicket.createdAt),
+    updatedAt: triageTimestamp(rawTicket.updatedAt) || triageTimestamp(rawTicket.createdAt),
+    ...ticketWaiting(rawTicket),
     decisionRevision: rawTicket.updatedAt ?? null,
   };
 }
@@ -4322,36 +4336,8 @@ router.get('/tickets', authRequired, roleRequired('admin'), async (_req, res) =>
   try {
     const tickets = (await dbUnified.read('tickets', CURRENT_TICKET)).map(adminTicketRecord);
 
-    // Queue-oriented sort: surface unresolved, urgent/high-priority, and unassigned
-    // tickets first so admins can triage the most critical work immediately.
-    const ACTIVE_STATUSES = new Set(['open', 'in_progress']);
-    tickets.sort((a, b) => {
-      // 1. Active tickets before resolved/closed
-      const aActive = ACTIVE_STATUSES.has(a.status) ? 1 : 0;
-      const bActive = ACTIVE_STATUSES.has(b.status) ? 1 : 0;
-      if (bActive !== aActive) {
-        return bActive - aActive;
-      }
-
-      // 2. Higher priority first (urgent > high > medium > low)
-      const aPriority = PRIORITY_RANK[a.priority] || 2;
-      const bPriority = PRIORITY_RANK[b.priority] || 2;
-      if (bPriority !== aPriority) {
-        return bPriority - aPriority;
-      }
-
-      // 3. Unassigned before assigned (unassigned needs attention sooner)
-      const aUnassigned = a.assignedTo ? 0 : 1;
-      const bUnassigned = b.assignedTo ? 0 : 1;
-      if (bUnassigned !== aUnassigned) {
-        return bUnassigned - aUnassigned;
-      }
-
-      // 4. Oldest first within the same bucket (FIFO within priority)
-      const aTime = new Date(a.createdAt || 0).getTime();
-      const bTime = new Date(b.createdAt || 0).getTime();
-      return aTime - bTime;
-    });
+    // Preserve the canonical active/priority/unassigned/FIFO triage order.
+    tickets.sort(compareTicketTriage);
 
     res.json({ items: tickets });
   } catch (error) {
@@ -6289,58 +6275,54 @@ router.post(
     try {
       const { id } = req.params;
 
-      const packages = await dbUnified.read('packages');
-      const originalPkg = packages.find(p => p.id === id);
+      const result = await confirmCreatedPackage(
+        dbUnified,
+        async () => {
+          const packages = await dbUnified.read('packages', strictPackageStorage);
+          const originalPkg = packages.find(p => p.id === id);
 
-      if (!originalPkg) {
-        return res.status(404).json({ error: 'Package not found' });
-      }
+          if (!originalPkg) {
+            throw packageError(404, 'Package not found', 'PACKAGE_NOT_FOUND');
+          }
 
-      // Create duplicate with new ID
-      const now = new Date().toISOString();
-      const duplicatePkg = {
-        ...originalPkg,
-        id: uid('pkg'),
-        title: `${originalPkg.title} (Copy)`,
-        slug: `${originalPkg.slug}-copy-${Date.now()}`,
-        approved: false,
-        featured: false,
-        createdAt: now,
-        updatedAt: now,
-        duplicatedFrom: originalPkg.id,
-        duplicatedAt: now,
-        duplicatedBy: req.user.id,
-      };
+          // Create duplicate with new ID
+          const now = new Date().toISOString();
+          const duplicatePkg = {
+            ...originalPkg,
+            id: uid('pkg'),
+            title: `${originalPkg.title} (Copy)`,
+            slug: `${originalPkg.slug}-copy-${Date.now()}`,
+            approved: false,
+            featured: false,
+            createdAt: now,
+            updatedAt: now,
+            duplicatedFrom: originalPkg.id,
+            duplicatedAt: now,
+            duplicatedBy: req.user.id,
+          };
 
-      // Remove version history from duplicate
-      delete duplicatePkg.versionHistory;
+          // Remove version history from duplicate
+          delete duplicatePkg.versionHistory;
+          delete duplicatePkg._id;
 
-      const adminDupPkgInserted = await dbUnified.insertOne('packages', duplicatePkg);
-      if (!adminDupPkgInserted) {
-        logger.error('[ADMIN] dup package insertOne failed');
-      }
-
-      // Audit log
-      await auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'PACKAGE_DUPLICATED',
-        targetType: 'package',
-        targetId: duplicatePkg.id,
-        details: { originalId: originalPkg.id, newId: duplicatePkg.id, title: duplicatePkg.title },
-      });
-
-      return res.status(201).json({
-        success: true,
-        message: 'Package duplicated successfully',
-        package: duplicatePkg,
-      });
+          return duplicatePkg;
+        },
+        row =>
+          auditLog({
+            adminId: req.user.id,
+            adminEmail: req.user.email,
+            action: 'PACKAGE_DUPLICATED',
+            targetType: 'package',
+            targetId: row.id,
+            details: { originalId: id, newId: row.id, title: row.title },
+          })
+      );
+      invalidateConfirmedPackageChange(result);
+      return res
+        .status(201)
+        .json({ success: true, message: 'Package duplicated successfully', ...result });
     } catch (error) {
-      logger.error('Error duplicating package:', error);
-      return res.status(500).json({
-        error: 'Failed to duplicate package',
-        details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
-      });
+      return packageFailure(res, error, 'Failed to duplicate service');
     }
   }
 );

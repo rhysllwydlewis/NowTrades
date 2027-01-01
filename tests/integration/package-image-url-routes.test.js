@@ -15,6 +15,7 @@ function createApp({ storedImage = '' } = {}) {
   const router = require('../../routes/packages');
   const pkg = { id: 'pkg_1', supplierId: 'sup_1', title: 'Mine', image: storedImage, gallery: [] };
   const dbUnified = {
+    withTransaction: jest.fn(async work => work()),
     find: jest.fn(async () => []),
     findOne: jest.fn(async collection => {
       if (collection === 'packages') {
@@ -26,8 +27,11 @@ function createApp({ storedImage = '' } = {}) {
       return null;
     }),
     read: jest.fn(async () => ({})),
-    updateOne: jest.fn(async () => true),
-    insertOne: jest.fn(async doc => doc),
+    updateOne: jest.fn(async (_collection, _filter, update) => {
+      Object.assign(pkg, structuredClone(update.$set));
+      return true;
+    }),
+    insertOne: jest.fn(async (_collection, doc) => doc),
   };
   const pass = (_req, _res, next) => next();
   router.initializeDependencies({

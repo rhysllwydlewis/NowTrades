@@ -1242,7 +1242,7 @@ describe('Public calendar regression fixes', () => {
         {
           ...SAMPLE_EVENT,
           id: 'pce_future_no_end',
-          startDate: '2027-01-01T10:00:00.000Z',
+          startDate: new Date(Date.now() + 7 * 86400000).toISOString(),
           endDate: '',
           status: 'published',
         },

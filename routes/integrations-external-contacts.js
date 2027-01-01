@@ -27,6 +27,7 @@ const { writeLimiter } = require('../middleware/rateLimits');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SOURCE_LABELS = { vexi: 'VEXI', chlo: 'Chlo' };
 const DEDUP_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
+const strictStorage = { throwOnError: true, requireCurrent: true };
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -148,23 +149,6 @@ router.post('/', writeLimiter, async (req, res) => {
     return res.status(400).json({ ok: false, error: errors.join('; ') });
   }
 
-  // ─── Duplicate check ──────────────────────────────────────────────────────
-  const cutoff = new Date(Date.now() - DEDUP_WINDOW_MS).toISOString();
-  try {
-    const existing = await dbUnified.find('external_contacts', {
-      source: incomingSource,
-      email,
-      message,
-      receivedAt: { $gte: cutoff },
-    });
-    if (existing && existing.length > 0) {
-      logger.info('[ext-contacts] duplicate suppressed', { source: incomingSource });
-      return res.status(200).json({ ok: true, id: existing[0].id, duplicate: true });
-    }
-  } catch {
-    /* non-fatal — proceed to create */
-  }
-
   // ─── Build record ─────────────────────────────────────────────────────────
   const ip = headerValue(req.headers['x-forwarded-for']).split(',')[0].trim() || 'unknown';
   const now = new Date().toISOString();
@@ -197,11 +181,75 @@ router.post('/', writeLimiter, async (req, res) => {
     notes: [],
   };
 
+  let receipt;
   try {
-    await dbUnified.insertOne('external_contacts', record);
-  } catch (err) {
-    logger.error('[ext-contacts] failed to insert record:', err.message);
+    // The source's existing duplicate window and the confirmed insert share one
+    // transaction. An unconfirmed write never produces a successful receipt.
+    receipt = await dbUnified.withTransaction(
+      async () => {
+        const cutoff = new Date(Date.now() - DEDUP_WINDOW_MS).toISOString();
+        const existing = await dbUnified.findOne(
+          'external_contacts',
+          {
+            source: incomingSource,
+            email,
+            message,
+            receivedAt: { $gte: cutoff },
+          },
+          strictStorage
+        );
+        if (existing) {
+          if (
+            typeof existing.id !== 'string' ||
+            !existing.id ||
+            existing.source !== incomingSource ||
+            existing.email !== email ||
+            existing.message !== message ||
+            typeof existing.receivedAt !== 'string' ||
+            !Number.isFinite(Date.parse(existing.receivedAt)) ||
+            existing.receivedAt < cutoff
+          ) {
+            throw new Error('Duplicate enquiry could not be confirmed');
+          }
+          return { id: existing.id, duplicate: true };
+        }
+        const saved = await dbUnified.insertOne('external_contacts', record, strictStorage);
+        if (!saved || saved.id !== id) {
+          throw new Error('Enquiry insert could not be confirmed');
+        }
+        const persisted = await dbUnified.findOne('external_contacts', { id }, strictStorage);
+        if (
+          !persisted ||
+          persisted.id !== id ||
+          persisted.source !== incomingSource ||
+          persisted.email !== email ||
+          persisted.message !== message ||
+          persisted.receivedAt !== now
+        ) {
+          throw new Error('Enquiry could not be read back');
+        }
+        return { id, duplicate: false };
+      },
+      { requireRollback: true, lockCollections: ['external_contacts'] }
+    );
+    if (
+      !receipt ||
+      typeof receipt.id !== 'string' ||
+      !receipt.id ||
+      typeof receipt.duplicate !== 'boolean' ||
+      (!receipt.duplicate && receipt.id !== id)
+    ) {
+      throw new Error('Enquiry transaction could not be confirmed');
+    }
+  } catch {
+    // Do not log record payloads or provider/database exception text.
+    logger.error('[ext-contacts] unable to confirm enquiry storage');
     return res.status(500).json({ ok: false, error: 'Storage error' });
+  }
+
+  if (receipt.duplicate) {
+    logger.info('[ext-contacts] duplicate suppressed', { source: incomingSource });
+    return res.status(200).json({ ok: true, id: receipt.id, duplicate: true });
   }
 
   logger.info('[ext-contacts] new record created', {

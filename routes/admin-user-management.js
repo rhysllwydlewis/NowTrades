@@ -8,6 +8,15 @@ const { bulkVerificationDecision } = require('./supplier-admin');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { deleteTrade, bulkDeleteTrades } = require('../services/adminTradeDeletion.service');
 const { commitAuditedChange } = require('../services/adminAuditedChange.service');
+const {
+  strictPackageStorage,
+  packageError,
+  strictBoolean,
+  confirmPackageEdit,
+  packageFailure,
+  invalidateConfirmedPackageChange,
+} = require('../services/adminPackagePersistence.service');
+const { validatePackageImageUrl } = require('../utils/packageImageUrl');
 
 const express = require('express');
 const logger = require('../utils/logger');
@@ -1349,103 +1358,101 @@ router.put(
   roleRequired('admin'),
   csrfProtection,
   async (req, res) => {
-    const { id } = req.params;
-    const {
-      title,
-      description,
-      price,
-      price_display,
-      image,
-      approved,
-      featured,
-      features,
-      availability,
-      status,
-      scheduledPublishAt,
-    } = req.body;
+    try {
+      const { id } = req.params;
+      const {
+        title,
+        description,
+        price,
+        price_display,
+        image,
+        approved,
+        featured,
+        features,
+        availability,
+        status,
+        scheduledPublishAt,
+      } = req.body;
 
-    const pkg = await dbUnified.findOne('packages', { id });
+      const result = await confirmPackageEdit(
+        dbUnified,
+        id,
+        req.user.id,
+        async pkg => {
+          const setFields = {};
+          // Update fields if provided
+          if (title !== undefined) {
+            setFields.title = title;
+            // Regenerate slug if title changes
+            const newSlug = generateSlug(title);
+            if (newSlug && newSlug !== pkg.slug) {
+              // Check if new slug is already taken
+              const allPkgs = await dbUnified.read('packages', strictPackageStorage);
+              const existingPackage = allPkgs.find(p => p.id !== id && p.slug === newSlug);
+              if (existingPackage) {
+                throw packageError(
+                  400,
+                  'A package with this title already exists. Please use a different title.',
+                  'DUPLICATE_TITLE'
+                );
+              }
+              setFields.slug = newSlug;
+            }
+          }
+          if (description !== undefined) {
+            setFields.description = description;
+          }
+          if (price !== undefined || price_display !== undefined) {
+            // One price in both fields (utils/packagePrice.js). The admin screens send price_display, so
+            // it wins if both arrive.
+            Object.assign(
+              setFields,
+              priceFields(price_display !== undefined ? price_display : price)
+            );
+          }
+          if (image !== undefined) {
+            if (image !== pkg.image) {
+              const checked = validatePackageImageUrl(image);
+              if (!checked.ok) {throw packageError(400, 'Invalid image', 'INVALID_IMAGE');}
+              setFields.image = checked.value;
+            }
+          }
+          if (approved !== undefined) {
+            setFields.approved = strictBoolean(approved, 'approved');
+          }
+          if (featured !== undefined) {
+            setFields.featured = strictBoolean(featured, 'featured');
+          }
+          if (features !== undefined) {
+            setFields.features = features;
+          }
+          if (availability !== undefined) {
+            setFields.availability = availability;
+          }
+          if (status !== undefined) {
+            setFields.status = status;
+          }
+          if (scheduledPublishAt !== undefined) {
+            setFields.scheduledPublishAt = scheduledPublishAt;
+          }
 
-    if (!pkg) {
-      return res.status(404).json({ error: 'Package not found' });
+          return setFields;
+        },
+        (row, changes) =>
+          auditLog({
+            adminId: req.user.id,
+            adminEmail: req.user.email,
+            action: AUDIT_ACTIONS.PACKAGE_EDITED,
+            targetType: 'package',
+            targetId: id,
+            details: { packageTitle: row.title, changes },
+          })
+      );
+      invalidateConfirmedPackageChange(result);
+      return res.json({ success: true, ...result });
+    } catch (error) {
+      return packageFailure(res, error, 'Failed to update service');
     }
-
-    // Build version history entry
-    const versionHistory = [
-      ...(pkg.versionHistory || []),
-      {
-        timestamp: new Date().toISOString(),
-        editedBy: req.user.id,
-        previousState: { ...pkg },
-      },
-    ];
-
-    const setFields = {
-      updatedAt: new Date().toISOString(),
-      lastEditedBy: req.user.id,
-      versionHistory,
-    };
-
-    // Update fields if provided
-    if (title !== undefined) {
-      setFields.title = title;
-      // Regenerate slug if title changes
-      const newSlug = generateSlug(title);
-      if (newSlug && newSlug !== pkg.slug) {
-        // Check if new slug is already taken
-        const allPkgs = await dbUnified.read('packages');
-        const existingPackage = allPkgs.find(p => p.id !== id && p.slug === newSlug);
-        if (existingPackage) {
-          return res.status(400).json({
-            error: 'A package with this title already exists. Please use a different title.',
-          });
-        }
-        setFields.slug = newSlug;
-      }
-    }
-    if (description !== undefined) {
-      setFields.description = description;
-    }
-    if (price !== undefined || price_display !== undefined) {
-      // One price in both fields (utils/packagePrice.js). The admin screens send price_display, so
-      // it wins if both arrive.
-      Object.assign(setFields, priceFields(price_display !== undefined ? price_display : price));
-    }
-    if (image !== undefined) {
-      setFields.image = image;
-    }
-    if (approved !== undefined) {
-      setFields.approved = approved;
-    }
-    if (featured !== undefined) {
-      setFields.featured = featured;
-    }
-    if (features !== undefined) {
-      setFields.features = features;
-    }
-    if (availability !== undefined) {
-      setFields.availability = availability;
-    }
-    if (status !== undefined) {
-      setFields.status = status;
-    }
-    if (scheduledPublishAt !== undefined) {
-      setFields.scheduledPublishAt = scheduledPublishAt;
-    }
-
-    await dbUnified.updateOne('packages', { id }, { $set: setFields });
-
-    // Create audit log
-    auditLog({
-      adminId: req.user.id,
-      adminEmail: req.user.email,
-      action: AUDIT_ACTIONS.PACKAGE_EDITED,
-      targetType: 'package',
-      targetId: id,
-      details: { packageTitle: setFields.title || pkg.title, changes: req.body },
-    });
-
-    res.json({ success: true, package: { ...pkg, ...setFields } });
   }
 );
 
