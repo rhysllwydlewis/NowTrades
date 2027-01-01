@@ -393,7 +393,7 @@
           }
         </div>`;
       detailPanelLoaded = true;
-    } catch (err) {
+    } catch {
       if (generation !== detailLoadGeneration || currentDetailId !== partnerId) {
         return;
       }
@@ -645,6 +645,92 @@
     }
   }
 
+  function readCreditDraft(form, showError) {
+    const raw = form.querySelector('#credit-amount').value.trim();
+    const amount = /^[+-]?\d+$/.test(raw) ? Number(raw) : NaN;
+    const notes = form.querySelector('#credit-notes').value.trim();
+    if (!Number.isSafeInteger(amount) || amount === 0) {
+      showError('Enter a non-zero whole number (e.g. 50 or -20), without decimals or exponents.');
+      return null;
+    }
+    if (notes.length < 3 || notes.length > 500) {
+      showError('An audit note of 3 to 500 characters is required.');
+      return null;
+    }
+    if (Math.abs(amount) > MAX_ADJUSTMENT_POINTS) {
+      showError(
+        `One adjustment can be at most ${MAX_ADJUSTMENT_POINTS.toLocaleString('en-GB')} points either way.`
+      );
+      return null;
+    }
+    return { amount, notes };
+  }
+
+  async function confirmCreditRequest(partnerId, amount, notes, showError) {
+    const fingerprint = await creditFingerprint(amount, notes);
+    let pending = pendingCredit(partnerId);
+    if (pending && (pending.amount !== amount || pending.fingerprint !== fingerprint)) {
+      showError(
+        'An earlier adjustment needs its original amount and audit note. Resolve that request before creating a new one.'
+      );
+      return null;
+    }
+    const partner = allPartners.find(item => item.id === partnerId);
+    const who = partner?.user?.name || partner?.refCode || 'this partner';
+    const confirmed = await AdminShared.showConfirmModal({
+      title: amount > 0 ? 'Add points?' : 'Deduct points?',
+      message: `${amount > 0 ? 'Add' : 'Deduct'} ${Math.abs(amount).toLocaleString('en-GB')} points ${amount > 0 ? 'to' : 'from'} ${who}. This is recorded in the audit log.`,
+      confirmText: amount > 0 ? 'Add points' : 'Deduct points',
+      cancelText: 'Cancel',
+    });
+    if (!confirmed || creditTargetId !== partnerId) {
+      return null;
+    }
+    if (!pending) {
+      pending = { requestId: crypto.randomUUID(), amount, fingerprint };
+      storePendingCredit(partnerId, pending);
+    }
+    return pending;
+  }
+
+  function isConfirmedAdjustment(data, partnerId, pending, amount) {
+    return (
+      data.ok === true &&
+      data.requestId === pending.requestId &&
+      data.partnerId === partnerId &&
+      data.transaction?.partnerId === partnerId &&
+      data.transaction?.type === 'ADJUSTMENT' &&
+      Boolean(data.transaction?.id) &&
+      data.transaction.amount === amount &&
+      Number.isSafeInteger(data.balanceBefore) &&
+      Number.isSafeInteger(data.balanceAfter) &&
+      data.balanceAfter - data.balanceBefore === amount &&
+      typeof data.replayed === 'boolean'
+    );
+  }
+
+  async function requestCreditAdjustment(partnerId, pending, amount, notes) {
+    const csrfToken = await getCsrf();
+    const res = await fetch(`/api/v1/admin/partners/${encodeURIComponent(partnerId)}/credits`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify({ amount, notes, requestId: pending.requestId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if ([400, 404].includes(res.status) && data.notApplied === true) {
+        clearPendingCredit(partnerId);
+        throw new Error(data.error || 'Adjustment refused.');
+      }
+      throw new Error('Adjustment receipt is unconfirmed. Retry the same amount and audit note.');
+    }
+    if (!isConfirmedAdjustment(data, partnerId, pending, amount)) {
+      throw new Error('Adjustment receipt is unconfirmed. Retry the same amount and audit note.');
+    }
+    return data;
+  }
+
   async function submitCreditAdjustment(e) {
     e.preventDefault();
     if (creditBusy || !creditTargetId) {
@@ -652,92 +738,29 @@
     }
     const partnerId = creditTargetId;
     const origin = creditOrigin;
-    const form = e.target;
     const statusEl = document.getElementById('credit-modal-status');
     const submitBtn = document.getElementById('credit-modal-submit');
-    const raw = form.querySelector('#credit-amount').value.trim();
-    const amount = /^[+-]?\d+$/.test(raw) ? Number(raw) : NaN;
-    const notes = form.querySelector('#credit-notes').value.trim();
     const showError = message => {
       if (statusEl && creditTargetId === partnerId) {
         statusEl.textContent = message;
         statusEl.className = 'partner-status error';
       }
     };
-
-    if (!Number.isSafeInteger(amount) || amount === 0) {
-      showError('Enter a non-zero whole number (e.g. 50 or -20), without decimals or exponents.');
+    const draft = readCreditDraft(e.target, showError);
+    if (!draft) {
       return;
     }
-    if (notes.length < 3 || notes.length > 500) {
-      showError('An audit note of 3 to 500 characters is required.');
-      return;
-    }
-    if (Math.abs(amount) > MAX_ADJUSTMENT_POINTS) {
-      showError(
-        `One adjustment can be at most ${MAX_ADJUSTMENT_POINTS.toLocaleString('en-GB')} points either way.`
-      );
-      return;
-    }
+    const { amount, notes } = draft;
 
     creditBusy = true;
     submitBtn.disabled = true;
     try {
-      const fingerprint = await creditFingerprint(amount, notes);
-      let pending = pendingCredit(partnerId);
-      if (pending && (pending.amount !== amount || pending.fingerprint !== fingerprint)) {
-        showError(
-          'An earlier adjustment needs its original amount and audit note. Resolve that request before creating a new one.'
-        );
-        return;
-      }
-      const partner = allPartners.find(item => item.id === partnerId);
-      const who = partner?.user?.name || partner?.refCode || 'this partner';
-      const confirmed = await AdminShared.showConfirmModal({
-        title: amount > 0 ? 'Add points?' : 'Deduct points?',
-        message: `${amount > 0 ? 'Add' : 'Deduct'} ${Math.abs(amount).toLocaleString('en-GB')} points ${amount > 0 ? 'to' : 'from'} ${who}. This is recorded in the audit log.`,
-        confirmText: amount > 0 ? 'Add points' : 'Deduct points',
-        cancelText: 'Cancel',
-      });
-      if (!confirmed || creditTargetId !== partnerId) {
-        return;
-      }
+      const pending = await confirmCreditRequest(partnerId, amount, notes, showError);
       if (!pending) {
-        pending = { requestId: crypto.randomUUID(), amount, fingerprint };
-        storePendingCredit(partnerId, pending);
+        return;
       }
       submitBtn.textContent = 'Applying…';
-      const csrfToken = await getCsrf();
-      const res = await fetch(`/api/v1/admin/partners/${encodeURIComponent(partnerId)}/credits`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-        body: JSON.stringify({ amount, notes, requestId: pending.requestId }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if ([400, 404].includes(res.status) && data.notApplied === true) {
-          clearPendingCredit(partnerId);
-          throw new Error(data.error || 'Adjustment refused.');
-        }
-        throw new Error('Adjustment receipt is unconfirmed. Retry the same amount and audit note.');
-      }
-      if (
-        data.ok !== true ||
-        data.requestId !== pending.requestId ||
-        data.partnerId !== partnerId ||
-        data.transaction?.partnerId !== partnerId ||
-        data.transaction?.type !== 'ADJUSTMENT' ||
-        !data.transaction?.id ||
-        data.transaction.amount !== amount ||
-        !Number.isSafeInteger(data.balanceBefore) ||
-        !Number.isSafeInteger(data.balanceAfter) ||
-        data.balanceAfter - data.balanceBefore !== amount ||
-        typeof data.replayed !== 'boolean'
-      ) {
-        throw new Error('Adjustment receipt is unconfirmed. Retry the same amount and audit note.');
-      }
-
+      const data = await requestCreditAdjustment(partnerId, pending, amount, notes);
       clearPendingCredit(partnerId);
       const movement = `${amount > 0 ? '+' : ''}${amount}`;
       const recordedBalance = `${data.balanceBefore.toLocaleString('en-GB')} → ${data.balanceAfter.toLocaleString('en-GB')}`;
