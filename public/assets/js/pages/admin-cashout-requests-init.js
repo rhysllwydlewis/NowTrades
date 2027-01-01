@@ -268,21 +268,36 @@
 
   // ── Load & render list ───────────────────────────────────────────────────
 
-  async function loadRequests() {
+  let requestPage = 1;
+  let requestLoadVersion = 0;
+  const REQUEST_PAGE_SIZE = 25;
+
+  function renderRequestPaging(page, totalPages, total) {
+    document.getElementById('acr-prev-page').disabled = page <= 1 || !totalPages;
+    document.getElementById('acr-next-page').disabled = page >= totalPages || !totalPages;
+    document.getElementById('acr-page-status').textContent = totalPages
+      ? `Page ${page} of ${totalPages} · ${total} total`
+      : 'Requests unavailable';
+  }
+
+  async function loadRequests(page = requestPage) {
+    const version = ++requestLoadVersion;
     const tbody = document.getElementById('acr-tbody');
     const statusFilter = (document.getElementById('acr-filter-status') || {}).value || '';
 
+    renderRequestPaging(1, 0, 0);
+    document.getElementById('acr-page-status').textContent = 'Loading…';
+    document.getElementById('acr-count-badge').textContent = 'Loading…';
+    ['submitted', 'approved', 'processing', 'delivered', 'rejected'].forEach(status => {
+      document.getElementById(`acr-stat-${status}`).textContent = '—';
+    });
     if (tbody) {
       tbody.innerHTML =
         '<tr><td colspan="7"><div class="acr-empty"><p class="acr-empty-text">Loading…</p></div></td></tr>';
     }
 
     try {
-      // The shared /api pagination middleware (middleware/pagination.js)
-      // hard-caps limit at 100 for every endpoint; requesting 200 here always
-      // failed validation with a 400 "Invalid pagination parameter" before
-      // this list could ever render.
-      const params = new URLSearchParams({ limit: '100' });
+      const params = new URLSearchParams({ page: String(page), limit: String(REQUEST_PAGE_SIZE) });
       if (statusFilter) {
         params.append('status', statusFilter);
       }
@@ -294,28 +309,30 @@
       if (!res.ok) {
         throw new Error(payload.error || 'Failed to load cashout requests');
       }
-      const items = payload.items || [];
-
-      const countBadge = document.getElementById('acr-count-badge');
-      if (countBadge) {
-        countBadge.textContent = `${items.length} request${items.length === 1 ? '' : 's'}`;
+      if (version !== requestLoadVersion) return;
+      const { items, total, totalPages, statusCounts } = payload;
+      if (
+        !Array.isArray(items) ||
+        !Number.isSafeInteger(total) ||
+        total < items.length ||
+        !Number.isSafeInteger(payload.page) ||
+        !Number.isSafeInteger(totalPages) ||
+        totalPages < 1 ||
+        !statusCounts
+      ) {
+        throw new Error('Could not confirm cashout queue totals');
       }
-
-      if (!statusFilter) {
-        const counts = { submitted: 0, approved: 0, processing: 0, delivered: 0, rejected: 0 };
-        items.forEach(r => {
-          if (counts[r.status] !== undefined) {
-            counts[r.status]++;
-          }
-        });
-        ['submitted', 'approved', 'processing', 'delivered', 'rejected'].forEach(s => {
-          const el = document.getElementById(`acr-stat-${s}`);
-          if (el) {
-            el.textContent = counts[s];
-          }
-        });
-      }
+      requestPage = payload.page;
+      renderRequestPaging(requestPage, totalPages, total);
+      document.getElementById('acr-count-badge').textContent =
+        `${total} request${total === 1 ? '' : 's'}`;
+      ['submitted', 'approved', 'processing', 'delivered', 'rejected'].forEach(status => {
+        const value = statusCounts[status];
+        document.getElementById(`acr-stat-${status}`).textContent =
+          Number.isSafeInteger(value) && value >= 0 ? value : '—';
+      });
       if (items.length === 0) {
+        openLinkedRequest();
         if (tbody) {
           tbody.innerHTML =
             '<tr><td colspan="7"><div class="acr-empty"><p class="acr-empty-text">No cashout requests found.</p></div></td></tr>';
@@ -363,6 +380,9 @@
       });
       openLinkedRequest();
     } catch (err) {
+      if (version !== requestLoadVersion) return;
+      renderRequestPaging(1, 0, 0);
+      document.getElementById('acr-count-badge').textContent = 'Unavailable';
       if (tbody) {
         tbody.innerHTML = `<tr><td colspan="7"><div class="acr-empty"><div class="acr-empty-icon">⚠︎</div><p class="acr-empty-text">${esc(err.message || 'Error loading data')}</p></div></td></tr>`;
       }
@@ -868,8 +888,15 @@
 
     const filterStatus = document.getElementById('acr-filter-status');
     if (filterStatus) {
-      filterStatus.addEventListener('change', loadRequests);
+      filterStatus.addEventListener('change', () => loadRequests(1));
     }
+
+    document
+      .getElementById('acr-prev-page')
+      ?.addEventListener('click', () => loadRequests(requestPage - 1));
+    document
+      .getElementById('acr-next-page')
+      ?.addEventListener('click', () => loadRequests(requestPage + 1));
 
     const modalClose = document.getElementById('acr-modal-close');
     if (modalClose) {

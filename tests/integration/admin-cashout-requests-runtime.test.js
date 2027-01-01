@@ -183,6 +183,51 @@ test('lists cashouts with partner identity and fraud summary', async () => {
   });
 });
 
+test('cashout pages preserve stable equal-time order and full status counts before slicing', async () => {
+  for (let n = 104; n >= 0; n--) {
+    mockCollections.partner_cashout_requests.push({
+      id: `fixture-${String(n).padStart(3, '0')}`,
+      status: n < 103 ? 'submitted' : 'approved',
+      createdAt: '2027-01-01T00:00:00.000Z',
+      partnerId: 'fixture-partner',
+      partnerUserId: 'fixture-user',
+      adminInternalNotes: 'private fixture note',
+    });
+  }
+  const app = buildApp();
+  const first = await request(app).get('/api/admin/cashout-requests?limit=100&page=1').expect(200);
+  expect(first.body).toMatchObject({
+    total: 105,
+    page: 1,
+    limit: 100,
+    totalPages: 2,
+    statusCounts: { submitted: 103, approved: 2, processing: 0, delivered: 0, rejected: 0 },
+  });
+  expect(first.body.items[0].id).toBe('fixture-000');
+  expect(first.body.items.at(-1).id).toBe('fixture-099');
+  const second = await request(app).get('/api/admin/cashout-requests?limit=100&page=2').expect(200);
+  expect(second.body.items.map(item => item.id)).toEqual([
+    'fixture-100',
+    'fixture-101',
+    'fixture-102',
+    'fixture-103',
+    'fixture-104',
+  ]);
+  expect(second.text).not.toContain('private fixture note');
+  const filtered = await request(app)
+    .get('/api/admin/cashout-requests?status=approved&limit=100&page=3')
+    .expect(200);
+  expect(filtered.body).toMatchObject({
+    total: 2,
+    page: 1,
+    totalPages: 1,
+    statusCounts: first.body.statusCounts,
+  });
+  expect(filtered.body.items.map(item => item.id)).toEqual(['fixture-103', 'fixture-104']);
+  mockDb.read.mockRejectedValueOnce(new Error('unavailable'));
+  await request(app).get('/api/admin/cashout-requests').expect(500);
+});
+
 test('keeps delivery evidence and private notes out of lists, mutation receipts and ordinary logs', async () => {
   const evidence = 'synthetic-voucher-evidence';
   const note = 'synthetic-private-review-note';
