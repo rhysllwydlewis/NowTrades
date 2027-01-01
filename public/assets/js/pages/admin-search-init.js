@@ -44,11 +44,11 @@
   async function performSearch() {
     const term = document.getElementById('globalSearchInput').value.trim();
     if (term.length < 2) {
-      AdminShared.showToast('Please enter at least 2 characters to search', 'warning');
+      status.textContent = 'Enter at least two characters to search.';
       return;
     }
     if (activeFilters.size === 0) {
-      AdminShared.showToast('Please select at least one category to search', 'warning');
+      status.textContent = 'Select at least one category to search.';
       return;
     }
 
@@ -57,7 +57,7 @@
     loadingMore.clear();
     searchButton.disabled = true;
     status.textContent = 'Searching…';
-    container.innerHTML = '<div class="search-empty-state"><p>Searching...</p></div>';
+    container.replaceChildren();
 
     try {
       const types = Array.from(activeFilters).join(',');
@@ -68,12 +68,12 @@
         return;
       }
       renderResults(data.results, term, data.totals);
-    } catch (err) {
+    } catch {
       if (token !== searchToken) {
         return;
       }
-      status.textContent = 'Search failed. Please try again.';
-      container.innerHTML = `<div class="card"><p style="color:#dc2626;">Search failed: ${AdminShared.escapeHtml(err.message)}</p></div>`;
+      status.textContent = 'Search unavailable. Select Search to try again.';
+      container.replaceChildren();
     } finally {
       if (token === searchToken) {
         searchButton.disabled = false;
@@ -269,9 +269,9 @@
       };
       loadingMore.delete(type);
       renderResults(results, query, { ...currentTotals, ...data.totals });
-    } catch (err) {
+    } catch {
       if (token === searchToken) {
-        AdminShared.showToast(`Could not load more: ${err.message}`, 'error');
+        status.textContent = 'More results unavailable. Select Show more to try again.';
       }
     } finally {
       loadingMore.delete(type);

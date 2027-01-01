@@ -1,7 +1,7 @@
 /* Search uses the same restrained palette as the rest of admin. */
-body.has-admin-navbar.admin .global-search-bar { gap: 8px; margin: 0 0 14px; }
-body.has-admin-navbar.admin .global-search-bar input { min-width: 0; border-color: #dbe5e6; border-radius: 8px; font-size: 14px; }
-body.has-admin-navbar.admin .global-search-bar button { background: var(--nt-brand-amber, #ffb020); color: var(--nt-brand-ink, #10283a); border-radius: 8px; font-size: 13px; padding: 9px 18px; }
+body.has-admin-navbar.admin .global-search-bar { flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+body.has-admin-navbar.admin .global-search-bar input { flex: 1 1 12ch; min-width: 0; max-width: 100%; border-color: #dbe5e6; border-radius: 8px; font-size: 1rem; }
+body.has-admin-navbar.admin .global-search-bar button { flex: 0 0 auto; width: auto !important; max-width: 100%; background: var(--nt-brand-amber, #ffb020); color: var(--nt-brand-ink, #10283a); border-radius: 8px; font-size: 0.9375rem; padding: 9px 18px; }
 body.has-admin-navbar.admin .global-search-bar button:hover { background: var(--nt-brand-hover, #e99c25); }
 body.has-admin-navbar.admin .global-search-bar button:disabled { opacity: .55; }
 body.has-admin-navbar.admin .search-filters { margin: 0; gap: 7px; }

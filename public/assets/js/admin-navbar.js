@@ -369,8 +369,8 @@
       '        </svg>',
       '      </button>',
       '      <div class="admin-user-dropdown">',
-      '        <button class="ef-cta admin-user-btn" id="adminUserBtn"',
-      '                aria-haspopup="true" aria-expanded="false"',
+      '        <button type="button" class="ef-cta admin-user-btn" id="adminUserBtn"',
+      '                aria-label="Account menu for Admin" aria-expanded="false"',
       '                aria-controls="adminDropdownMenu">',
       '          <div class="admin-user-avatar" aria-hidden="true">A</div>',
       '          <span>Admin</span>',
@@ -379,9 +379,9 @@
       '            <polyline points="6 9 12 15 18 9"></polyline>',
       '          </svg>',
       '        </button>',
-      '        <div class="admin-dropdown-menu" id="adminDropdownMenu"',
-      '             role="menu" aria-labelledby="adminUserBtn">',
-      '          <a href="/admin-settings" class="admin-dropdown-item" role="menuitem">',
+      '        <div class="admin-dropdown-menu" id="adminDropdownMenu" hidden',
+      '             role="group" aria-labelledby="adminUserBtn">',
+      '          <a href="/admin-settings" class="admin-dropdown-item">',
       '            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"',
       '                 stroke="currentColor" stroke-width="2" aria-hidden="true">',
       '              <circle cx="12" cy="12" r="3"></circle>',
@@ -390,7 +390,7 @@
       '            Settings',
       '          </a>',
       '          <div class="admin-dropdown-divider" role="separator"></div>',
-      '          <button class="ef-cta admin-dropdown-item" id="adminLogoutBtn" role="menuitem">',
+      '          <button class="ef-cta admin-dropdown-item" id="adminLogoutBtn" type="button">',
       '            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"',
       '                 stroke="currentColor" stroke-width="2" aria-hidden="true">',
       '              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>',
@@ -727,34 +727,47 @@
   /**
    * User dropdown menu toggle
    */
-  function initUserDropdown() {
-    const userBtn = document.getElementById('adminUserBtn');
-    const dropdownMenu = document.getElementById('adminDropdownMenu');
-
-    if (userBtn && dropdownMenu) {
-      userBtn.addEventListener('click', e => {
-        e.stopPropagation();
-        const isOpen = dropdownMenu.classList.toggle('show');
-        userBtn.setAttribute('aria-expanded', String(isOpen));
-      });
-
-      // Close dropdown when clicking outside
-      document.addEventListener('click', e => {
-        if (!userBtn.contains(e.target) && !dropdownMenu.contains(e.target)) {
-          dropdownMenu.classList.remove('show');
-          userBtn.setAttribute('aria-expanded', 'false');
-        }
-      });
-
-      // Close dropdown when pressing Escape
-      document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && dropdownMenu.classList.contains('show')) {
-          dropdownMenu.classList.remove('show');
-          userBtn.setAttribute('aria-expanded', 'false');
-          userBtn.focus();
-        }
-      });
+  function setAccountMenuOpen(open, restoreFocus = false) {
+    const trigger = document.getElementById('adminUserBtn');
+    const panel = document.getElementById('adminDropdownMenu');
+    if (!trigger || !panel) {
+      return;
     }
+    panel.hidden = !open;
+    panel.classList.toggle('show', open);
+    trigger.setAttribute('aria-expanded', String(open));
+    if (restoreFocus) {
+      trigger.focus();
+    }
+  }
+
+  // A native disclosure: Enter/Space opens it, Tab moves through its link and button.
+  function initUserDropdown() {
+    const trigger = document.getElementById('adminUserBtn');
+    const wrapper = trigger?.closest('.admin-user-dropdown');
+    if (!wrapper) {
+      return;
+    }
+    trigger.addEventListener('click', () => {
+      setAccountMenuOpen(trigger.getAttribute('aria-expanded') !== 'true');
+    });
+    wrapper.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && trigger.getAttribute('aria-expanded') === 'true') {
+        event.preventDefault();
+        event.stopPropagation();
+        setAccountMenuOpen(false, true);
+      }
+    });
+    wrapper.addEventListener('focusout', event => {
+      if (!wrapper.contains(event.relatedTarget)) {
+        setAccountMenuOpen(false);
+      }
+    });
+    document.addEventListener('click', event => {
+      if (!wrapper.contains(event.target)) {
+        setAccountMenuOpen(false);
+      }
+    });
   }
 
   /**
@@ -880,6 +893,9 @@
         const labelEl = document.querySelector('.admin-user-btn > span');
         if (labelEl) {
           labelEl.textContent = displayName.split(' ')[0];
+          document
+            .getElementById('adminUserBtn')
+            ?.setAttribute('aria-label', `Account menu for ${labelEl.textContent}`);
         }
       })
       .catch(() => {
@@ -1010,6 +1026,8 @@
     if (logoutBtn) {
       logoutBtn.addEventListener('click', async e => {
         e.preventDefault();
+        // The confirmation returns focus to the visible trigger, not the hidden Sign Out button.
+        setAccountMenuOpen(false, true);
         // The styled dialog is loaded on every admin page; if it ever is not, signing out is harmless, so carry on
         const shared = window.AdminShared;
         const confirmed =
