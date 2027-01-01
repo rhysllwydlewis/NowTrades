@@ -347,6 +347,17 @@ test('service upload policy is the server-derived supplier image contract', asyn
   expect(response.body.policy).toEqual(expected);
 });
 
+test('ordinary service presentation field validation rejects before persistence or audit', async () => {
+  const previous = structuredClone(row('pkg-fixture-1'));
+  const response = await request(app).put('/api/admin/packages/pkg-fixture-1').send({ featured: 'yes' });
+  expect(response.status).toBe(400);
+  expect(response.body).toMatchObject({ error: 'featured must be a boolean', code: 'FIELD_INVALID' });
+  expect(db.updateOne).not.toHaveBeenCalled();
+  expect(row(previous.id)).toEqual(previous);
+  expect(audits()).toHaveLength(0);
+  expect(invalidatePackageCaches).not.toHaveBeenCalled();
+});
+
 test('price and deliberate title edits preserve each published service permalink', async () => {
   const first = row('pkg-fixture-1');
   const second = row('pkg-fixture-2');

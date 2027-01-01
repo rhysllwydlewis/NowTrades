@@ -1365,7 +1365,7 @@ router.put(
         dbUnified,
         id,
         req.user.id,
-        async pkg => {
+        pkg => {
           const setFields = {};
           // Update fields if provided
           if (title !== undefined) {
