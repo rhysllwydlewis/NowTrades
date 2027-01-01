@@ -521,8 +521,8 @@
   }
 
   async function deleteUser(user) {
-    const id = user && user.id ? user.id : userId;
-    const name = user && user.name ? user.name : id;
+    const id = user?.id || userId;
+    const name = user?.name || id;
     const supplierWarning =
       user && user.role === 'supplier'
         ? ' This will delete the user, supplier profile, packages and public listing data.'
