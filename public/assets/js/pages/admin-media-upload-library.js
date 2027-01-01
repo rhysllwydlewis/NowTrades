@@ -500,14 +500,15 @@
       setStatus(`Remove this file from ${assignments.join(', ')} before archiving it.`, 'error');
       return;
     }
-    const message = 'Remove this upload from the library? The stored file will be retained.';
-    const confirmed = window.AdminShared?.showConfirmModal
-      ? await window.AdminShared.showConfirmModal({
-          title: 'Archive uploaded media',
-          message,
-          confirmText: 'Archive',
-        })
-      : window.confirm(message);
+    if (typeof window.AdminShared?.showConfirmModal !== 'function') {
+      setStatus('Archive confirmation unavailable. Reload and try again. No media was archived.', 'error');
+      return;
+    }
+    const confirmed = await window.AdminShared.showConfirmModal({
+      title: 'Archive uploaded media',
+      message: 'Remove this upload from the library? The stored file will be retained.',
+      confirmText: 'Archive',
+    });
     if (!confirmed) {
       return;
     }

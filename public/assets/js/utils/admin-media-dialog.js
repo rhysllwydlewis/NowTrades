@@ -18,6 +18,7 @@
   function create({ overlay, panel, initialFocus, reveal, conceal, fallbackFocus, onClose }) {
     let opener = null;
     let previousOverflow = '';
+    const controller = { open, close };
     function controls() {
       return [...panel.querySelectorAll(focusSelector)].filter(
         element => element.tabIndex >= 0 && canFocus(element)
@@ -104,7 +105,6 @@
 
     panel.tabIndex = -1;
     overlay.setAttribute('aria-hidden', 'true');
-    const controller = { open, close };
     return controller;
   }
   window.AdminMediaDialog = { create };

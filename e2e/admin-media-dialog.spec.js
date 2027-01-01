@@ -178,3 +178,41 @@ test('persistent media dialogs remain operable at enlarged text on a narrow scre
   await expect(uploaded).toBeFocused();
   expect(writes()).toBe(0);
 });
+
+test('archive refuses a missing shared confirmation and retains the existing cancellable dialog contract', async ({
+  page,
+}) => {
+  const writes = await mount(page);
+  const dialogs = [];
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
+  const archive = page.locator('[data-delete-upload]');
+  await archive.click();
+  await expect(page.locator('#uploadedMediaStatus')).toContainText(
+    'Archive confirmation unavailable'
+  );
+  await expect(page.locator('#uploadedMediaStatus')).toHaveClass(/is-error/);
+  await expect(archive).toBeVisible();
+  expect(dialogs).toEqual([]);
+  expect(writes()).toBe(0);
+  await page.evaluate(() => {
+    window.fixtureConfirmation = null;
+    window.AdminShared.showConfirmModal = async options => {
+      window.fixtureConfirmation = options;
+      return false; // Observe the existing modal contract, never archive the fixture.
+    };
+  });
+  await archive.click();
+  await expect
+    .poll(() => page.evaluate(() => window.fixtureConfirmation))
+    .toEqual({
+      title: 'Archive uploaded media',
+      message: 'Remove this upload from the library? The stored file will be retained.',
+      confirmText: 'Archive',
+    });
+  await expect(archive).toBeVisible();
+  expect(dialogs).toEqual([]);
+  expect(writes()).toBe(0);
+});

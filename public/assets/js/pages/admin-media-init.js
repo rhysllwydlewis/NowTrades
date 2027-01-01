@@ -376,6 +376,21 @@
     };
   }
 
+  function persistentMediaDialog(id, initialFocus) {
+    const overlay = document.getElementById(id);
+    return window.AdminMediaDialog.create({
+      overlay,
+      panel: overlay.querySelector('.modal-content'),
+      initialFocus: document.getElementById(initialFocus),
+      fallbackFocus: document.getElementById('searchInput'),
+      reveal: () => overlay.classList.add('active'),
+      conceal: () => overlay.classList.remove('active'),
+    });
+  }
+
+  const previewDialog = persistentMediaDialog('photoModal', 'modalClose');
+  const assignmentDialog = persistentMediaDialog('assignmentModal', 'assignmentClose');
+
   function showAssignmentModal(media, trigger) {
     if (!media) {
       return;
@@ -545,21 +560,6 @@
   document.getElementById('nextBtn').addEventListener('click', () => {
     goToPage(currentPage + 1);
   });
-
-  function persistentMediaDialog(id, initialFocus) {
-    const overlay = document.getElementById(id);
-    return window.AdminMediaDialog.create({
-      overlay,
-      panel: overlay.querySelector('.modal-content'),
-      initialFocus: document.getElementById(initialFocus),
-      fallbackFocus: document.getElementById('searchInput'),
-      reveal: () => overlay.classList.add('active'),
-      conceal: () => overlay.classList.remove('active'),
-    });
-  }
-
-  const previewDialog = persistentMediaDialog('photoModal', 'modalClose');
-  const assignmentDialog = persistentMediaDialog('assignmentModal', 'assignmentClose');
 
   document.getElementById('modalClose').addEventListener('click', () => previewDialog.close());
   document.getElementById('photoModal').addEventListener('click', event => {
