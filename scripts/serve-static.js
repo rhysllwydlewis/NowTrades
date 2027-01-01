@@ -12,6 +12,7 @@
 const express = require('express');
 const fs = require('fs');
 const { resolveInside } = require('../utils/safePath');
+const { canonicalAdminTabPath } = require('../utils/adminLegacyRedirect');
 const path = require('path');
 const rateLimit = require('express-rate-limit');
 
@@ -1009,29 +1010,21 @@ canonicalPages.forEach(page => {
 
 ['/admin-campaigns', '/admin-campaigns.html'].forEach(deprecated => {
   app.get(deprecated, staticLimiter, (req, res) => {
-    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-    // The campaign builder is now the Campaigns tab of the Email Centre.
-    const base = qs ? `${qs}&tab=campaigns` : '?tab=campaigns';
-    res.redirect(302, `/admin-emails${base}`);
+    res.redirect(302, canonicalAdminTabPath(req.url, '/admin-emails', 'campaigns'));
   });
 });
 
 ['/admin-email-previews', '/admin-email-previews.html', '/admin/email-previews'].forEach(
   deprecated => {
     app.get(deprecated, staticLimiter, (req, res) => {
-      const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-      // Template previews are now the Templates tab of the Email Centre.
-      const base = qs ? `${qs}&tab=templates` : '?tab=templates';
-      res.redirect(302, `/admin-emails${base}`);
+      res.redirect(302, canonicalAdminTabPath(req.url, '/admin-emails', 'templates'));
     });
   }
 );
 
 ['/admin-external-contacts', '/admin-external-contacts.html'].forEach(deprecated => {
   app.get(deprecated, staticLimiter, (req, res) => {
-    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-    const base = qs ? `${qs}&tab=external` : '?tab=external';
-    res.redirect(302, `/admin-tickets${base}`);
+    res.redirect(302, canonicalAdminTabPath(req.url, '/admin-tickets', 'external'));
   });
 });
 
@@ -1041,9 +1034,7 @@ canonicalPages.forEach(page => {
 ].forEach(([route, tab]) => {
   [route, `${route}.html`].forEach(deprecated => {
     app.get(deprecated, staticLimiter, (req, res) => {
-      const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-      const base = qs ? `${qs}&tab=${tab}` : `?tab=${tab}`;
-      res.redirect(302, `/admin-partners${base}`);
+      res.redirect(302, canonicalAdminTabPath(req.url, '/admin-partners', tab));
     });
   });
 });
@@ -1055,26 +1046,20 @@ canonicalPages.forEach(page => {
 ].forEach(([route, tab]) => {
   [route, `${route}.html`].forEach(deprecated => {
     app.get(deprecated, staticLimiter, (req, res) => {
-      const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-      const base = qs ? `${qs}&tab=${tab}` : `?tab=${tab}`;
-      res.redirect(302, `/admin-moderation${base}`);
+      res.redirect(302, canonicalAdminTabPath(req.url, '/admin-moderation', tab));
     });
   });
 });
 
 ['/admin-payments', '/admin-payments.html'].forEach(deprecated => {
   app.get(deprecated, staticLimiter, (req, res) => {
-    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-    const base = qs ? `${qs}&tab=payments` : '?tab=payments';
-    res.redirect(302, `/admin-analytics${base}`);
+    res.redirect(302, canonicalAdminTabPath(req.url, '/admin-analytics', 'payments'));
   });
 });
 
 ['/admin-content-dates', '/admin-content-dates.html'].forEach(deprecated => {
   app.get(deprecated, staticLimiter, (req, res) => {
-    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-    const base = qs ? `${qs}&tab=legalDates` : '?tab=legalDates';
-    res.redirect(302, `/admin-content${base}`);
+    res.redirect(302, canonicalAdminTabPath(req.url, '/admin-content', 'legalDates'));
   });
 });
 
