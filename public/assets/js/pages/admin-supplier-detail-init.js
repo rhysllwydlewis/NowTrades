@@ -65,7 +65,7 @@
       AdminShared.showToast('Failed to load supplier details', 'error');
       if (header) {
         header.innerHTML =
-          '<p class="empty-state-card"><span class="empty-icon">⚠︎</span><br>Failed to load supplier. <button type="button" id="retryLoadSupplierBtn" style="background:none;border:none;color:#4f46e5;cursor:pointer;padding:0;text-decoration:underline;font-size:inherit;">Retry</button></p>';
+          '<h1 id="supplierName">Trade details unavailable</h1><p class="empty-state-card">Failed to load supplier. <button type="button" id="retryLoadSupplierBtn" style="background:none;border:none;color:#4f46e5;cursor:pointer;padding:0;text-decoration:underline;font-size:inherit;">Retry</button></p>';
         header
           .querySelector('#retryLoadSupplierBtn')
           ?.addEventListener('click', () => location.reload());
@@ -161,7 +161,7 @@
         verifyBtn.title = 'This supplier has already been approved';
       } else {
         verifyBtn.disabled = false;
-        verifyBtn.textContent = 'Verify Supplier';
+        verifyBtn.textContent = 'Verify trade business';
         verifyBtn.title = "Manually verify this supplier's identity";
       }
     }
@@ -204,28 +204,28 @@
     // Business info
     const businessHtml = `
       <div class="info-field">
-        <label>Business Name</label>
-        <value>${AdminShared.escapeHtml(supplierData.name || '')}</value>
+        <span class="field-label">Business Name</span>
+        <span class="value">${AdminShared.escapeHtml(supplierData.name || '')}</span>
       </div>
       <div class="info-field">
-        <label>Description</label>
-        <value>${AdminShared.escapeHtml(supplierData.description || 'No description')}</value>
+        <span class="field-label">Description</span>
+        <span class="value">${AdminShared.escapeHtml(supplierData.description || 'No description')}</span>
       </div>
       <div class="info-field">
-        <label>Location</label>
-        <value>${AdminShared.escapeHtml(supplierData.location || 'Not specified')}</value>
+        <span class="field-label">Location</span>
+        <span class="value">${AdminShared.escapeHtml(supplierData.location || 'Not specified')}</span>
       </div>
       <div class="info-field">
-        <label>Website</label>
-        <value>${supplierData.website && /^https?:\/\//i.test(supplierData.website) ? `<a href="${AdminShared.escapeHtml(supplierData.website)}" target="_blank" rel="noopener noreferrer">${AdminShared.escapeHtml(supplierData.website)}</a>` : AdminShared.escapeHtml(supplierData.website || 'Not provided')}</value>
+        <span class="field-label">Website</span>
+        <span class="value">${supplierData.website && /^https?:\/\//i.test(supplierData.website) ? `<a href="${AdminShared.escapeHtml(supplierData.website)}" target="_blank" rel="noopener noreferrer">${AdminShared.escapeHtml(supplierData.website)}</a>` : AdminShared.escapeHtml(supplierData.website || 'Not provided')}</span>
       </div>
       <div class="info-field">
-        <label>Tags</label>
-        <value>${(supplierData.tags || []).join(', ') || 'No tags'}</value>
+        <span class="field-label">Tags</span>
+        <span class="value">${AdminShared.escapeHtml((supplierData.tags || []).join(', ') || 'No tags')}</span>
       </div>
       <div class="info-field">
-        <label>Created</label>
-        <value>${supplierData.createdAt ? new Date(supplierData.createdAt).toLocaleString() : 'Unknown'}</value>
+        <span class="field-label">Created</span>
+        <span class="value">${supplierData.createdAt ? new Date(supplierData.createdAt).toLocaleString() : 'Unknown'}</span>
       </div>
     `;
     document.getElementById('businessInfo').innerHTML = businessHtml;
@@ -235,16 +235,16 @@
     // Contact info
     const contactHtml = `
       <div class="info-field">
-        <label>Email</label>
-        <value><a href="mailto:${AdminShared.escapeHtml(supplierData.email || '')}">${AdminShared.escapeHtml(supplierData.email || 'Not provided')}</a></value>
+        <span class="field-label">Email</span>
+        <span class="value"><a href="mailto:${AdminShared.escapeHtml(supplierData.email || '')}">${AdminShared.escapeHtml(supplierData.email || 'Not provided')}</a></span>
       </div>
       <div class="info-field">
-        <label>Phone</label>
-        <value>${supplierData.phone || 'Not provided'}</value>
+        <span class="field-label">Phone</span>
+        <span class="value">${AdminShared.escapeHtml(supplierData.phone || 'Not provided')}</span>
       </div>
       <div class="info-field">
-        <label>Address</label>
-        <value>${AdminShared.escapeHtml(supplierData.address || 'Not provided')}</value>
+        <span class="field-label">Address</span>
+        <span class="value">${AdminShared.escapeHtml(supplierData.address || 'Not provided')}</span>
       </div>
     `;
     document.getElementById('contactInfo').innerHTML = contactHtml;
@@ -275,7 +275,7 @@
     proPlanHtml += `
       <div style="margin-top: 1rem; border-top: 1px solid #e8e5de; padding-top: 1rem;">
         <h4 style="margin-bottom: 0.75rem; font-size: 0.9rem; font-weight: 600;">Manage Subscription</h4>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem;">
+        <div class="supplier-plan-fields">
           <div>
             <label for="subscriptionTier" style="display: block; margin-bottom: 0.35rem; font-size: 0.8rem; font-weight: 600; color: #566176; text-transform: uppercase; letter-spacing: 0.4px;">Tier</label>
             <select id="subscriptionTier" class="form-control" style="width: 100%;">
@@ -339,7 +339,7 @@
       <p><strong>Supplier category:</strong> ${AdminShared.escapeHtml(supplierData.category || 'Unknown')}</p>
       <p><strong>Default publishing right:</strong> ${defaultPublisher ? '<span style="color:#15803d">Yes</span>' : '<span style="color:#566176">No</span>'}</p>
       <p><strong>Override:</strong> ${overrideLabel}</p>
-      <p class="small" style="color:#566176;margin-top:0.35rem;">Publishing override: <strong>Forced ON</strong> = this business can publish trade events regardless of category; <strong>Forced OFF</strong> = this business cannot publish regardless of category; <strong>Auto</strong> = follow the category default shown above.</p>
+      <p class="small" style="color:#566176;">Auto follows the category default; Force ON/OFF overrides it.</p>
       <p><strong>Effective permission:</strong> ${effectivePublisher ? '<span style="color:#15803d;font-weight:600">Can publish</span>' : '<span style="color:#b91c1c;font-weight:600">Read-only</span>'}</p>
       <div style="margin-top:1rem;border-top:1px solid #e8e5de;padding-top:1rem;">
         <h4 style="margin-bottom:0.75rem;font-size:0.9rem;font-weight:600;">Set Override</h4>
