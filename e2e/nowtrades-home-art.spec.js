@@ -356,3 +356,90 @@ for (const width of [320, 390, 768]) {
     }
   });
 }
+
+for (const width of [320, 390, 720, 721, 768, 1440, 1920]) {
+  test(`breakout hero keeps the complete panel and search at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 950 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const photo = page.locator('.nt-hero-art img');
+    await photo.evaluate(image => image.decode());
+    await page.evaluate(() => document.fonts.ready);
+    const box = await photo.boundingBox();
+    expect(box.width / box.height).toBeCloseTo(1.5, 2);
+    expect(box.x + box.width).toBeCloseTo(width, 0);
+    expect(box.width).toBeCloseTo(width * (width <= 720 ? 0.87 : 0.516), 0);
+    const form = await page.locator('#nt-search').boundingBox();
+    if (width <= 720) {
+      expect(form.y + form.height).toBeLessThan(box.y);
+    } else {
+      expect(form.x + form.width).toBeLessThan(box.x + box.width * 0.02);
+    }
+    const fits = await page.locator('#nt-search label').evaluateAll(labels =>
+      labels.every(label => {
+        const field = label.querySelector('select, input');
+        const style = getComputedStyle(field);
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+        ctx.letterSpacing = style.letterSpacing;
+        const text = field.placeholder || field.selectedOptions[0].text;
+        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        return ctx.measureText(text).width <= field.clientWidth - padding + 1;
+      })
+    );
+    expect(fits).toBe(true);
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty('font-size', '200%', 'important')
+    );
+    const links = await page.locator('.nt-hero .nt-quick-search').boundingBox();
+    const controls = await page.locator('.nt-hero-controls').boundingBox();
+    expect(controls.y).toBeGreaterThanOrEqual(links.y + links.height);
+  });
+}
+
+test('trade slideshow starts still with reduced motion and cycles through ten panels', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const images = new Set();
+  page.on('request', request => {
+    if (request.url().includes('/trades-v3/') && request.resourceType() === 'image') {
+      images.add(request.url());
+    }
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Play slideshow' })).toBeVisible();
+  expect(images.size).toBe(1);
+  const next = page.getByRole('button', { name: 'Next trade image' });
+  const image = page.locator('.nt-hero-art img');
+  for (let position = 2; position <= 11; position++) {
+    await next.click();
+    const number = String(position === 11 ? 1 : position).padStart(2, '0');
+    await expect(image).toHaveAttribute('src', new RegExp(`/trades-v3/${number}-`));
+  }
+  await next.press('ArrowLeft');
+  await expect(image).toHaveAttribute('src', /10-plasterer/);
+  expect(images.size).toBe(10);
+});
+
+test('trade slideshow skips unavailable artwork and preserves the active form', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+  await page.route('**/trades-v3/02-plumber*.webp', route => route.abort());
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  await page.locator('#nt-category').selectOption('Plumbing');
+  await page.locator('#nt-location').fill('Plymouth');
+  await page.getByRole('button', { name: 'Next trade image' }).click();
+  await expect(page.locator('.nt-hero-art img').last()).toHaveAttribute('src', /03-carpenter/);
+  await expect(page.locator('.nt-hero-art img')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Play slideshow' })).toBeVisible();
+  await expect(page.locator('#nt-location')).toHaveValue('Plymouth');
+  await expect(page.locator('#nt-category')).toHaveValue('Plumbing');
+});

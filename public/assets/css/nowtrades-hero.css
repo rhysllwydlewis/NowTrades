@@ -1,0 +1,463 @@
+/* Local Inter subsets match the approved artwork without a third-party font request. */
+@font-face {
+  font-family: NTInter;
+  src: url('/assets/nowtrades/trades-v3/inter-400Regular.woff') format('woff');
+  font-display: swap;
+}
+@font-face {
+  font-family: NTInter;
+  src: url('/assets/nowtrades/trades-v3/inter-700Bold.woff') format('woff');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: NTInter;
+  src: url('/assets/nowtrades/trades-v3/inter-700Bold_Italic.woff') format('woff');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+.nt-home .nt-hero {
+  margin: 0;
+  background: #041b2d;
+}
+.nt-home .nt-hero .nt-hero-grid {
+  --hero-gold: #ffb00d;
+  --hero-ink: #061d2f;
+  --hero-ease: cubic-bezier(.22, 1, .36, 1);
+  /* Preserve the reference proportions while allowing text-only zoom. */
+  --growth: max(0px, 1rem - 16px);
+  position: relative;
+  isolation: isolate;
+  grid-template-columns: 48.4% 51.6%;
+  gap: 0;
+  min-height: 0;
+  padding: 0;
+  background: #041b2d;
+  font: 400 1rem/normal NTInter, Arial, sans-serif;
+  color: white;
+}
+.nt-home .nt-hero-grid > .nt-hero-copy:first-child {
+  width: 44.8vw;
+  max-width: none;
+  margin: 0 0 0 4vw;
+  transform: translateY(-.73vw);
+  padding-block: max(48px, 2vw);
+}
+.nt-home .nt-hero-grid > .nt-hero-copy:first-child::before,
+.nt-home .nt-hero-copy h1 > em::after {
+  content: none;
+}
+.nt-home .nt-hero .nt-hero-copy h1 {
+  color: white;
+  font: 700 max(1.25rem, 4.04vw + var(--growth))/1.12 NTInter, Arial, sans-serif;
+  letter-spacing: -.05817em;
+  margin: 0 0 1vw;
+  overflow-wrap: anywhere;
+}
+.nt-home .nt-hero-copy h1 em {
+  color: var(--hero-gold);
+  font-style: italic;
+}
+.nt-home .nt-hero .nt-hero-copy .nt-lead {
+  color: white;
+  font: inherit;
+  font-size: calc(1.53vw + var(--growth));
+  letter-spacing: -.035vw;
+  max-width: none;
+  margin: 0 0 2.35vw;
+}
+.nt-home .nt-hero-grid .nt-hero-art {
+  display: block;
+  visibility: visible;
+  position: relative;
+  align-self: center;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 3 / 2;
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+}
+.nt-home .nt-hero:not(.nt-managed-hero) .nt-hero-art {
+  mask-image: linear-gradient(to right, transparent, black 1.75%);
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+.nt-home .nt-hero-grid .nt-hero-art img {
+  border-radius: 0;
+  object-fit: contain;
+  object-position: right center;
+  pointer-events: none;
+}
+.nt-blueprint {
+  position: absolute;
+  z-index: -1;
+  inset: auto auto -1px 0;
+  width: 29%;
+  color: #61859c;
+  opacity: .55;
+  pointer-events: none;
+}
+.nt-home .nt-hero #nt-search {
+  --space: .66vw;
+  --icon: 1.65vw;
+  --inset: 1.01vw;
+  --submit: 11.4vw;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) var(--submit);
+  gap: 0;
+  min-height: 5.46vw;
+  margin: 0;
+  padding: .54vw;
+  color: var(--hero-ink);
+  font: 700 max(.625rem, 1.16vw)/1.22 NTInter, Arial, sans-serif;
+  letter-spacing: -.035vw;
+  background: white;
+  border: 0;
+  border-radius: 1vw;
+  box-shadow: 0 .35vw 1.3vw #00101f36;
+}
+.nt-home #nt-search label {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.nt-home #nt-search label + label::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  inset-block: 18.5%;
+  width: 1px;
+  background: #c9d0d6;
+}
+#nt-search label span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+#nt-search label svg {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: var(--inset);
+  width: var(--icon);
+  height: var(--icon);
+  pointer-events: none;
+}
+#nt-search label svg:last-child {
+  width: 1vw;
+  left: auto;
+  right: var(--inset);
+}
+.nt-home #nt-search :is(input, select) {
+  appearance: none;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  padding: 0 .25vw 0 calc(var(--inset) + var(--icon) + var(--space));
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  border-radius: .5vw;
+}
+.nt-home #nt-search select {
+  padding-right: calc(var(--inset) + var(--icon) * .85);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+#nt-search input::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+.nt-home #nt-search button {
+  grid-column: auto;
+  min-width: 0;
+  min-height: 44px;
+  height: 100%;
+  padding: 0;
+  background: var(--hero-gold);
+  border: 0;
+  color: var(--hero-ink);
+  border-radius: .61vw;
+  gap: .7vw;
+  font: inherit;
+  font-size: max(.625rem, 1.28vw);
+  letter-spacing: -.035vw;
+}
+#nt-search button svg {
+  width: 1.4vw;
+  flex: none;
+}
+.nt-home #nt-search :focus-visible {
+  outline: 2px solid #10283a;
+  outline-offset: -2px;
+}
+.nt-home .nt-hero-copy .nt-quick-search {
+  gap: 1.06vw;
+  font-size: max(.625rem, 1.06vw);
+  margin: 1.68vw 0 0;
+}
+.nt-home .nt-hero-copy .nt-quick-search > span {
+  width: auto;
+  margin: 0;
+  color: #b3c1ca;
+  font-weight: 400;
+}
+#main-content .nt-hero-copy .nt-quick-search a {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  position: relative;
+  font: inherit;
+  font-weight: 700;
+  color: white;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-decoration: none;
+  align-items: center;
+}
+.nt-hero-copy .nt-quick-search a::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  transform: translateY(-50%);
+  height: max(1.15em, 26px);
+}
+.nt-hero-copy .nt-quick-search a + a::before {
+  content: '';
+  width: .35vw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  margin-right: 1.06vw;
+  background: var(--hero-gold);
+}
+#main-content .nt-hero-copy .nt-quick-search a:is(:hover, :focus-visible) {
+  color: var(--hero-gold);
+}
+.nt-hero-controls:not([hidden]) {
+  display: flex;
+  position: absolute;
+  bottom: .65vw;
+  left: calc(4vw - 10px);
+}
+.nt-home .nt-hero-controls button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  color: #dae5ec;
+  padding: 0;
+  cursor: pointer;
+}
+.nt-hero-controls svg {
+  width: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.nt-hero-controls button:nth-child(2):not(.is-paused) path + path,
+.nt-hero-controls .is-paused path:first-child {
+  display: none;
+}
+.nt-home .nt-hero-controls button:is(:hover, :focus-visible) {
+  color: var(--hero-gold);
+}
+.nt-home .nt-hero-grid :is(button, a):focus-visible {
+  outline-color: var(--hero-gold);
+}
+.nt-hero-guidance {
+  background: white;
+  padding: 12px 4vw;
+  border-bottom: 1px solid #e5ebee;
+}
+.nt-home .nt-hero-guidance .nt-trust {
+  max-width: 1280px;
+  margin: 8px auto 0;
+}
+.nt-home .nt-hero-guidance .nt-trust a {
+  justify-content: center;
+  align-items: center;
+}
+.nt-home .nt-hero .nt-search-note {
+  text-align: center;
+  margin: 0;
+  font-size: .75rem;
+}
+
+@media (max-width: 720px) {
+  .nt-home .nt-hero .nt-hero-grid {
+    grid-template-columns: 100%;
+    padding-top: 6vw;
+  }
+  .nt-home .nt-hero-grid > .nt-hero-copy:first-child {
+    width: 90%;
+    margin: auto;
+    padding: 0;
+    transform: none;
+  }
+  .nt-home .nt-hero .nt-hero-copy h1 {
+    font-size: max(1.25rem, 8.05vw + var(--growth));
+    letter-spacing: -.06087em;
+    margin-bottom: 2vw;
+  }
+  .nt-home .nt-hero .nt-hero-copy .nt-lead {
+    font-size: calc(3.43vw + var(--growth));
+    margin-bottom: 4vw;
+  }
+  .nt-home .nt-hero #nt-search {
+    --space: 1vw;
+    --icon: 3.3vw;
+    --inset: 1.4vw;
+    --submit: 22vw;
+    min-height: 12vw;
+    border-radius: 2vw;
+    padding: 1.2vw;
+    font-size: max(.5625rem, 2.48vw);
+    letter-spacing: -.075vw;
+  }
+  #nt-search label svg:last-child {
+    width: 2vw;
+  }
+  .nt-home #nt-search button {
+    border-radius: 1.3vw;
+    font-size: max(.5625rem, 2.63vw);
+    gap: 1vw;
+  }
+  #nt-search button svg {
+    width: 3.4vw;
+  }
+  .nt-home .nt-hero-copy .nt-quick-search {
+    font-size: max(.625rem, 2.58vw);
+    gap: 2vw;
+    margin: 3vw 0 4vw;
+  }
+  .nt-hero-copy .nt-quick-search a + a::before {
+    width: 1vw;
+    margin-right: 2vw;
+  }
+  .nt-home .nt-hero-grid .nt-hero-art {
+    width: 87%;
+    justify-self: end;
+  }
+  .nt-blueprint {
+    width: 50%;
+  }
+  .nt-hero-controls:not([hidden]) {
+    left: 1vw;
+    bottom: 2vw;
+    flex-direction: column;
+  }
+  .nt-home .nt-hero-controls button {
+    width: 44px;
+    height: 44px;
+  }
+  .nt-home .nt-hero-guidance .nt-trust a {
+    justify-content: start;
+  }
+  .nt-home:not(.ef-home-quicklinks) .nt-hero-grid > .nt-hero-copy:first-child {
+    padding-bottom: 4vw;
+  }
+}
+
+/* Make room for enlarged system text. The art keeps its full aspect ratio. */
+@container (max-width: 17.5rem) {
+  .nt-home .nt-hero #nt-search {
+    grid-template-columns: minmax(0, 1fr);
+    font-size: .75rem;
+    gap: .35rem;
+  }
+  .nt-home #nt-search label + label::before {
+    width: 100%;
+    height: 1px;
+    top: 0;
+  }
+  .nt-home #nt-search button {
+    font-size: .75rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nt-hero-copy h1,
+  .nt-hero-copy form,
+  .nt-hero-copy .nt-quick-search {
+    animation: nt-copy-arrive 620ms var(--hero-ease) backwards;
+  }
+  .nt-hero-copy form {
+    animation-delay: 140ms;
+    transition: box-shadow 220ms ease;
+  }
+  .nt-hero-copy .nt-quick-search {
+    animation-delay: 230ms;
+  }
+  .nt-blueprint path:first-child {
+    stroke-dasharray: 1;
+    animation: nt-plan-draw 1800ms var(--hero-ease) both;
+  }
+  .nt-hero-art picture img {
+    animation: nt-panel-arrive 950ms var(--hero-ease);
+  }
+  .nt-home .nt-hero #nt-search:focus-within {
+    box-shadow: 0 0 0 3px #ffb00d80, 0 10px 30px #00101f50;
+  }
+  .nt-hero-grid :is(button svg, .nt-quick-search a, label svg) {
+    transition: color 220ms, transform 300ms var(--hero-ease);
+  }
+  #nt-search button:is(:hover, :focus-visible) svg {
+    transform: translateX(.25em);
+  }
+  #nt-search label:focus-within svg {
+    color: #a54e00;
+    transform: translateY(-50%) scale(1.1);
+  }
+  .nt-hero-controls button:hover svg {
+    transform: scale(1.18);
+  }
+}
+@keyframes nt-plan-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes nt-panel-arrive {
+  from { clip-path: polygon(130% 0, 130% 0, 100% 100%, 100% 100%); transform: scale(1.035); }
+  to { clip-path: polygon(0 0, 130% 0, 100% 100%, -30% 100%); transform: scale(1); }
+}
+@keyframes nt-copy-arrive {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 768px) {
+  /* Match the compact labels. Keep the active text input at the iOS zoom threshold. */
+  .nt-home #nt-search select,
+  .nt-home #nt-search input:not(:focus) {
+    font-size: inherit !important;
+  }
+}
+
+/* Only the original small-screen body rule adds the two 10px gutters. */
+@media (max-width: 600px) {
+  .nt-home .nt-hero {
+    margin-inline: -10px;
+  }
+}

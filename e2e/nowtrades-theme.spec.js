@@ -8,7 +8,7 @@ import {
 
 const NAVY = [16, 40, 58];
 const GOLD = [255, 176, 32];
-const CREAM = [255, 246, 230];
+const HERO_CANVAS = [4, 27, 45];
 const LINK = [147, 73, 0];
 
 // Representative route inventory; the checks below prove only the selected
@@ -93,7 +93,11 @@ async function paintedStyle(locator) {
 async function checkPaint(locator, role, label) {
   await expect(locator, label).toBeVisible();
   const { text, background, hasImage } = await paintedStyle(locator);
-  expect(text, label + ' foreground').toEqual(role === 'link' ? LINK : NAVY);
+  const ink = role === 'hero' ? [6, 29, 47] : NAVY;
+  expect(text, label + ' foreground').toEqual(role === 'link' ? LINK : ink);
+  if (role === 'hero') {
+    expect(background, label + ' search surface').toEqual([255, 176, 13]);
+  }
   if (role === 'primary') {
     expect(background, label + ' primary surface').toEqual(GOLD);
   }
@@ -131,12 +135,10 @@ test.describe('NowTrades representative public theme', () => {
     test(`homepage reference roles at ${width}px`, async ({ page, context, baseURL }) => {
       await setup(page, context, baseURL, width);
       await visit(page, '/');
-      await checkPaint(page.locator('#nt-search button[type="submit"]'), 'primary', 'Home search');
+      await checkPaint(page.locator('#nt-search button[type="submit"]'), 'hero', 'Home search');
       await checkPaint(page.locator('#trade-categories .nt-text-link'), 'ink', 'Home browse link');
-      if (width === 320) {
-        const hero = await paintedStyle(page.locator('.nt-hero'));
-        expect(hero.background, 'Home mobile hero canvas').toEqual(CREAM);
-      }
+      const hero = await paintedStyle(page.locator('.nt-hero'));
+      expect(hero.background, 'Home hero canvas').toEqual(HERO_CANVAS);
     });
 
     for (const [route, selector, role] of publicSurfaces) {

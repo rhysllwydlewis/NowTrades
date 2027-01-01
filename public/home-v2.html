@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/assets/css/signup-popup.css">
   <link rel="stylesheet" href="/assets/css/nowtrades-footer.css?v=0c58273b4252">
   <link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true">
+<link rel="stylesheet" href="/assets/css/nowtrades-hero.css?v=ed9d1048f91c">
 </head>
 <body class="nt-home ef-home-guidance ef-home-quicklinks"><header class="ef-header" role="banner">
       <div class="ef-container">
@@ -150,22 +151,57 @@
 
     
 <main id="main-content" tabindex="-1">
-<section class="nt-hero"><div class="nt-shell nt-hero-grid"><div><h1>Find Local Trades, <em>Now.</em></h1><p class="nt-lead">Compare local tradespeople and request quotes.</p>
-<form class="nt-search" id="nt-search" action="/suppliers" method="get" role="search" aria-label="Find local trades"><label><span>What trade do you need?</span><select name="category" id="nt-category" aria-describedby="nt-search-note"><option value="">All trades</option><option value="Plumbing">Plumbing</option>
-<option value="Electrical">Electrical</option>
-<option value="Roofing">Roofing</option>
-<option value="Carpentry">Carpentry</option>
-<option value="Decorating">Decorating</option>
-<option value="Building">Building</option>
-<option value="Heating &amp; Gas">Heating &amp; Gas</option>
-<option value="Landscaping">Landscaping</option>
-<option value="Tiling">Tiling</option>
-<option value="Handyman">Handyman</option>
-<option value="Plastering">Plastering</option>
-<option value="Windows &amp; Doors">Windows &amp; Doors</option>
-<option value="Other">Other</option></select></label><label><span>Where are you?</span><input type="search" name="location" id="nt-location" maxlength="100" aria-describedby="nt-search-note" placeholder="Enter town or postcode" autocomplete="address-level2"></label><button class="nt-button" type="submit">Find Trades <span aria-hidden="true">→</span></button></form><p class="nt-search-note" id="nt-search-note">Full postcodes search within 25 miles. Town names match business locations.</p>
-<div class="nt-quick-search"><span>Popular searches</span><a href="/suppliers?category=Plumbing" data-quick-trade="Plumbing">Plumbers</a><a href="/suppliers?category=Electrical" data-quick-trade="Electrical">Electricians</a><a href="/suppliers?category=Building" data-quick-trade="Building">Builders</a><a href="/suppliers?category=Roofing" data-quick-trade="Roofing">Roofers</a></div><div class="nt-trust"><a href="#listing-standards">✓ <span>Approved profiles<small>Reviewed for publication</small></span></a><a href="#reviews-info">☆ <span>Customer reviews<small>Where available</small></span></a><a href="#request-quotes">↗ <span>Request quotes</span></a><a href="/locations">⌖ <span>Local coverage</span></a></div>
-</div><div class="nt-hero-art" aria-hidden="true"><picture><source media="(max-width: 760px)" sizes="(max-width: 440px) 440px, 100vw" srcset="/assets/nowtrades/hero-primary-640.webp?v=76596c36f7d3 640w, /assets/nowtrades/hero-primary-960.webp?v=76596c36f7d3 960w, /assets/nowtrades/hero-primary.webp?v=76596c36f7d3 1859w"><img src="/assets/nowtrades/hero-primary.webp?v=76596c36f7d3" width="1859" height="846" alt="" fetchpriority="high" decoding="async"></picture></div></div></section>
+<section class="nt-hero">
+  <div class="nt-hero-grid">
+    <div class="nt-hero-copy">
+      <h1>Find Local Trades, <em>Now.</em></h1>
+      <p class="nt-lead">Compare local tradespeople and request quotes.</p>
+      <form class="nt-search" id="nt-search" action="/suppliers" method="get" role="search" aria-label="Find local trades">
+        <label>
+          <span>What trade do you need?</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l4-4a6 6 0 0 1-7.4 7.5L6 21.1a2.3 2.3 0 0 1-3.2-3.2l8.3-8.3A6 6 0 0 1 18.6 2z"/></svg>
+          <select name="category" id="nt-category" aria-describedby="nt-search-note">
+            <option value="">Choose a trade</option><option value="Plumbing">Plumbing</option>
+            <option value="Electrical">Electrical</option>
+            <option value="Roofing">Roofing</option>
+            <option value="Carpentry">Carpentry</option>
+            <option value="Decorating">Decorating</option>
+            <option value="Building">Building</option>
+            <option value="Heating &amp; Gas">Heating &amp; Gas</option>
+            <option value="Landscaping">Landscaping</option>
+            <option value="Tiling">Tiling</option>
+            <option value="Handyman">Handyman</option>
+            <option value="Plastering">Plastering</option>
+            <option value="Windows &amp; Doors">Windows &amp; Doors</option>
+            <option value="Other">Other</option></select>
+          <svg aria-hidden="true" viewBox="0 0 14 8"><path d="M1 1L7 7L13 1" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </label>
+        <label>
+          <span>Where are you?</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10Q20 15 12 22Q4 15 4 10A8 8 0 1 1 20 10Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <input type="search" name="location" id="nt-location" maxlength="100" aria-describedby="nt-search-note" placeholder="Town or postcode" autocomplete="address-level2">
+        </label>
+        <button class="nt-button" type="submit">Find Trades <svg aria-hidden="true" viewBox="0 0 22 20"><path d="M1 10H20M12 2L20 10L12 18" stroke="currentColor" stroke-width="2.3" fill="none"/></svg></button>
+      </form>
+      <div class="nt-quick-search"><span>Popular</span><a href="/suppliers?category=Plumbing" data-quick-trade="Plumbing">Plumbers</a><a href="/suppliers?category=Electrical" data-quick-trade="Electrical">Electricians</a><a href="/suppliers?category=Building" data-quick-trade="Building">Builders</a><a href="/suppliers?category=Roofing" data-quick-trade="Roofing">Roofers</a></div>
+    </div>
+    <div class="nt-hero-art" aria-hidden="true"><picture>
+      <img src="/assets/nowtrades/trades-v3/01-electrician.webp" srcset="/assets/nowtrades/trades-v3/01-electrician-768.webp 768w, /assets/nowtrades/trades-v3/01-electrician.webp 1536w" sizes="(max-width: 720px) 87vw, 51.6vw" width="1536" height="1024" alt="" fetchpriority="high" decoding="async">
+    </picture></div>
+    <svg class="nt-blueprint" aria-hidden="true" viewBox="0 0 550 150" fill="none" stroke="currentColor" stroke-width="1">
+<path pathLength="1" d="M0 65H192V118H272V102H355V133H515V150M0 76H181V129H283V113H345V144H515V150M0 70H187V124H277V108H350V138H508M0 6V150M14 14V150M3 27H204M184 20V150M197 37V145M270 79V150M357 86V150M8 48H226M332 122H533M512 117V150M208 55V110M0 94H165V150M0 84H174V150M75 66V149M80 66V149M118 76V130A54 54 0 0 1 64 76M12 32l8-9m159 8 9-8M10 52l9-8m161 8 9-8M260 92h106m-98 4 8-8m77 8 8-8"/>
+<path stroke-dasharray="8 5" d="M24 0V150M154 40V150M0 138H530M230 75V150M309 87V150M438 99V150"/></svg>
+    <div class="nt-hero-controls" role="group" aria-label="Trade slideshow" hidden>
+      <button type="button" aria-label="Previous trade image"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button type="button" aria-label="Pause slideshow"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/><path d="M6 4l13 8-13 8z"/></svg></button>
+      <button type="button" aria-label="Next trade image"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+  </div>
+  <div class="nt-hero-guidance">
+    <p class="nt-search-note" id="nt-search-note">Full postcodes search within 25 miles. Town names match business locations.</p>
+    <div class="nt-trust"><a href="#listing-standards">✓ <span>Approved profiles<small>Reviewed for publication</small></span></a><a href="#reviews-info">☆ <span>Customer reviews<small>Where available</small></span></a><a href="#request-quotes">↗ <span>Request quotes</span></a><a href="/locations">⌖ <span>Local coverage</span></a></div>
+  </div>
+</section>
 <section class="nt-section nt-shell" id="trade-categories"><div class="nt-section-head"><div><h2>Popular trades</h2></div><a class="nt-text-link" href="/categories">All trades →</a></div><div class="nt-categories" data-nt-reveal="services"><a data-photo="plumbing" class="nt-category nt-cat-0" href="/suppliers?category=Plumbing" data-trade-category="Plumbing"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-plumbing.svg" width="25" height="25" alt=""></span><span>Plumbing</span></a><a data-photo="electrical" class="nt-category nt-cat-1" href="/suppliers?category=Electrical" data-trade-category="Electrical"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-electrical.svg" width="25" height="25" alt=""></span><span>Electrical</span></a><a data-photo="roofing" class="nt-category nt-cat-2" href="/suppliers?category=Roofing" data-trade-category="Roofing"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-roofing.svg" width="25" height="25" alt=""></span><span>Roofing</span></a><a data-photo="carpentry" class="nt-category nt-cat-3" href="/suppliers?category=Carpentry" data-trade-category="Carpentry"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-carpentry.svg" width="25" height="25" alt=""></span><span>Carpentry</span></a><a data-photo="decorating" class="nt-category nt-cat-0" href="/suppliers?category=Decorating" data-trade-category="Decorating"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-decorating.svg" width="25" height="25" alt=""></span><span>Decorating</span></a><a data-photo="heating-gas" class="nt-category nt-cat-2" href="/suppliers?category=Heating%20%26%20Gas" data-trade-category="Heating &amp; Gas"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-heating-gas.svg" width="25" height="25" alt=""></span><span>Heating &amp; Gas</span></a><a data-photo="landscaping" class="nt-category nt-cat-3" href="/suppliers?category=Landscaping" data-trade-category="Landscaping"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-landscaping.svg" width="25" height="25" alt=""></span><span>Landscaping</span></a><a data-photo="tiling" class="nt-category nt-cat-0" href="/suppliers?category=Tiling" data-trade-category="Tiling"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-tiling.svg" width="25" height="25" alt=""></span><span>Tiling</span></a><a data-photo="handyman" class="nt-category nt-cat-1" href="/suppliers?category=Handyman" data-trade-category="Handyman"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-handyman.svg" width="25" height="25" alt=""></span><span>Handyman</span></a></div></section>
 <section class="nt-shell nt-section" id="trade-locations" aria-labelledby="trade-locations-title">
   <div class="nt-section-head"><div><h2 id="trade-locations-title">Find tradespeople near you</h2>
@@ -302,6 +338,7 @@
 <script src="/assets/js/utils/category-link.js" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 <script src="/assets/js/pages/nowtrades-home.js?v=63e818319b93" defer></script>
+<script src="/assets/js/pages/nowtrades-hero.js?v=41682bee8232" defer></script>
 <script src="/assets/js/pages/nowtrades-home-motion.js?v=0c4c4a2a2961" defer></script>
 <script src="/assets/js/pages/nowtrades-logo-preview.js?v=57c44bdc017c" defer></script>
 <script src="/assets/js/components/quote-request-modal.js?v=1294e768f737" type="module"></script><script src="/assets/js/pwa-install.js?v=454b85bbf4af" defer></script>
