@@ -179,13 +179,13 @@
       const clearBtn = document.getElementById('ap-clear-filters-btn');
       if (clearBtn) {
         clearBtn.addEventListener('click', () => {
-          const s = document.getElementById('partnerSearch');
-          const f = document.getElementById('statusFilter');
-          if (s) {
-            s.value = '';
+          const searchInput = document.getElementById('partnerSearch');
+          const statusControl = document.getElementById('statusFilter');
+          if (searchInput) {
+            searchInput.value = '';
           }
-          if (f) {
-            f.value = '';
+          if (statusControl) {
+            statusControl.value = '';
           }
           renderTable();
         });
@@ -213,9 +213,9 @@
         <td>
           ${
             isDeleted
-              ? `<span style="color:#566176;font-size:0.8rem;font-style:italic;">Account deleted</span>`
+              ? '<span style="color:#566176;font-size:0.8rem;font-style:italic;">Account deleted</span>'
               : !canManage
-                ? `<span class="small">Partner ID unavailable</span>`
+                ? '<span class="small">Partner ID unavailable</span>'
                 : `<div style="display:flex;gap:0.4rem;flex-wrap:nowrap;">
             <button class="ef-cta ap-action-btn ap-action-btn--view" data-action="view" data-id="${esc(p.id)}" aria-label="View ${esc(p.user?.name || 'partner')}">View</button>
             ${
@@ -236,6 +236,7 @@
 
   // Track whether the current panel load was successful (used to prevent false re-opens)
   let detailPanelLoaded = false;
+  let detailLoadGeneration = 0;
 
   async function openDetailPanel(partnerId) {
     if (!partnerId || partnerId === 'null' || partnerId === 'undefined') {
@@ -248,6 +249,7 @@
       return;
     }
 
+    const generation = ++detailLoadGeneration;
     currentDetailId = partnerId;
     detailPanelLoaded = false;
     panel.removeAttribute('hidden');
@@ -262,6 +264,9 @@
 
     try {
       const data = await AdminShared.api(`/api/admin/partners/${encodeURIComponent(partnerId)}`);
+      if (generation !== detailLoadGeneration || currentDetailId !== partnerId) {
+        return;
+      }
       const { partner, credits, referrals } = data;
 
       if (nameEl) {
@@ -388,7 +393,10 @@
           }
         </div>`;
       detailPanelLoaded = true;
-    } catch (err) {
+    } catch {
+      if (generation !== detailLoadGeneration || currentDetailId !== partnerId) {
+        return;
+      }
       body.innerHTML = `
         <div style="text-align:center;padding:2rem 1rem;">
           <div style="font-size:2rem;margin-bottom:0.75rem;">⚠︎</div>
@@ -406,9 +414,14 @@
   function closeDetailPanel() {
     const panel = document.getElementById('partner-detail-panel');
     const scrim = document.getElementById('detail-panel-scrim');
+    const generation = ++detailLoadGeneration;
     if (panel) {
       panel.classList.remove('open');
-      setTimeout(() => panel.setAttribute('hidden', ''), 320);
+      setTimeout(() => {
+        if (generation === detailLoadGeneration) {
+          panel.setAttribute('hidden', '');
+        }
+      }, 320);
     }
     if (scrim) {
       scrim.classList.remove('show');
@@ -470,6 +483,7 @@
   // ── Credit modal ──────────────────────────────────────────────────────────────
 
   let creditTargetId = null;
+  let creditOrigin = null;
   let creditBusy = false;
   const pendingCredits = new Map();
   // Matches the limit the server enforces on one adjustment
@@ -517,12 +531,20 @@
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  function openCreditModal(partnerId) {
+  function openCreditModal(partnerId, trigger, fromDetail = false) {
     if (creditBusy) {
       showToast('Wait for the current adjustment receipt.', 'warning');
       return;
     }
     creditTargetId = partnerId;
+    const drawerId = fromDetail && currentDetailId === partnerId ? partnerId : null;
+    creditOrigin = { partnerId, drawerId, trigger };
+    const panel = document.getElementById('partner-detail-panel');
+    if (drawerId && panel) {
+      // Keep the exact drawer and its scroll position behind the higher-layer
+      // dialog. It is not interactive again until the credit form is closed.
+      panel.inert = true;
+    }
     const overlay = document.getElementById('credit-modal-overlay');
     const partnerInfo = document.getElementById('credit-modal-partner');
     const form = document.getElementById('credit-adjust-form');
@@ -552,15 +574,161 @@
     if (overlay) {
       overlay.style.display = 'flex';
     }
+    form?.querySelector('#credit-amount')?.focus();
   }
 
-  function closeCreditModal() {
+  function focusCreditOrigin(origin) {
+    if (!origin) {
+      return;
+    }
+    if (origin.drawerId) {
+      if (currentDetailId !== origin.drawerId) {
+        return;
+      }
+      const panel = document.getElementById('partner-detail-panel');
+      const adjust = panel?.querySelector('[data-partners-action="adjust-credits"]');
+      const target = adjust?.dataset.partnerId === origin.partnerId
+        ? adjust
+        : panel?.querySelector('[data-partners-action="retry-detail"], #close-detail-btn');
+      target?.focus();
+      return;
+    }
+    if (currentDetailId) {
+      return;
+    }
+    const listControl = origin.trigger?.isConnected
+      ? origin.trigger
+      : Array.from(document.querySelectorAll('#partners-tbody [data-action="credit"]')).find(
+          button => button.dataset.id === origin.partnerId
+        );
+    (listControl || document.getElementById('partnerSearch'))?.focus();
+  }
+
+  function closeCreditModal({ restoreFocus = true } = {}) {
+    if (!creditTargetId) {
+      return;
+    }
+    const origin = creditOrigin;
     const overlay = document.getElementById('credit-modal-overlay');
     if (overlay) {
       overlay.style.display = 'none';
     }
+    if (origin?.drawerId) {
+      const panel = document.getElementById('partner-detail-panel');
+      if (panel) {
+        panel.inert = false;
+      }
+    }
     creditTargetId = null;
+    creditOrigin = null;
     document.getElementById('credit-adjust-form')?.reset();
+    if (restoreFocus) {
+      focusCreditOrigin(origin);
+    }
+  }
+
+  async function refreshAfterCreditReceipt(partnerId, origin) {
+    const modalWasOpen = creditTargetId === partnerId;
+    if (modalWasOpen) {
+      closeCreditModal({ restoreFocus: false });
+    }
+    await loadPartners();
+    if (detailPanelLoaded && currentDetailId === partnerId) {
+      await openDetailPanel(partnerId);
+    }
+    // The list and detail refresh can replace the original trigger. Restore
+    // the same account's control, unless the operator has moved elsewhere.
+    const focused = document.activeElement;
+    const overlay = document.getElementById('credit-modal-overlay');
+    if (modalWasOpen && (!focused || focused === document.body || overlay?.contains(focused))) {
+      focusCreditOrigin(origin);
+    }
+  }
+
+  function readCreditDraft(form, showError) {
+    const raw = form.querySelector('#credit-amount').value.trim();
+    const amount = /^[+-]?\d+$/.test(raw) ? Number(raw) : NaN;
+    const notes = form.querySelector('#credit-notes').value.trim();
+    if (!Number.isSafeInteger(amount) || amount === 0) {
+      showError('Enter a non-zero whole number (e.g. 50 or -20), without decimals or exponents.');
+      return null;
+    }
+    if (notes.length < 3 || notes.length > 500) {
+      showError('An audit note of 3 to 500 characters is required.');
+      return null;
+    }
+    if (Math.abs(amount) > MAX_ADJUSTMENT_POINTS) {
+      showError(
+        `One adjustment can be at most ${MAX_ADJUSTMENT_POINTS.toLocaleString('en-GB')} points either way.`
+      );
+      return null;
+    }
+    return { amount, notes };
+  }
+
+  async function confirmCreditRequest(partnerId, amount, notes, showError) {
+    const fingerprint = await creditFingerprint(amount, notes);
+    let pending = pendingCredit(partnerId);
+    if (pending && (pending.amount !== amount || pending.fingerprint !== fingerprint)) {
+      showError(
+        'An earlier adjustment needs its original amount and audit note. Resolve that request before creating a new one.'
+      );
+      return null;
+    }
+    const partner = allPartners.find(item => item.id === partnerId);
+    const who = partner?.user?.name || partner?.refCode || 'this partner';
+    const confirmed = await AdminShared.showConfirmModal({
+      title: amount > 0 ? 'Add points?' : 'Deduct points?',
+      message: `${amount > 0 ? 'Add' : 'Deduct'} ${Math.abs(amount).toLocaleString('en-GB')} points ${amount > 0 ? 'to' : 'from'} ${who}. This is recorded in the audit log.`,
+      confirmText: amount > 0 ? 'Add points' : 'Deduct points',
+      cancelText: 'Cancel',
+    });
+    if (!confirmed || creditTargetId !== partnerId) {
+      return null;
+    }
+    if (!pending) {
+      pending = { requestId: crypto.randomUUID(), amount, fingerprint };
+      storePendingCredit(partnerId, pending);
+    }
+    return pending;
+  }
+
+  function isConfirmedAdjustment(data, partnerId, pending, amount) {
+    return (
+      data.ok === true &&
+      data.requestId === pending.requestId &&
+      data.partnerId === partnerId &&
+      data.transaction?.partnerId === partnerId &&
+      data.transaction?.type === 'ADJUSTMENT' &&
+      Boolean(data.transaction?.id) &&
+      data.transaction.amount === amount &&
+      Number.isSafeInteger(data.balanceBefore) &&
+      Number.isSafeInteger(data.balanceAfter) &&
+      data.balanceAfter - data.balanceBefore === amount &&
+      typeof data.replayed === 'boolean'
+    );
+  }
+
+  async function requestCreditAdjustment(partnerId, pending, amount, notes) {
+    const csrfToken = await getCsrf();
+    const res = await fetch(`/api/v1/admin/partners/${encodeURIComponent(partnerId)}/credits`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify({ amount, notes, requestId: pending.requestId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if ([400, 404].includes(res.status) && data.notApplied === true) {
+        clearPendingCredit(partnerId);
+        throw new Error(data.error || 'Adjustment refused.');
+      }
+      throw new Error('Adjustment receipt is unconfirmed. Retry the same amount and audit note.');
+    }
+    if (!isConfirmedAdjustment(data, partnerId, pending, amount)) {
+      throw new Error('Adjustment receipt is unconfirmed. Retry the same amount and audit note.');
+    }
+    return data;
   }
 
   async function submitCreditAdjustment(e) {
@@ -569,92 +737,30 @@
       return;
     }
     const partnerId = creditTargetId;
-    const form = e.target;
+    const origin = creditOrigin;
     const statusEl = document.getElementById('credit-modal-status');
     const submitBtn = document.getElementById('credit-modal-submit');
-    const raw = form.querySelector('#credit-amount').value.trim();
-    const amount = /^[+-]?\d+$/.test(raw) ? Number(raw) : NaN;
-    const notes = form.querySelector('#credit-notes').value.trim();
     const showError = message => {
       if (statusEl && creditTargetId === partnerId) {
         statusEl.textContent = message;
         statusEl.className = 'partner-status error';
       }
     };
-
-    if (!Number.isSafeInteger(amount) || amount === 0) {
-      showError('Enter a non-zero whole number (e.g. 50 or -20), without decimals or exponents.');
+    const draft = readCreditDraft(e.target, showError);
+    if (!draft) {
       return;
     }
-    if (notes.length < 3 || notes.length > 500) {
-      showError('An audit note of 3 to 500 characters is required.');
-      return;
-    }
-    if (Math.abs(amount) > MAX_ADJUSTMENT_POINTS) {
-      showError(
-        `One adjustment can be at most ${MAX_ADJUSTMENT_POINTS.toLocaleString('en-GB')} points either way.`
-      );
-      return;
-    }
+    const { amount, notes } = draft;
 
     creditBusy = true;
     submitBtn.disabled = true;
     try {
-      const fingerprint = await creditFingerprint(amount, notes);
-      let pending = pendingCredit(partnerId);
-      if (pending && (pending.amount !== amount || pending.fingerprint !== fingerprint)) {
-        showError(
-          'An earlier adjustment needs its original amount and audit note. Resolve that request before creating a new one.'
-        );
-        return;
-      }
-      const partner = allPartners.find(item => item.id === partnerId);
-      const who = partner?.user?.name || partner?.refCode || 'this partner';
-      const confirmed = await AdminShared.showConfirmModal({
-        title: amount > 0 ? 'Add points?' : 'Deduct points?',
-        message: `${amount > 0 ? 'Add' : 'Deduct'} ${Math.abs(amount).toLocaleString('en-GB')} points ${amount > 0 ? 'to' : 'from'} ${who}. This is recorded in the audit log.`,
-        confirmText: amount > 0 ? 'Add points' : 'Deduct points',
-        cancelText: 'Cancel',
-      });
-      if (!confirmed || creditTargetId !== partnerId) {
-        return;
-      }
+      const pending = await confirmCreditRequest(partnerId, amount, notes, showError);
       if (!pending) {
-        pending = { requestId: crypto.randomUUID(), amount, fingerprint };
-        storePendingCredit(partnerId, pending);
+        return;
       }
       submitBtn.textContent = 'Applying…';
-      const csrfToken = await getCsrf();
-      const res = await fetch(`/api/v1/admin/partners/${encodeURIComponent(partnerId)}/credits`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-        body: JSON.stringify({ amount, notes, requestId: pending.requestId }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if ([400, 404].includes(res.status) && data.notApplied === true) {
-          clearPendingCredit(partnerId);
-          throw new Error(data.error || 'Adjustment refused.');
-        }
-        throw new Error('Adjustment receipt is unconfirmed. Retry the same amount and audit note.');
-      }
-      if (
-        data.ok !== true ||
-        data.requestId !== pending.requestId ||
-        data.partnerId !== partnerId ||
-        data.transaction?.partnerId !== partnerId ||
-        data.transaction?.type !== 'ADJUSTMENT' ||
-        !data.transaction?.id ||
-        data.transaction.amount !== amount ||
-        !Number.isSafeInteger(data.balanceBefore) ||
-        !Number.isSafeInteger(data.balanceAfter) ||
-        data.balanceAfter - data.balanceBefore !== amount ||
-        typeof data.replayed !== 'boolean'
-      ) {
-        throw new Error('Adjustment receipt is unconfirmed. Retry the same amount and audit note.');
-      }
-
+      const data = await requestCreditAdjustment(partnerId, pending, amount, notes);
       clearPendingCredit(partnerId);
       const movement = `${amount > 0 ? '+' : ''}${amount}`;
       const recordedBalance = `${data.balanceBefore.toLocaleString('en-GB')} → ${data.balanceAfter.toLocaleString('en-GB')}`;
@@ -664,13 +770,7 @@
           : `Credit adjustment (${movement}) applied. Recorded balance: ${recordedBalance} points.`,
         'success'
       );
-      if (creditTargetId === partnerId) {
-        closeCreditModal();
-      }
-      await loadPartners();
-      if (detailPanelLoaded && currentDetailId === partnerId) {
-        openDetailPanel(partnerId);
-      }
+      await refreshAfterCreditReceipt(partnerId, origin);
     } catch (err) {
       showError(
         pendingCredit(partnerId)
@@ -688,10 +788,10 @@
 
   async function getCsrf() {
     try {
-      const r = await fetch('/api/v1/csrf-token', { credentials: 'include' });
-      const d = await r.json();
-      return d.csrfToken || '';
-    } catch (_) {
+      const response = await fetch('/api/v1/csrf-token', { credentials: 'include' });
+      const data = await response.json();
+      return data.csrfToken || '';
+    } catch {
       return '';
     }
   }
@@ -730,7 +830,7 @@
             return;
           }
           const confirmed =
-            window.AdminShared && window.AdminShared.showConfirmModal
+            window.AdminShared?.showConfirmModal
               ? await window.AdminShared.showConfirmModal({
                   title: 'Disable partner?',
                   message:
@@ -743,7 +843,7 @@
             await togglePartnerStatus(decision, 'disabled');
           }
         } else if (action === 'credit') {
-          openCreditModal(id);
+          openCreditModal(id, btn);
         }
       });
     }
@@ -792,9 +892,7 @@
           openDetailPanel(partnerId);
           break;
         case 'adjust-credits':
-          // Close the slide-in panel first so the credit modal is not left underneath it
-          closeDetailPanel();
-          openCreditModal(partnerId);
+          openCreditModal(partnerId, button, true);
           break;
         default:
           break;
@@ -816,7 +914,7 @@
     // Credit modal
     const cancelBtn = document.getElementById('credit-modal-cancel');
     if (cancelBtn) {
-      cancelBtn.addEventListener('click', closeCreditModal);
+      cancelBtn.addEventListener('click', () => closeCreditModal());
     }
 
     const creditForm = document.getElementById('credit-adjust-form');
@@ -834,11 +932,35 @@
       });
     }
 
-    // Escape key to close panels
+    // A shared confirmation is layered above the form and owns the keyboard.
+    // Otherwise Escape closes only the topmost view, preserving drawer context.
     document.addEventListener('keydown', e => {
+      if (e.defaultPrevented || document.querySelector('.admin-modal-overlay:not([inert])')) {
+        return;
+      }
       if (e.key === 'Escape') {
-        closeCreditModal();
-        closeDetailPanel();
+        if (creditTargetId) {
+          e.preventDefault();
+          closeCreditModal();
+        } else if (currentDetailId) {
+          e.preventDefault();
+          closeDetailPanel();
+        }
+      } else if (e.key === 'Tab' && creditTargetId) {
+        const controls = overlay?.querySelectorAll(
+          'input:not([disabled]), textarea:not([disabled]), button:not([disabled])'
+        );
+        if (!controls?.length) {
+          return;
+        }
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (!overlay.contains(document.activeElement) ||
+            (e.shiftKey && document.activeElement === first) ||
+            (!e.shiftKey && document.activeElement === last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
       }
     });
   }
