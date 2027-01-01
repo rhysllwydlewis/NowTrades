@@ -73,7 +73,10 @@
         continue;
       }
       const target = Math.min(requested, data.totals[type] || 0);
-      while (shown < target && token === searchToken) {
+      while (shown < target) {
+        if (token !== searchToken) {
+          return;
+        }
         const limit = Math.min(100, target - shown);
         const more = await AdminShared.api(
           `/api/admin/search?q=${encodeURIComponent(term)}&types=${type}&limit=${limit}&offset=${shown}`
