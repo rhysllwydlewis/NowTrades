@@ -594,6 +594,17 @@ async function write(collectionName, data) {
   }
 }
 
+/** Strict, known admin reporting projection. No full records are returned. */
+async function readAdminReportFields(report) {
+  const { reportSpec, projectReportRows } = require('./utils/adminReportFields');
+  const { collection } = reportSpec(report);
+  await initializeDatabase();
+  if (dbType === 'mongodb') {
+    return mongodb.readAdminReportFields(report);
+  }
+  return projectReportRows(report, store.read(collection, { requireCurrent: true }));
+}
+
 /**
  * Find one document.
  *
@@ -1564,6 +1575,7 @@ module.exports = {
   createSupplierEnquiryIndexes,
   createSupplierEventIndexes,
   read,
+  readAdminReportFields,
   write,
   writeAndVerify,
   find,

@@ -63,7 +63,7 @@ const {
 } = require('../utils/adminExportSanitizer');
 const { runActionPrompts, notifyCronChanged } = require('../services/actionPromptScheduler');
 const { boundedCronExpression } = require('../utils/actionPromptCron');
-const { isActiveAdminService, countSignups, messengerCounts, supplierAccessCounts, supplierReviewMetrics } = require('../services/adminDashboardMetrics.service');
+const { isActiveAdminService, countSignups, buildGrowthSeries, messengerCounts, supplierAccessCounts, supplierReviewMetrics } = require('../services/adminDashboardMetrics.service');
 const locationRegistry = require('../services/locationRegistry.service');
 const locationPageService = require('../services/locationPage.service');
 const { approvalDecision } = require('../services/seoRecordLifecycle.util');
@@ -81,6 +81,7 @@ const { canPublishPublicCalendar } = require('../utils/calendarPermissions');
 const { buildPaymentsView } = require('../services/adminPaymentsView');
 const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
 const { reportSummary } = require('../utils/reportEvidence');
+const { getOverviewQueueCounts } = require('../services/adminOverviewCounts.service');
 
 const router = express.Router();
 
@@ -545,49 +546,11 @@ router.get('/export/all', authRequired, roleRequired('admin'), async (req, res) 
  */
 router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
-    const today = new Date();
-    const days = 14;
-
-    // Build date labels for the last 14 days
-    const dateLabels = [];
-    for (let i = days - 1; i >= 0; i--) {
-      const labelDate = new Date(today);
-      labelDate.setDate(labelDate.getDate() - i);
-      dateLabels.push(labelDate.toISOString().slice(0, 10));
-    }
-
-    // Load users and plans to count by createdAt date
     const [users, plans] = await Promise.all([
-      dbUnified.read('users', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('plans', { throwOnError: true, requireCurrent: true }),
+      dbUnified.readAdminReportFields('platformUsers'),
+      dbUnified.readAdminReportFields('platformPlans'),
     ]);
-
-    // Count signups per day
-    const signupsByDate = {};
-    users.forEach(u => {
-      if (u.createdAt) {
-        const day = new Date(u.createdAt).toISOString().slice(0, 10);
-        signupsByDate[day] = (signupsByDate[day] || 0) + 1;
-      }
-    });
-
-    // Count plan creations per day
-    const plansByDate = {};
-    plans.forEach(p => {
-      if (p.createdAt) {
-        const day = new Date(p.createdAt).toISOString().slice(0, 10);
-        plansByDate[day] = (plansByDate[day] || 0) + 1;
-      }
-    });
-
-    const series = dateLabels.map(iso => ({
-      date: iso,
-      // visitors: no visitor tracking collection — omitted
-      signups: signupsByDate[iso] || 0,
-      plans: plansByDate[iso] || 0,
-    }));
-
-    res.json({ series });
+    res.json({ series: buildGrowthSeries(users, plans) });
   } catch (error) {
     logger.error('Error fetching timeseries metrics:', error);
     res.status(500).json({ error: 'Failed to fetch timeseries metrics', series: [] });
@@ -601,10 +564,10 @@ router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_r
 router.get('/metrics', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
     const [users, suppliers, plans, pkgs, messaging] = await Promise.all([
-      dbUnified.read('users', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('suppliers', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('plans', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('packages', { throwOnError: true, requireCurrent: true }),
+      dbUnified.readAdminReportFields('platformUsers'),
+      dbUnified.readAdminReportFields('platformSuppliers'),
+      dbUnified.readAdminReportFields('platformPlans'),
+      dbUnified.readAdminReportFields('platformServices'),
       messengerCounts(dbUnified),
     ]);
     if (![users, suppliers, plans, pkgs].every(Array.isArray)) {
@@ -613,7 +576,14 @@ router.get('/metrics', authRequired, roleRequired('admin'), async (_req, res) =>
     // The actual complete rolling windows, not the dashboard's recent-user page.
     const now = Date.now();
     const access = await supplierAccessCounts(dbUnified, suppliers);
+    let series = null;
+    try {
+      series = buildGrowthSeries(users, plans, new Date(now));
+    } catch (error) {
+      logger.warn('Growth series unavailable in platform metrics:', error.message);
+    }
     res.json({
+      series,
       counts: {
         usersTotal: users.length,
         signupsLast7Days: countSignups(users, 7, now),
@@ -2311,6 +2281,12 @@ router.post(
     }
   }
 );
+
+/** Compact, current moderation counts for the Overview, independent of full queue lists. */
+router.get('/overview/queue-counts', authRequired, roleRequired('admin'), async (_req, res) => {
+  const counts = await getOverviewQueueCounts(dbUnified);
+  return res.json({ counts });
+});
 
 // ---------- Badge Counts ----------
 

@@ -358,6 +358,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
       - name: Verify confirmed reporting period, CSV and analytics freshness
         run: npx --no-install playwright test e2e/admin-reporting-period.spec.js --project=chromium
+      - name: Verify compact current Overview queue counts
+        run: npx --no-install playwright test e2e/admin-overview-queue-counts.spec.js --project=chromium
       - name: Verify pending and partial refunds in the Payments tab
         run: npx --no-install playwright test e2e/admin-payment-refund-receipts.spec.js --project=chromium
       - name: Verify selected cashout case privacy in Chromium
@@ -457,6 +459,12 @@ jobs:
       - run: node --test --test-concurrency=1 scripts/neon-adapter/acceptance.test.cjs scripts/neon-adapter/checkout-intent-acceptance.test.cjs scripts/neon-adapter/stripe-webhook-acceptance.test.cjs scripts/neon-adapter/supplier-earned-recognition.test.cjs
       - name: Verify background job status evidence on isolated PostgreSQL
         run: node --test scripts/neon-adapter/background-job-evidence-acceptance.test.cjs
+      - name: Verify bounded admin reporting projections on isolated PostgreSQL
+        env:
+          ADMIN_REPORT_PROJECTION_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-report-projection-postgres.test.js
       - name: Verify messaging search and atomic send on isolated PostgreSQL
         run: node --test scripts/neon-adapter/messenger-history-acceptance.test.cjs
       - name: Verify private media reservations and range reads with synthetic objects
