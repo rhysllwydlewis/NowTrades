@@ -4,6 +4,7 @@ const origin = 'https://admin-payments-fixture.test';
 const scripts = [
   '/assets/js/admin-shared.js',
   '/assets/js/utils/admin-tabs.js',
+  '/assets/js/utils/admin-stripe-reporting.js',
   '/assets/vendor/chart.umd.js',
   '/assets/js/pages/admin-payments-init.js',
   '/assets/js/pages/admin-analytics-init.js',

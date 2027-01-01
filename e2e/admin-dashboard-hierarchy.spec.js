@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { providerReport } from './helpers/stripe-report-fixture';
 
 const origin = 'https://admin-hierarchy-fixture.test';
 const actor = { id: 'fixture-admin', role: 'admin', name: 'Fixture Admin' };
@@ -11,6 +12,7 @@ async function mount(page, options = {}) {
     '/assets/js/admin-navbar.js',
     '/assets/js/admin-shared.js',
     '/assets/js/pages/admin-init.js',
+    '/assets/js/utils/admin-stripe-reporting.js',
     '/assets/js/pages/admin-messages-init.js',
     '/assets/js/pages/admin-exchange-nav.js',
   ];
@@ -42,6 +44,12 @@ async function mount(page, options = {}) {
       return route.fulfill({ json: { total: 1, suppliers: { total: 0 }, byRole: {}, health: {} } });
     if (url.pathname.endsWith('/admin/users/list'))
       return route.fulfill({ json: { items: [{ ...actor, email: 'fixture@example.invalid' }] } });
+    if (url.pathname.endsWith('/admin/stripe-analytics'))
+      return route.fulfill({
+        json: options.stripe || { available: false, status: 'not_configured' },
+      });
+    if (url.pathname.endsWith('/v2/admin/revenue'))
+      return route.fulfill({ json: options.revenue || {} });
     if (url.pathname.endsWith('/admin/metrics'))
       return route.fulfill({
         json: { counts: { usersTotal: 1, activePackages: 0, suppliersTotal: 0 } },
@@ -218,4 +226,25 @@ test('dashboard message context labels use current terminology without duplicate
   await expect(trade.locator('.adh-chip')).toHaveCount(1);
   await expect(table.getByText('Find a trade business', { exact: true })).toBeVisible();
   await expect(service.getByRole('link', { name: 'Open', exact: true })).toBeVisible();
+});
+
+test('dashboard preserves provider currencies and separately labels local fallback', async ({
+  page,
+}) => {
+  const options = { stripe: providerReport(true), revenue: { revenue: { mrr: 27 } } };
+  await mount(page, options);
+  await expect(page.locator('#totalRevenueLabel')).toHaveText('Net receipts (30 days)');
+  await expect(page.locator('#totalRevenueCount')).toHaveText('£120.00 JPY 800 USD 18.00');
+  await expect(page.locator('#totalRevenueChange')).toContainText('Stripe');
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    ).toBeLessThanOrEqual(2);
+  }
+  options.stripe = { available: false, reportAvailable: false, status: 'incomplete' };
+  await page.evaluate(() => window.refreshDashboardData());
+  await expect(page.locator('#totalRevenueLabel')).toHaveText('Monthly recurring revenue');
+  await expect(page.locator('#totalRevenueCount')).toHaveText('£27.00');
+  await expect(page.locator('#totalRevenueChange')).toContainText('Stripe incomplete');
 });

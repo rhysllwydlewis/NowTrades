@@ -360,6 +360,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-reporting-period.spec.js --project=chromium
       - name: Verify compact current Overview queue counts
         run: npx --no-install playwright test e2e/admin-overview-queue-counts.spec.js --project=chromium
+      - name: Stripe reporting unit and receipt checks
+        run: npx --no-install jest --runInBand tests/unit/admin-stripe-reporting.test.js tests/unit/admin-stripe-reporting-format.test.js tests/integration/stripe-analytics-integration.test.js
       - name: Verify pending and partial refunds in the Payments tab
         run: npx --no-install playwright test e2e/admin-payment-refund-receipts.spec.js --project=chromium
       - name: Verify selected cashout case privacy in Chromium

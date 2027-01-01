@@ -97,6 +97,7 @@ function isCollageDebugEnabled() {
 }
 
 // Initialize Stripe if available
+const { readAdminStripeReport } = require('../services/adminStripeReporting');
 let stripe = null;
 let STRIPE_ENABLED = false;
 
@@ -4573,88 +4574,22 @@ router.get('/stripe-analytics', authRequired, roleRequired('admin'), async (_req
     return res.json({
       error: 'Stripe not configured',
       available: false,
+      reportAvailable: false,
       status: 'not_configured',
       message: 'Stripe analytics are not available. Using local payment data instead.',
     });
   }
 
   try {
-    const now = Math.floor(Date.now() / 1000);
-    const thirtyDaysAgo = now - 30 * 24 * 60 * 60;
-
-    // Fetch data from Stripe
-    const [charges, subscriptions, customers, balance] = await Promise.all([
-      stripe.charges.list({
-        limit: 100,
-        created: { gte: thirtyDaysAgo },
-      }),
-      stripe.subscriptions.list({
-        limit: 100,
-        status: 'active',
-      }),
-      stripe.customers.list({
-        limit: 100,
-        created: { gte: thirtyDaysAgo },
-      }),
-      stripe.balance.retrieve(),
-    ]);
-
-    // Calculate analytics
-    const totalRevenue = charges.data.reduce((sum, charge) => {
-      return sum + (charge.amount_captured || 0);
-    }, 0);
-
-    const monthRevenue = charges.data
-      .filter(charge => charge.created >= thirtyDaysAgo)
-      .reduce((sum, charge) => {
-        return sum + (charge.amount_captured || 0);
-      }, 0);
-
-    // What was actually kept: captured money less what was refunded, successful charges only
-    const netRevenueLast30Days = charges.data
-      .filter(charge => charge.paid && charge.status === 'succeeded')
-      .reduce(
-        (sum, charge) => sum + (charge.amount_captured || 0) - (charge.amount_refunded || 0),
-        0
-      );
-
-    const analytics = {
-      available: true,
-      totalRevenue: totalRevenue / 100, // Convert from pence to pounds
-      monthRevenue: monthRevenue / 100,
-      netRevenueLast30Days: netRevenueLast30Days / 100,
-      activeSubscriptions: subscriptions.data.length,
-      totalCharges: charges.data.length,
-      newCustomers: customers.data.length,
-      availableBalance:
-        balance.available && balance.available.length > 0 ? balance.available[0].amount / 100 : 0,
-      pendingBalance:
-        balance.pending && balance.pending.length > 0 ? balance.pending[0].amount / 100 : 0,
-      currency:
-        balance.available && balance.available.length > 0 ? balance.available[0].currency : 'gbp',
-      recentCharges: charges.data.slice(0, 10).map(charge => ({
-        id: charge.id,
-        amount: charge.amount / 100,
-        currency: charge.currency,
-        status: charge.status,
-        created: charge.created,
-        description: charge.description,
-        customer: charge.customer,
-      })),
-      subscriptionBreakdown: {
-        active: subscriptions.data.filter(s => s.status === 'active').length,
-        trialing: subscriptions.data.filter(s => s.status === 'trialing').length,
-        past_due: subscriptions.data.filter(s => s.status === 'past_due').length,
-      },
-    };
-
-    return res.json(analytics);
+    return res.json(await readAdminStripeReport(stripe));
   } catch (error) {
     logger.error('Error fetching Stripe analytics:', error);
     return res.status(500).json({
       error: 'Failed to fetch Stripe analytics',
       available: false,
-      message: error.message,
+      reportAvailable: false,
+      status: 'unavailable',
+      message: 'Stripe reporting evidence could not be confirmed.',
     });
   }
 });

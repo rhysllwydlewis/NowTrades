@@ -41,6 +41,8 @@
     /* The card captions were picking up the full heading size (about 2rem), so "Total Revenue
        (All Time)" took more room than the figure below it. Small label, like the other pages. */
     #closure-billing-list li { overflow-wrap: anywhere; }
+    #an-totalRevenue, #an-monthRevenue, #an-availableBalance { white-space: pre-line; overflow-wrap: anywhere; }
+    #an-netRevenueNote, #an-balanceNote, #monthChange { overflow-wrap: anywhere; }
     .payments-stats-grid .stat-card h3 {
       font-size: 0.8125rem;
       font-weight: 600;
@@ -126,7 +128,7 @@
           </svg>
         </div>
         <div class="stat-content">
-          <div class="stat-label">Total Revenue (All Time)</div>
+          <div class="stat-label">Captured receipts (30 days)</div>
           <div class="stat-value" id="an-totalRevenue">—</div>
           <div class="stat-change" id="an-totalRevenueNote"></div>
         </div>
@@ -140,8 +142,9 @@
           </svg>
         </div>
         <div class="stat-content">
-          <div class="stat-label">Monthly Revenue (30 days)</div>
+          <div class="stat-label">Net receipts (30 days)</div>
           <div class="stat-value" id="an-monthRevenue">—</div>
+          <div class="stat-change" id="an-netRevenueNote"></div>
         </div>
       </div>
 
@@ -166,8 +169,9 @@
           </svg>
         </div>
         <div class="stat-content">
-          <div class="stat-label">Active Subscriptions</div>
+          <div class="stat-label" id="an-activeSubsLabel">Active subscriptions</div>
           <div class="stat-value" id="an-activeSubs">—</div>
+          <div class="stat-change" id="an-activeSubsNote"></div>
         </div>
       </div>
 
@@ -194,6 +198,7 @@
         <div class="stat-content">
           <div class="stat-label">Available Balance</div>
           <div class="stat-value" id="an-availableBalance">—</div>
+          <div class="stat-change" id="an-balanceNote"></div>
         </div>
       </div>
     </div>
@@ -525,8 +530,9 @@
 <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
 <script src="/assets/vendor/chart.umd.js?v=18.5.14" defer></script>
 <script src="/assets/js/pages/closure-billing-review.js?v=84d984532329" defer></script>
-<script src="/assets/js/pages/admin-payments-init.js?v=ca85f44c0ca9" defer></script>
-<script src="/assets/js/pages/admin-analytics-init.js?v=38b4eba72985" defer></script>
+<script src="/assets/js/utils/admin-stripe-reporting.js?v=7b368b8d1cf6" defer></script>
+<script src="/assets/js/pages/admin-payments-init.js?v=0236516a8c9a" defer></script>
+<script src="/assets/js/pages/admin-analytics-init.js?v=766201d27266" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { providerReport } from './helpers/stripe-report-fixture';
 
 const origin = 'https://period-report.test';
 function summary(days, offset = 0) {
@@ -64,7 +65,7 @@ async function fixture(page, overview = false, suffix = '', styles = false) {
   });
   state.release = release;
   const scripts = ['admin-analytics-decision.js', 'admin-behaviour-analytics.js'];
-  if (overview) scripts.push('admin-analytics-init.js', 'admin-tabs.js');
+  if (overview) scripts.push('admin-stripe-reporting.js', 'admin-analytics-init.js', 'admin-tabs.js');
   const html = readFileSync('public/admin-analytics.html', 'utf8').replace(
     '</body>',
     '<script defer src="/assets/js/pages/admin-behaviour-analytics.js"></script><script defer src="/assets/js/pages/admin-analytics-decision.js"></script></body>'
@@ -86,16 +87,14 @@ async function fixture(page, overview = false, suffix = '', styles = false) {
       return route.fulfill({
         json:
           state.provider === 'connected'
-            ? {
-                available: true,
-                totalRevenue: 0,
-                monthRevenue: 12.5,
-                activeSubscriptions: 7,
-                availableBalance: 1,
-              }
-            : state.provider === 'unknown'
-              ? {}
-              : { available: false, status: 'not_configured' },
+            ? providerReport()
+            : state.provider === 'mixed'
+              ? providerReport(true)
+              : state.provider === 'incomplete'
+                ? { available: false, reportAvailable: false, status: 'incomplete' }
+                : state.provider === 'unknown'
+                  ? {}
+                  : { available: false, status: 'not_configured' },
       });
     }
     if (p.endsWith('/metrics'))
@@ -252,8 +251,8 @@ test('confirmed Stripe amounts and independent subscription report retain their 
   state.provider = 'connected';
   await refresh.click();
   await expect(page.locator('#stripeStatusBadge')).toHaveText('Connected');
-  await expect(page.locator('#an-totalRevenue')).toHaveText('£0.00');
-  await expect(page.locator('#an-monthRevenue')).toHaveText('£12.50');
+  await expect(page.locator('#an-totalRevenue')).toHaveText('£12.50');
+  await expect(page.locator('#an-monthRevenue')).toHaveText('£0.00');
   await expect(page.locator('#an-activeSubs')).toHaveText('7');
   await expect(page.locator('#an-mrr')).toHaveText('£20.00');
   await expect(page.locator('#an-churnRate')).toHaveText('0.0%');
@@ -262,7 +261,7 @@ test('confirmed Stripe amounts and independent subscription report retain their 
   await expect(page.locator('#an-mrr')).toHaveText('N/A');
   await expect(page.locator('#an-churnRate')).toHaveText('N/A');
   await expect(page.locator('#an-activeSubs')).toHaveText('7');
-  await expect(page.locator('#an-totalRevenue')).toHaveText('£0.00');
+  await expect(page.locator('#an-totalRevenue')).toHaveText('£12.50');
 });
 
 test('messenger count outage leaves confirmed platform counts available without reporting zero', async ({
@@ -517,4 +516,27 @@ test('an incomplete or malformed growth range cannot make Overview report Curren
   await refresh.click();
   await expect(body.locator('tr')).toHaveCount(14);
   await expect(badge).toContainText('Current');
+});
+
+test('mixed provider receipts retain currency units and incomplete lists withdraw totals', async ({
+  page,
+}) => {
+  const state = await fixture(page, true);
+  await expect(page.locator('#stripeStatusBadge')).toHaveText('Not configured');
+  state.provider = 'mixed';
+  await page.locator('#analyticsRefreshBtn').click();
+  await expect(page.locator('#stripeStatusBadge')).toHaveText('Connected');
+  await expect(page.locator('#an-totalRevenue')).toHaveText('£123.45 JPY 900 USD 25.00');
+  await expect(page.locator('#an-monthRevenue')).toHaveText('£120.00 JPY 800 USD 18.00');
+  await expect(page.locator('#an-availableBalance')).toHaveText('£1.00 JPY 900 -USD 0.75');
+  await expect(page.locator('#an-activeSubsLabel')).toHaveText('Active subscriptions (Stripe)');
+  await expect(page.locator('#an-activeSubs')).toHaveText('7');
+  state.provider = 'incomplete';
+  await page.locator('#analyticsRefreshBtn').click();
+  await expect(page.locator('#stripeStatusBadge')).toHaveText('Incomplete');
+  await expect(page.locator('#an-totalRevenue')).toHaveText('N/A');
+  await expect(page.locator('#an-monthRevenue')).toHaveText('N/A');
+  await expect(page.locator('#an-availableBalance')).toHaveText('N/A');
+  await expect(page.locator('#an-activeSubsLabel')).toHaveText('Active / trialling (local)');
+  await expect(page.locator('#an-activeSubs')).toHaveText('2');
 });

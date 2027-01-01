@@ -78,93 +78,98 @@
     }
   }
 
-  function updateRevenueLabel() {
-    const value = document.getElementById('an-totalRevenue');
-    const card = value?.closest('.stat-card');
-    const label = card?.querySelector('.stat-label');
-    if (label) {
-      label.textContent = 'Stripe Revenue (Latest Charges)';
-    }
-  }
-
-  function hasStripeFigures(data) {
-    return (
-      data?.available === true &&
-      ['totalRevenue', 'monthRevenue', 'activeSubscriptions', 'availableBalance'].every(key =>
-        Number.isFinite(data[key])
-      )
-    );
-  }
-
   function showStripeFigures(data, badge, message) {
     if (badge) {
       badge.textContent = 'Connected';
       badge.style.background = '#dcfce7';
-      badge.style.color = '#16a34a';
+      badge.style.color = '#166534';
     }
     if (message) {
       message.textContent =
-        'Live Stripe data is displayed below. The revenue total covers the latest returned charges, not guaranteed lifetime revenue.';
+        'Stripe charges created in the last 30 days. Net is after recorded refunds, before fees and disputes.';
     }
-    setText('an-totalRevenue', formatGBP(data.totalRevenue));
-    setText('an-monthRevenue', formatGBP(data.monthRevenue));
-    setText('an-activeSubs', String(data.activeSubscriptions || 0));
-    setText('an-availableBalance', formatGBP(data.availableBalance));
-    setText('an-totalRevenueNote', 'From Stripe · latest 100 charges');
+    const { formatRows } = window.AdminStripeReporting;
+    setText(
+      'an-totalRevenue',
+      formatRows(data.chargeTotals, 'grossMinor', 'No captured charges').join('\n')
+    );
+    setText(
+      'an-monthRevenue',
+      formatRows(data.chargeTotals, 'netMinor', 'No captured charges').join('\n')
+    );
+    setText('an-totalRevenueNote', `${data.successfulCharges} successful charges · Stripe`);
+    setText(
+      'an-netRevenueNote',
+      `Refunds: ${formatRows(data.chargeTotals, 'refundedMinor', 'No recorded refunds').join('; ')}`
+    );
+    setText('an-activeSubsLabel', 'Active subscriptions (Stripe)');
+    setText('an-activeSubs', String(data.activeSubscriptions));
+    setText(
+      'an-activeSubsNote',
+      `Trialling: ${data.subscriptionBreakdown.trialing} · Past due: ${data.subscriptionBreakdown.past_due}`
+    );
+    setText(
+      'an-availableBalance',
+      formatRows(data.balanceTotals, 'availableMinor', 'No reported balance').join('\n')
+    );
+    setText(
+      'an-balanceNote',
+      `Pending: ${formatRows(data.balanceTotals, 'pendingMinor', 'No reported balance').join('; ')}`
+    );
   }
 
   function showUnavailableStripe(provider, badge, message) {
+    const descriptions = {
+      disabled: ['Not configured', 'Stripe is not configured.'],
+      unavailable: ['Unavailable', 'Stripe figures could not be confirmed.'],
+      partial: [
+        'Incomplete',
+        'Stripe report reached its page limit. Provider totals are withheld.',
+      ],
+      unknown: ['Unknown', 'Stripe figures could not be confirmed.'],
+    };
+    const [label, detail] = descriptions[provider] || descriptions.unknown;
     if (badge) {
-      badge.textContent =
-        provider === 'disabled'
-          ? 'Not configured'
-          : provider === 'unavailable'
-            ? 'Unavailable'
-            : 'Unknown';
+      badge.textContent = label;
       badge.style.background = '#fef9c3';
       badge.style.color = '#92400e';
     }
     if (message) {
-      message.textContent =
-        provider === 'disabled'
-          ? 'Stripe is not configured.'
-          : 'Stripe figures could not be confirmed.';
+      message.textContent = detail;
     }
-    setText('an-totalRevenue', 'N/A');
-    setText('an-monthRevenue', 'N/A');
-    setText('an-availableBalance', 'N/A');
+    ['an-totalRevenue', 'an-monthRevenue', 'an-availableBalance'].forEach(id => setText(id, 'N/A'));
     setText('an-activeSubs', '—');
+    setText('an-activeSubsLabel', 'Active subscriptions');
     setText(
       'an-totalRevenueNote',
-      provider === 'disabled' ? 'Stripe not configured' : 'Provider data unavailable'
+      provider === 'partial'
+        ? 'Provider report incomplete'
+        : provider === 'disabled'
+          ? 'Stripe not configured'
+          : 'Provider data unavailable'
     );
+    ['an-netRevenueNote', 'an-activeSubsNote', 'an-balanceNote'].forEach(id => setText(id, ''));
   }
 
   async function loadStripeRevenue() {
-    let provider = 'unknown';
     let stripeData = null;
     try {
       stripeData = await AdminShared.api('/api/admin/stripe-analytics');
     } catch {
-      provider = 'unavailable';
+      stripeData = { status: 'unavailable' };
     }
-
     const notice = document.getElementById('stripeNotice');
     const badge = document.getElementById('stripeStatusBadge');
     const message = document.getElementById('stripeStatusMsg');
     if (notice) {
       notice.style.display = '';
     }
-    updateRevenueLabel();
-
-    if (hasStripeFigures(stripeData)) {
+    const provider = window.AdminStripeReporting?.reportState(stripeData) || 'unknown';
+    if (provider === 'available') {
       showStripeFigures(stripeData, badge, message);
-      return 'available';
+    } else {
+      showUnavailableStripe(provider, badge, message);
     }
-    if (stripeData?.available === false && stripeData.status === 'not_configured') {
-      provider = 'disabled';
-    }
-    showUnavailableStripe(provider, badge, message);
     return provider;
   }
 
@@ -186,7 +191,9 @@
       }
       setText('an-mrr', formatGBP(data.revenue.mrr));
       if (provider !== 'available') {
-        setText('an-activeSubs', String(data.revenue.activeSubscriptions || 0));
+        setText('an-activeSubs', String(data.revenue.activeSubscriptions));
+        setText('an-activeSubsLabel', 'Active / trialling (local)');
+        setText('an-activeSubsNote', 'Local subscription records');
       }
       setText('an-churnRate', `${Number(data.churn.churnRate || 0).toFixed(1)}%`);
       return 'available';
