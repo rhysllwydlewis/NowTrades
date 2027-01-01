@@ -3,7 +3,7 @@
   let report = null;
   let pages = { referrals: 1, campaigns: 1, partners: 1 };
   let loadVersion = 0;
-  let searchTimer;
+  let searchTimer = null;
   const pageKinds = ['referrals', 'campaigns', 'partners'];
 
   function esc(value) {
@@ -221,19 +221,21 @@
     searchTimer = setTimeout(loadReport, 250);
   }
 
+  function bindPageControls(kind) {
+    document.getElementById(`pcr-${kind}-previous`).addEventListener('click', () => {
+      pages[kind]--;
+      loadReport();
+    });
+    document.getElementById(`pcr-${kind}-next`).addEventListener('click', () => {
+      pages[kind]++;
+      loadReport();
+    });
+  }
+
   function init() {
     document.getElementById('pcr-refresh')?.addEventListener('click', loadReport);
     document.getElementById('pcr-search')?.addEventListener('input', searchReport);
-    for (const kind of pageKinds) {
-      document.getElementById(`pcr-${kind}-previous`).addEventListener('click', () => {
-        pages[kind]--;
-        loadReport();
-      });
-      document.getElementById(`pcr-${kind}-next`).addEventListener('click', () => {
-        pages[kind]++;
-        loadReport();
-      });
-    }
+    pageKinds.forEach(bindPageControls);
     loadReport();
   }
 

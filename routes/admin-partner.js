@@ -103,11 +103,13 @@ function pointsForReferral(txnIndex, referral) {
 function qualificationFlags(txnIndex, referral) {
   return {
     packageQualified:
-      !!referral.packageQualified || hasReferralTxn(txnIndex, referral, 'PACKAGE_BONUS'),
+      Boolean(referral.packageQualified) || hasReferralTxn(txnIndex, referral, 'PACKAGE_BONUS'),
     subscriptionQualified:
-      !!referral.subscriptionQualified || hasReferralTxn(txnIndex, referral, 'SUBSCRIPTION_BONUS'),
+      Boolean(referral.subscriptionQualified) ||
+      hasReferralTxn(txnIndex, referral, 'SUBSCRIPTION_BONUS'),
     firstReviewQualified:
-      !!referral.firstReviewQualified || hasReferralTxn(txnIndex, referral, 'FIRST_REVIEW_BONUS'),
+      Boolean(referral.firstReviewQualified) ||
+      hasReferralTxn(txnIndex, referral, 'FIRST_REVIEW_BONUS'),
   };
 }
 
@@ -137,20 +139,19 @@ router.get('/', async (req, res) => {
     for (const partner of partners) {
       // Legacy records without a real stored ID are visible but read-only.
       // Do not invent an identity or group unrelated unlinked credits/referrals.
-      const p = partner;
-      const identityAvailable = typeof p.id === 'string' && p.id.trim().length > 0;
-      const user = usersById.get(p.userId);
-      const ledger = identityAvailable ? transactionsByPartner.get(p.id) || [] : null;
+      const identityAvailable = typeof partner.id === 'string' && partner.id.trim().length > 0;
+      const user = usersById.get(partner.userId);
+      const ledger = identityAvailable ? transactionsByPartner.get(partner.id) || [] : null;
       const balance = ledger ? partnerService.summariseBalance(ledger) : null;
-      const partnerReferrals = identityAvailable ? referralsByPartner.get(p.id) || [] : null;
+      const partnerReferrals = identityAvailable ? referralsByPartner.get(partner.id) || [] : null;
       enriched.push({
-        id: identityAvailable ? p.id : null,
+        id: identityAvailable ? partner.id : null,
         identityAvailable,
-        userId: p.userId,
-        refCode: p.refCode,
-        status: p.status,
-        createdAt: p.createdAt,
-        updatedAt: p.updatedAt ?? null,
+        userId: partner.userId,
+        refCode: partner.refCode,
+        status: partner.status,
+        createdAt: partner.createdAt,
+        updatedAt: partner.updatedAt ?? null,
         user: user ? { name: user.name, email: user.email, company: user.company } : null,
         credits: balance
           ? {
@@ -442,10 +443,10 @@ router.patch('/payout-requests/:ticketId/status', csrfProtection, async (req, re
         payoutValueGbp: ticket.payoutValueGbp || null,
       },
     });
-    res.json({ ok: true, status });
+    return res.json({ ok: true, status });
   } catch (err) {
     logger.error('Error updating payout ticket status:', err);
-    res.status(500).json({ error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -490,7 +491,7 @@ router.get('/:id', async (req, res) => {
     });
     const baseUrl = process.env.BASE_URL || 'https://nowtrades.com';
     const refLink = `${baseUrl}/auth?ref=${partner.refCode}&role=supplier`;
-    res.json({
+    return res.json({
       partner: {
         ...partner,
         refLink,
@@ -502,7 +503,7 @@ router.get('/:id', async (req, res) => {
     });
   } catch (err) {
     logger.error('Error fetching partner detail:', err);
-    res.status(500).json({ error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -583,7 +584,9 @@ router.patch('/:id/status', csrfProtection, async (req, res) => {
   } catch (err) {
     logger.error('Error updating partner status:', err);
     const status = [409, 503].includes(err.status) ? err.status : 500;
-    res.status(status).json({ error: status === 500 ? 'Internal server error' : err.message });
+    return res
+      .status(status)
+      .json({ error: status === 500 ? 'Internal server error' : err.message });
   }
 });
 
