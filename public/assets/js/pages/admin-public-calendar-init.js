@@ -270,18 +270,26 @@
       }
       button.disabled = true;
       try {
-        await api(`${API_BASE}/events/${encodeURIComponent(id)}`, 'DELETE', {});
+        const receipt = await api(`${API_BASE}/events/${encodeURIComponent(id)}`, 'DELETE', {
+          expectedUpdatedAt: event.updatedAt ?? null,
+        });
+        if (receipt?.ok !== true) {
+          throw new Error('Event deletion could not be confirmed.');
+        }
         showToast('Event deleted', 'success');
         await refreshAll();
       } catch (err) {
         showToast(err.message || 'Failed to delete event', 'error');
         button.disabled = false;
+        if (/changed/i.test(err.message)) {
+          await refreshAll();
+        }
       }
       return;
     }
     if (action === 'status') {
       const status = button.dataset.status;
-      const body = { status };
+      const body = { status, expectedUpdatedAt: event.updatedAt ?? null };
       if (status === 'cancelled') {
         const result = await AdminShared.showInputModal({
           title: 'Cancel event',
@@ -298,18 +306,32 @@
       }
       button.disabled = true;
       try {
-        await api(`${API_BASE}/events/${encodeURIComponent(id)}`, 'PUT', body);
+        const receipt = await api(`${API_BASE}/events/${encodeURIComponent(id)}`, 'PUT', body);
+        if (
+          receipt?.ok !== true ||
+          receipt.event?.id !== id ||
+          receipt.event.status !== status ||
+          !receipt.event.updatedAt
+        ) {
+          throw new Error('Event status could not be confirmed.');
+        }
         showToast(`Event moved to ${status.replace(/_/g, ' ')}`, 'success');
         await refreshAll();
       } catch (err) {
         showToast(err.message || 'Failed to update event', 'error');
         button.disabled = false;
+        if (/changed/i.test(err.message)) {
+          await refreshAll();
+        }
       }
     }
   }
 
   function openEventModal(event = null) {
     editingEvent = event;
+    document.getElementById('adminCalendarReviewLatest').hidden = true;
+    document.getElementById('adminCalendarLatestSummary').hidden = true;
+    document.getElementById('adminCalendarKeepDraft').hidden = true;
     modalTrigger = document.activeElement;
     document.getElementById('adminCalendarEventModalTitle').textContent = event
       ? 'Edit event'
@@ -394,16 +416,34 @@
     try {
       const body = eventFormBody();
       const wasEditing = Boolean(editingEvent);
-      if (editingEvent) {
-        await api(`${API_BASE}/events/${encodeURIComponent(editingEvent.id)}`, 'PUT', body);
-      } else {
-        await api(`${API_BASE}/events`, 'POST', body);
+      const original = editingEvent;
+      if (original) {
+        body.expectedUpdatedAt = original.updatedAt ?? null;
+      }
+      const receipt = original
+        ? await api(`${API_BASE}/events/${encodeURIComponent(original.id)}`, 'PUT', body)
+        : await api(`${API_BASE}/events`, 'POST', body);
+      if (
+        receipt?.ok !== true ||
+        !receipt.event?.id ||
+        (original && receipt.event.id !== original.id) ||
+        receipt.event.status !== body.status ||
+        typeof receipt.event.title !== 'string' ||
+        !receipt.event.title ||
+        !receipt.event.updatedAt
+      ) {
+        throw new Error('Event save could not be confirmed. Your draft is kept.');
       }
       closeEventModal();
       showToast(wasEditing ? 'Event updated' : 'Event created', 'success');
       await refreshAll();
     } catch (err) {
       errorEl.textContent = err.message || 'Failed to save event';
+      if (editingEvent && /changed/i.test(err.message)) {
+        errorEl.textContent +=
+          ' Your draft is kept. Review the current event before deciding again.';
+        document.getElementById('adminCalendarReviewLatest').hidden = false;
+      }
       errorEl.style.display = 'block';
     } finally {
       submitBtn.disabled = false;
@@ -411,9 +451,80 @@
     }
   }
 
+  async function reviewLatestEvent() {
+    const original = editingEvent;
+    if (!original) {
+      return;
+    }
+    const review = document.getElementById('adminCalendarReviewLatest');
+    const summary = document.getElementById('adminCalendarLatestSummary');
+    const keep = document.getElementById('adminCalendarKeepDraft');
+    review.disabled = true;
+    keep.hidden = true;
+    try {
+      const receipt = await api(`${API_BASE}/events/${encodeURIComponent(original.id)}`);
+      if (editingEvent !== original) {
+        return;
+      }
+      const latest = receipt.event;
+      if (
+        receipt.ok !== true ||
+        latest?.id !== original.id ||
+        !Object.hasOwn(latest, 'updatedAt')
+      ) {
+        throw new Error('Current event could not be confirmed.');
+      }
+      const fields = [
+        'title',
+        'status',
+        'startDate',
+        'endDate',
+        'eventType',
+        'venueName',
+        'townCity',
+        'county',
+        'postcode',
+        'priceType',
+        'ticketPrice',
+        'bookingRequired',
+        'externalBookingUrl',
+        'featuredImageUrl',
+        'description',
+        'cancelledReason',
+      ];
+      const changes = fields
+        .filter(key => (latest[key] ?? '') !== (original[key] ?? ''))
+        .map(key => `${key}: ${String(latest[key] ?? '—')}`);
+      summary.textContent = `Current saved changes: ${changes.length ? changes.join(' | ') : 'Revision changed; listed event fields are unchanged.'}`;
+      summary.hidden = false;
+      keep.hidden = false;
+      keep.onclick = () => {
+        if (editingEvent !== original) {
+          return;
+        }
+        editingEvent = latest;
+        summary.textContent = 'Latest revision selected. Review your retained draft before saving.';
+        keep.hidden = true;
+        review.hidden = true;
+        document.getElementById('adminCalendarEventFormError').style.display = 'none';
+      };
+    } catch (err) {
+      if (editingEvent === original) {
+        summary.textContent = err.message || 'Could not load current event.';
+        summary.hidden = false;
+      }
+    } finally {
+      review.disabled = false;
+    }
+  }
+
   async function handleRequestAction(button) {
     const id = button.dataset.id;
     const action = button.dataset.requestAction;
+    const request = requests.find(item => item.id === id);
+    if (!request) {
+      return;
+    }
     let reason = 'Approved for shared calendar publishing';
     if (action === 'reject') {
       const result = await AdminShared.showInputModal({
@@ -431,14 +542,33 @@
     }
     button.disabled = true;
     try {
-      await api(`${API_BASE}/publisher-requests/${encodeURIComponent(id)}/${action}`, 'POST', {
-        reason,
-      });
-      showToast(`Publishing request ${action === 'approve' ? 'approved' : 'rejected'}`, 'success');
+      const receipt = await api(
+        `${API_BASE}/publisher-requests/${encodeURIComponent(id)}/${action}`,
+        'POST',
+        {
+          reason,
+          expectedUpdatedAt: request.updatedAt ?? null,
+        }
+      );
+      const status = action === 'approve' ? 'approved' : 'rejected';
+      if (
+        receipt?.ok !== true ||
+        receipt.request?.id !== id ||
+        receipt.request.status !== status ||
+        typeof receipt.changed !== 'boolean' ||
+        typeof receipt.canPublish !== 'boolean'
+      ) {
+        throw new Error('Publishing decision could not be confirmed.');
+      }
+      showToast(
+        `${receipt.changed ? 'Publishing request' : 'Request already'} ${status}. Current permission: ${receipt.canPublish ? 'can publish' : 'read-only'}.`,
+        'success'
+      );
       await refreshAll();
     } catch (err) {
       showToast(err.message || 'Failed to update request', 'error');
       button.disabled = false;
+      await loadRequests();
     }
   }
 
@@ -541,6 +671,9 @@
       ?.addEventListener('change', handleApprovalToggle);
     document.getElementById('adminCalendarEventForm')?.addEventListener('submit', submitEventForm);
     document
+      .getElementById('adminCalendarReviewLatest')
+      ?.addEventListener('click', reviewLatestEvent);
+    document
       .getElementById('adminCalendarEventModalClose')
       ?.addEventListener('click', closeEventModal);
     document.getElementById('adminCalendarEventCancel')?.addEventListener('click', closeEventModal);
@@ -562,7 +695,7 @@
       }
       const focusable = [
         ...modal.querySelectorAll(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+          'button:not([disabled]):not([hidden]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
         ),
       ];
       const first = focusable[0];

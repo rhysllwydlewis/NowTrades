@@ -18,6 +18,7 @@ const {
 const catalogCache = require('../services/catalogCache');
 const { sanitiseText } = require('../utils/sanitise');
 const { approvalDecision } = require('../services/seoRecordLifecycle.util');
+const { canPublishPublicCalendar } = require('../utils/calendarPermissions');
 const {
   buildSupplierProGrantUpdate,
   buildSupplierProRevokeUpdate,
@@ -159,7 +160,8 @@ async function sendVerificationEmail(supplier, action, notes) {
 
   const config = statusConfig[action];
   if (!config) {
-    return;
+    // No provider call was attempted for an unsupported template action.
+    return 'not_sent';
   }
 
   // Build optional notes section safely — notes are plain text escaped by postmark.js
@@ -235,7 +237,7 @@ router.get('/suppliers', applyAuthRequired, applyRoleRequired('admin'), async (_
         proExpiresAt: s.proExpiresAt || null,
       }))
     );
-    res.json({ items });
+    return res.json({ items });
   } catch (error) {
     logger.error('Error reading suppliers for admin:', error);
     return res.status(500).json({ error: 'Internal server error' });
@@ -325,6 +327,31 @@ async function decideVerification(database, actor, id, action, notes, expectedRe
   }
   const approved = action === 'approve';
   const targetState = approved ? VERIFICATION_STATES.APPROVED : VERIFICATION_STATES.REJECTED;
+  const reason = validateVerificationRequest(supplier, approved, notes);
+  const currentState = normaliseState(supplier.verificationStatus, supplier.verified);
+  const sameState = currentState === targetState;
+  if (sameState && verificationFlagsCoherent(supplier, approved)) {
+    return { supplier, unchanged: true };
+  }
+  validateVerificationTransition(supplier, currentState, targetState, sameState, expectedRevision);
+  const updates = buildVerificationUpdates(supplier, actor, approved, targetState, sameState, reason);
+  const saved = await saveVerificationDecision(
+    supplier,
+    updates,
+    buildVerificationAudit(supplier, actor, approved, sameState, reason, updates),
+    database
+  );
+  if (!saved) {
+    throw decisionError(409, 'Trade verification changed. Reload and try again.');
+  }
+  return {
+    supplier: { ...supplier, ...updates },
+    unchanged: false,
+    ...(sameState ? { repaired: true } : {}),
+  };
+}
+
+function validateVerificationRequest(supplier, approved, notes) {
   if (approved) {
     const approval = approvalDecision(supplier);
     if (!approval.allowed) {
@@ -335,14 +362,16 @@ async function decideVerification(database, actor, id, action, notes, expectedRe
   if (!approved && !reason) {
     throw decisionError(400, 'A rejection reason is required');
   }
-  const currentState = normaliseState(supplier.verificationStatus, supplier.verified);
-  const sameState = currentState === targetState;
-  const coherentFlags = approved
-    ? supplier.approved === true && supplier.verified === true && supplier.rejected !== true
-    : supplier.approved === false && supplier.verified === false && supplier.rejected !== false;
-  if (sameState && coherentFlags) {
-    return { supplier, unchanged: true };
-  }
+  return reason;
+}
+
+function validateVerificationTransition(
+  supplier,
+  currentState,
+  targetState,
+  sameState,
+  expectedRevision
+) {
   if (expectedRevision !== undefined && (supplier.updatedAt ?? null) !== expectedRevision) {
     throw decisionError(409, 'Trade verification changed. Reload and try again.');
   }
@@ -350,22 +379,26 @@ async function decideVerification(database, actor, id, action, notes, expectedRe
   if (!sameState && !check.allowed) {
     throw decisionError(409, check.reason);
   }
+}
+
+function verificationFlagsCoherent(supplier, approved) {
+  return approved
+    ? supplier.approved === true && supplier.verified === true && supplier.rejected !== true
+    : supplier.approved === false && supplier.verified === false && supplier.rejected !== false;
+}
+
+function buildVerificationUpdates(supplier, actor, approved, targetState, sameState, reason) {
   const previousDate = Date.parse(supplier.updatedAt);
   const now = new Date(
     Math.max(Date.now(), Number.isFinite(previousDate) ? previousDate + 1 : 0)
   ).toISOString();
-  const updates = {
+  return {
     approved,
     verified: approved,
     rejected: !approved,
     verificationStatus: targetState,
-    verifiedAt: approved ? (sameState ? supplier.verifiedAt || now : now) : null,
-    verifiedBy: approved ? (sameState ? supplier.verifiedBy || actor.id : actor.id) : null,
-    verificationNotes: sameState
-      ? supplier.verificationNotes || ''
-      : approved
-        ? sanitiseText(reason || supplier.verificationNotes || '')
-        : reason,
+    ...verificationAttribution(supplier, actor, approved, sameState, now),
+    verificationNotes: verificationDecisionNotes(supplier, approved, sameState, reason),
     updatedAt: now,
     ...(approved || sameState
       ? {}
@@ -375,30 +408,34 @@ async function decideVerification(database, actor, id, action, notes, expectedRe
           verificationRejectionCount: (supplier.verificationRejectionCount || 0) + 1,
         }),
   };
-  const saved = await saveVerificationDecision(
-    supplier,
-    updates,
-    {
-      adminId: actor.id,
-      adminEmail: actor.email,
-      action: approved ? AUDIT_ACTIONS.SUPPLIER_APPROVED : AUDIT_ACTIONS.SUPPLIER_REJECTED,
-      targetType: 'supplier',
-      targetId: supplier.id,
-      details: sameState
-        ? { name: supplier.name, repairedLegacyFlags: true }
-        : approved
-          ? { name: supplier.name, notes: updates.verificationNotes }
-          : { name: supplier.name, reason },
-    },
-    database
-  );
-  if (!saved) {
-    throw decisionError(409, 'Trade verification changed. Reload and try again.');
-  }
+}
+
+function verificationAttribution(supplier, actor, approved, sameState, now) {
   return {
-    supplier: { ...supplier, ...updates },
-    unchanged: false,
-    ...(sameState ? { repaired: true } : {}),
+    verifiedAt: approved ? (sameState ? supplier.verifiedAt || now : now) : null,
+    verifiedBy: approved ? (sameState ? supplier.verifiedBy || actor.id : actor.id) : null,
+  };
+}
+
+function verificationDecisionNotes(supplier, approved, sameState, reason) {
+  if (sameState) {
+    return supplier.verificationNotes || '';
+  }
+  return approved ? sanitiseText(reason || supplier.verificationNotes || '') : reason;
+}
+
+function buildVerificationAudit(supplier, actor, approved, sameState, reason, updates) {
+  return {
+    adminId: actor.id,
+    adminEmail: actor.email,
+    action: approved ? AUDIT_ACTIONS.SUPPLIER_APPROVED : AUDIT_ACTIONS.SUPPLIER_REJECTED,
+    targetType: 'supplier',
+    targetId: supplier.id,
+    details: sameState
+      ? { name: supplier.name, repairedLegacyFlags: true }
+      : approved
+        ? { name: supplier.name, notes: updates.verificationNotes }
+        : { name: supplier.name, reason },
   };
 }
 
@@ -487,118 +524,145 @@ router.post(
 const MAX_BATCH_SIZE = 100;
 const MAIL_CONCURRENCY = 5;
 
+function batchRevisionMap(revisions, ids) {
+  const expectedRevisions = new Map();
+  if (revisions === undefined) {
+    return expectedRevisions;
+  }
+  if (
+    !Array.isArray(revisions) ||
+    revisions.length !== ids.length ||
+    revisions.some(
+      row =>
+        !row ||
+        !ids.includes(row.id) ||
+        (row.updatedAt !== null && typeof row.updatedAt !== 'string')
+    )
+  ) {
+    return null;
+  }
+  for (const row of revisions) {
+    expectedRevisions.set(row.id, row.updatedAt);
+  }
+  return expectedRevisions.size === ids.length ? expectedRevisions : null;
+}
+
+function validateVerificationBatch(body, action) {
+  const { supplierIds, approved, notes, revisions } = body || {};
+  if (
+    !Array.isArray(supplierIds) ||
+    !supplierIds.length ||
+    supplierIds.some(id => typeof id !== 'string' || !id.trim())
+  ) {
+    return { error: 'supplierIds must be a non-empty array of IDs' };
+  }
+  if (supplierIds.length > MAX_BATCH_SIZE) {
+    return { error: `Batch size cannot exceed ${MAX_BATCH_SIZE} items` };
+  }
+  if (action === 'approve' && approved !== undefined && approved !== true) {
+    return { error: 'Use the rejection action with a rejection reason' };
+  }
+  const reason = sanitiseText(notes);
+  if (action === 'reject' && !reason) {
+    return { error: 'A rejection reason is required' };
+  }
+  const ids = [...new Set(supplierIds)];
+  const expectedRevisions = batchRevisionMap(revisions, ids);
+  return expectedRevisions
+    ? { reason, ids, expectedRevisions }
+    : { error: 'Invalid batch revision snapshot' };
+}
+
+async function processVerificationBatch(database, actor, action, { ids, reason, expectedRevisions }) {
+  const results = [];
+  const pendingNotifications = [];
+  for (const id of ids) {
+    try {
+      const decision = await decideVerification(
+        database,
+        actor,
+        id,
+        action,
+        reason,
+        expectedRevisions.get(id)
+      );
+      const row = {
+        id,
+        name: decision.supplier.name || id,
+        decision: decision.unchanged ? 'unchanged' : 'saved',
+        notification: decision.unchanged || decision.repaired ? 'not_repeated' : 'unconfirmed',
+        ...(decision.repaired ? { repaired: true } : {}),
+      };
+      results.push(row);
+      if (!decision.unchanged) {
+        pendingNotifications.push({ decision, row });
+      }
+    } catch (error) {
+      logger.error('Error saving batch trade verification:', error);
+      const failure = safeDecisionError(error);
+      results.push({
+        id,
+        decision: 'failed',
+        notification: 'not_attempted',
+        error: failure.error,
+      });
+    }
+  }
+  return { results, pendingNotifications };
+}
+
+async function confirmVerificationNotifications(pendingNotifications, action) {
+  if (pendingNotifications.length) {
+    await invalidateVerificationCache();
+  }
+  // Await a bounded group of provider receipts, outside the database transaction.
+  for (let offset = 0; offset < pendingNotifications.length; offset += MAIL_CONCURRENCY) {
+    await Promise.all(
+      pendingNotifications
+        .slice(offset, offset + MAIL_CONCURRENCY)
+        .map(async ({ decision, row }) => {
+          try {
+            if (decision.repaired) {
+              row.notification = 'not_repeated';
+            } else if (!decision.supplier.email) {
+              row.notification = 'no_address';
+            } else if (String(process.env.EMAIL_ENABLED || 'false').toLowerCase() !== 'true') {
+              row.notification = 'not_sent';
+            } else {
+              row.notification = await notifyVerificationDecision(decision, action);
+            }
+          } catch (error) {
+            logger.warn('Verification notification unconfirmed', { error: error.message });
+          }
+        })
+    );
+  }
+}
+
 function bulkVerificationDecision(database, action) {
   return async (req, res) => {
-    const { supplierIds, approved, notes, revisions } = req.body || {};
-    if (
-      !Array.isArray(supplierIds) ||
-      !supplierIds.length ||
-      supplierIds.some(id => typeof id !== 'string' || !id.trim())
-    ) {
-      return res.status(400).json({ error: 'supplierIds must be a non-empty array of IDs' });
-    }
-    if (supplierIds.length > MAX_BATCH_SIZE) {
-      return res.status(400).json({ error: `Batch size cannot exceed ${MAX_BATCH_SIZE} items` });
-    }
-    if (action === 'approve' && approved !== undefined && approved !== true) {
-      return res.status(400).json({ error: 'Use the rejection action with a rejection reason' });
-    }
-    const reason = sanitiseText(notes);
-    if (action === 'reject' && !reason) {
-      return res.status(400).json({ error: 'A rejection reason is required' });
-    }
-    const ids = [...new Set(supplierIds)];
-    const expectedRevisions = new Map();
-    if (revisions !== undefined) {
-      if (
-        !Array.isArray(revisions) ||
-        revisions.length !== ids.length ||
-        revisions.some(
-          row =>
-            !row ||
-            !ids.includes(row.id) ||
-            (row.updatedAt !== null && typeof row.updatedAt !== 'string')
-        )
-      ) {
-        return res.status(400).json({ error: 'Invalid batch revision snapshot' });
-      }
-      for (const row of revisions) {
-        expectedRevisions.set(row.id, row.updatedAt);
-      }
-      if (expectedRevisions.size !== ids.length) {
-        return res.status(400).json({ error: 'Invalid batch revision snapshot' });
-      }
+    const batch = validateVerificationBatch(req.body, action);
+    if (batch.error) {
+      return res.status(400).json({ error: batch.error });
     }
     try {
       // Keep the existing whole-batch fixture/quarantine safeguard.
       if (action === 'approve') {
         const all = await database.read('suppliers');
         const blockedIds = all
-          .filter(row => ids.includes(row.id) && !approvalDecision(row).allowed)
+          .filter(row => batch.ids.includes(row.id) && !approvalDecision(row).allowed)
           .map(row => row.id);
         if (blockedIds.length) {
           return res.status(409).json({ error: 'Fixture approval blocked', blockedIds });
         }
       }
-      const results = [];
-      const pendingNotifications = [];
-      for (const id of ids) {
-        try {
-          const decision = await decideVerification(
-            database,
-            req.user,
-            id,
-            action,
-            reason,
-            expectedRevisions.get(id)
-          );
-          const row = {
-            id,
-            name: decision.supplier.name || id,
-            decision: decision.unchanged ? 'unchanged' : 'saved',
-            notification: decision.unchanged || decision.repaired ? 'not_repeated' : 'unconfirmed',
-            ...(decision.repaired ? { repaired: true } : {}),
-          };
-          results.push(row);
-          if (!decision.unchanged) {
-            pendingNotifications.push({ decision, row });
-          }
-        } catch (error) {
-          logger.error('Error saving batch trade verification:', error);
-          const failure = safeDecisionError(error);
-          results.push({
-            id,
-            decision: 'failed',
-            notification: 'not_attempted',
-            error: failure.error,
-          });
-        }
-      }
-      if (pendingNotifications.length) {
-        await invalidateVerificationCache();
-      }
-      // Await a bounded group of provider receipts, outside the database transaction.
-      for (let offset = 0; offset < pendingNotifications.length; offset += MAIL_CONCURRENCY) {
-        await Promise.all(
-          pendingNotifications
-            .slice(offset, offset + MAIL_CONCURRENCY)
-            .map(async ({ decision, row }) => {
-              try {
-                if (decision.repaired) {
-                  row.notification = 'not_repeated';
-                } else if (!decision.supplier.email) {
-                  row.notification = 'no_address';
-                } else if (String(process.env.EMAIL_ENABLED || 'false').toLowerCase() !== 'true') {
-                  row.notification = 'not_sent';
-                } else {
-                  row.notification = await notifyVerificationDecision(decision, action);
-                }
-              } catch (error) {
-                logger.warn('Verification notification unconfirmed', { error: error.message });
-              }
-            })
-        );
-      }
+      const { results, pendingNotifications } = await processVerificationBatch(
+        database,
+        req.user,
+        action,
+        batch
+      );
+      await confirmVerificationNotifications(pendingNotifications, action);
       const count = results.filter(row => row.decision === 'saved').length;
       const unchangedCount = results.filter(row => row.decision === 'unchanged').length;
       const failedCount = results.length - count - unchangedCount;
@@ -1251,44 +1315,118 @@ router.put(
   applyRoleRequired('admin'),
   applyCsrfProtection,
   async (req, res) => {
-    try {
-      const all = await dbUnified.read('suppliers');
-      const supplier = all.find(sup => sup.id === req.params.id);
-      if (!supplier) {
-        return res.status(404).json({ error: 'Supplier not found' });
-      }
-
-      const { override } = req.body;
-      if (override !== true && override !== false && override !== null) {
-        return res.status(400).json({
-          error: 'override must be true, false, or null',
+    const { override, expectedUpdatedAt, expectedOverride } = req.body || {};
+    const validOverride = value => value === true || value === false || value === null;
+    if (
+      !validOverride(override) ||
+      !validOverride(expectedOverride) ||
+      !Object.hasOwn(req.body || {}, 'expectedUpdatedAt') ||
+      (expectedUpdatedAt !== null && typeof expectedUpdatedAt !== 'string')
+    ) {
+      return res
+        .status(400)
+        .json({
+          error:
+            'A valid override and current displayed revision are required. Reload the trade details.',
         });
-      }
-
-      const now = new Date().toISOString();
-      await dbUnified.updateOne(
-        'suppliers',
-        { id: req.params.id },
-        { $set: { publicCalendarPublisherOverride: override, updatedAt: now } }
+    }
+    const strict = { throwOnError: true, requireCurrent: true };
+    const exact = value => (value === undefined ? { $exists: false } : value);
+    const normalizedOverride = supplier => supplier.publicCalendarPublisherOverride ?? null;
+    const receipt = (supplier, changed) => ({
+      ok: true,
+      changed,
+      supplierId: supplier.id,
+      publicCalendarPublisherOverride: normalizedOverride(supplier),
+      updatedAt: supplier.updatedAt ?? null,
+      canPublish: canPublishPublicCalendar(supplier),
+      defaultCanPublish: canPublishPublicCalendar({
+        ...supplier,
+        publicCalendarPublisherOverride: null,
+      }),
+    });
+    try {
+      const result = await dbUnified.withTransaction(
+        async () => {
+          const supplier = await dbUnified.findOne('suppliers', { id: req.params.id }, strict);
+          if (!supplier) {
+            return { status: 404, body: { error: 'Supplier not found' } };
+          }
+          const currentOverride = normalizedOverride(supplier);
+          if (
+            !validOverride(currentOverride) ||
+            expectedOverride !== currentOverride ||
+            expectedUpdatedAt !== (supplier.updatedAt ?? null)
+          ) {
+            return {
+              status: 409,
+              body: {
+                error:
+                  'Calendar publishing permission changed. Refresh the trade details before deciding again.',
+              },
+            };
+          }
+          if (currentOverride === override) {
+            return { status: 200, body: receipt(supplier, false) };
+          }
+          const now = new Date(
+            Math.max(Date.now(), (Date.parse(supplier.updatedAt) || 0) + 1)
+          ).toISOString();
+          const saved = await dbUnified.updateOne(
+            'suppliers',
+            {
+              id: supplier.id,
+              updatedAt: exact(supplier.updatedAt),
+              publicCalendarPublisherOverride: exact(supplier.publicCalendarPublisherOverride),
+            },
+            { $set: { publicCalendarPublisherOverride: override, updatedAt: now } },
+            strict
+          );
+          if (!saved) {
+            throw Object.assign(
+              new Error(
+                'Calendar override changed or could not be confirmed. Refresh the trade details.'
+              ),
+              { calendarOverrideConflict: true }
+            );
+          }
+          const confirmed = await dbUnified.findOne('suppliers', { id: supplier.id }, strict);
+          if (
+            !confirmed ||
+            confirmed.publicCalendarPublisherOverride !== override ||
+            confirmed.updatedAt !== now
+          ) {
+            throw new Error('Calendar override could not be confirmed');
+          }
+          const recorded = await auditLog({
+            adminId: req.user.id,
+            adminEmail: req.user.email,
+            action: 'SUPPLIER_CALENDAR_OVERRIDE_UPDATED',
+            targetType: 'supplier',
+            targetId: supplier.id,
+            details: {
+              name: supplier.name,
+              previousOverride: currentOverride,
+              override,
+              canPublish: canPublishPublicCalendar(confirmed),
+            },
+          });
+          if (!recorded) {
+            throw new Error('Calendar override audit could not be recorded');
+          }
+          return { status: 200, body: receipt(confirmed, true) };
+        },
+        { requireRollback: true, lockCollections: ['suppliers', 'audit_logs'] }
       );
-
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'SUPPLIER_CALENDAR_OVERRIDE_UPDATED',
-        targetType: 'supplier',
-        targetId: supplier.id,
-        details: { name: supplier.name, override },
-      });
-
-      return res.json({
-        ok: true,
-        supplierId: supplier.id,
-        publicCalendarPublisherOverride: override,
-      });
+      return res.status(result.status).json(result.body);
     } catch (error) {
+      if (error.calendarOverrideConflict) {
+        return res.status(409).json({ error: error.message });
+      }
       logger.error('Error updating calendar override:', error);
-      return res.status(500).json({ error: 'Failed to update calendar override' });
+      return res
+        .status(error.code === 'TRANSACTION_REQUIRED' ? 503 : 500)
+        .json({ error: 'Failed to update calendar override' });
     }
   }
 );

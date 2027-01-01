@@ -388,6 +388,45 @@ describe('calendar account and version continuity', () => {
     expect(response.status).toBe(400);
   });
 
+  it('lets staff create, edit, publish, unpublish, republish, cancel and delete a newly created event', async () => {
+    const route = '/api/public-calendar/events';
+    const created = await send('post', route, USERS.admin, {
+      ...NEW_EVENT,
+      status: 'pending_review',
+    });
+    expect(created.status).toBe(201);
+    let current = created.body.event;
+    const path = `${route}/${current.id}`;
+    for (const changes of [
+      { title: 'Updated open day' },
+      { status: 'published' },
+      { status: 'draft' },
+      { status: 'published' },
+      { status: 'cancelled', cancelledReason: 'Synthetic reason' },
+    ]) {
+      const response = await send('put', path, USERS.admin, {
+        ...changes,
+        expectedUpdatedAt: current.updatedAt,
+      });
+      expect(response.status).toBe(200);
+      expect(response.body.event).toMatchObject(changes);
+      expect(Date.parse(response.body.event.updatedAt)).toBeGreaterThan(
+        Date.parse(current.updatedAt)
+      );
+      current = response.body.event;
+    }
+    expect(
+      (await send('delete', path, USERS.admin, { expectedUpdatedAt: created.body.event.updatedAt }))
+        .status
+    ).toBe(409);
+    expect(
+      (await send('delete', path, USERS.admin, { expectedUpdatedAt: current.updatedAt })).status
+    ).toBe(200);
+    expect(
+      fakeDb.__store().public_calendar_events.find(row => row.id === current.id)
+    ).toBeUndefined();
+  });
+
   it('rejects a stale editor version after updating a legacy unversioned record', async () => {
     const current = await send('put', '/api/public-calendar/events/pce_own', USERS.planner, {
       title: 'Current title',
@@ -480,6 +519,131 @@ describe('publisher access request', () => {
       fakeDb.__store().suppliers.find(supplier => supplier.id === 's-photo')
         .publicCalendarPublisherOverride
     ).toBe(true);
+  });
+
+  it('decides a pending request once and reports a later deliberate revoke without regranting', async () => {
+    const created = await send(
+      'post',
+      '/api/public-calendar/publisher-request',
+      USERS.photographer,
+      { reason: 'Trade demonstration' }
+    );
+    expect(created.status).toBe(201);
+    const row = created.body.request;
+    const path = `/api/public-calendar/publisher-requests/${row.id}`;
+    const stale = await send('post', `${path}/approve`, USERS.admin, { expectedUpdatedAt: 'old' });
+    expect(stale.status).toBe(409);
+    const first = await send('post', `${path}/approve`, USERS.admin, {
+      expectedUpdatedAt: row.updatedAt ?? null,
+      reason: 'Accepted',
+    });
+    expect(first.body).toMatchObject({
+      changed: true,
+      canPublish: true,
+      request: { status: 'approved', adminReason: 'Accepted' },
+    });
+    const grant = fakeDb.__store().suppliers.find(s => s.id === 's-photo');
+    grant.publicCalendarPublisherOverride = false; // separate deliberate revoke fixture
+    const replay = await send('post', `${path}/approve`, USERS.admin, {
+      expectedUpdatedAt: row.updatedAt ?? null,
+      reason: 'Different reason',
+    });
+    expect(replay.status).toBe(200);
+    expect(replay.body).toMatchObject({
+      changed: false,
+      canPublish: false,
+      request: { status: 'approved', adminReason: 'Accepted' },
+    });
+    const opposite = await send('post', `${path}/reject`, USERS.admin, {});
+    expect(opposite.status).toBe(409);
+    expect(opposite.body).toMatchObject({ canPublish: false, request: { status: 'approved' } });
+    expect(
+      fakeDb.__store().suppliers.find(s => s.id === 's-photo').publicCalendarPublisherOverride
+    ).toBe(false);
+    const supplier = await send(
+      'get',
+      '/api/public-calendar/publisher-request',
+      USERS.photographer
+    );
+    expect(supplier.body).toMatchObject({
+      canPublish: false,
+      requests: [expect.objectContaining({ status: 'approved' })],
+    });
+  });
+
+  it('commits calendar override and audit together; no-op, stale, missing and failed writes do not claim a new change', async () => {
+    const route = require('../../routes/supplier-admin');
+    fakeDb.uid = jest.fn(prefix => `${prefix}_fixture_${fakeDb.uid.mock.calls.length}`);
+    const pass = (_req, _res, next) => next();
+    route.initializeDependencies({
+      dbUnified: fakeDb,
+      authRequired: (req, _res, next) => {
+        req.user = USERS.admin;
+        next();
+      },
+      roleRequired: () => pass,
+      csrfProtection: pass,
+      supplierIsProActive: () => false,
+      AI_ENABLED: false,
+    });
+    const app = express();
+    app.use(express.json());
+    app.use('/api/admin', route);
+    const call = (body, id = 's-photo') =>
+      request(app).put(`/api/admin/suppliers/${id}/calendar-override`).send(body);
+    const enabled = await call({ override: true, expectedOverride: null, expectedUpdatedAt: null });
+    expect(enabled.status).toBe(200);
+    expect(enabled.body).toMatchObject({
+      ok: true,
+      changed: true,
+      canPublish: true,
+      defaultCanPublish: false,
+      publicCalendarPublisherOverride: true,
+    });
+    expect(fakeDb.__store().audit_logs).toHaveLength(1);
+    const noChange = await call({
+      override: true,
+      expectedOverride: true,
+      expectedUpdatedAt: enabled.body.updatedAt,
+    });
+    expect(noChange.body).toMatchObject({ changed: false, canPublish: true });
+    expect(fakeDb.__store().audit_logs).toHaveLength(1);
+    expect(
+      (await call({ override: false, expectedOverride: null, expectedUpdatedAt: null })).status
+    ).toBe(409);
+    expect(
+      (await call({ override: false, expectedOverride: null, expectedUpdatedAt: null }, 'missing'))
+        .status
+    ).toBe(404);
+    fakeDb.__failOn('audit_logs');
+    const failed = await call({
+      override: false,
+      expectedOverride: true,
+      expectedUpdatedAt: enabled.body.updatedAt,
+    });
+    expect(failed.status).toBe(500);
+    fakeDb.__failOn();
+    expect(fakeDb.__store().suppliers.find(s => s.id === 's-photo')).toMatchObject({
+      publicCalendarPublisherOverride: true,
+      updatedAt: enabled.body.updatedAt,
+    });
+    const disabled = await call({
+      override: false,
+      expectedOverride: true,
+      expectedUpdatedAt: enabled.body.updatedAt,
+    });
+    expect(disabled.body).toMatchObject({ changed: true, canPublish: false });
+    const cleared = await call({
+      override: null,
+      expectedOverride: false,
+      expectedUpdatedAt: disabled.body.updatedAt,
+    });
+    expect(cleared.body).toMatchObject({
+      changed: true,
+      canPublish: false,
+      publicCalendarPublisherOverride: null,
+    });
+    expect(fakeDb.__store().audit_logs).toHaveLength(3);
   });
 
   it('rolls back a publisher approval if the supplier grant fails', async () => {
