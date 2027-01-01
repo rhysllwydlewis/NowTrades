@@ -289,6 +289,8 @@ jobs:
         run: >-
           npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js
           --project=chromium --output=test-results/admin-confirmation-layout
+      - name: Verify payment availability and active-tab refresh
+        run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
       - name: Verify pending and partial refunds in the Payments tab
         run: npx --no-install playwright test e2e/admin-payment-refund-receipts.spec.js --project=chromium
       - name: Verify selected cashout case privacy in Chromium
