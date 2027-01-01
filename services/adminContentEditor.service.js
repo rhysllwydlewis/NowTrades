@@ -3,6 +3,7 @@
 const { createHash, randomUUID } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const db = require('../db-unified');
+const { faqRows, faqDisplayFields, orderedFaqRows } = require('./publicFaq.service');
 const { auditLog } = require('../middleware/audit');
 const {
   PUBLIC_BANNER,
@@ -36,7 +37,10 @@ function revision(row, kind) {
   return `legacy-${digest([row.id, ...keys.map(key => item[key] ?? null)])}`;
 }
 function view(row, kind) {
-  return { ...(kind === 'faq' ? row : adminAnnouncement(row)), editRevision: revision(row, kind) };
+  return {
+    ...(kind === 'faq' ? { ...row, ...faqDisplayFields(row) } : adminAnnouncement(row)),
+    editRevision: revision(row, kind),
+  };
 }
 async function readContent() {
   const content = await db.read('content', STRICT);
@@ -45,13 +49,18 @@ async function readContent() {
   return content;
 }
 function items(content, kind) {
+  if (kind === 'faq') {
+    return faqRows(content);
+  }
   const rows = content[LIST[kind]];
   if (rows === undefined) return [];
   if (!Array.isArray(rows)) throw err(503, 'Content records are unavailable.');
   return rows;
 }
 async function list(kind) {
-  return items(await readContent(), kind).map(row => view(row, kind));
+  const content = await readContent();
+  const rows = kind === 'faq' ? orderedFaqRows(content) : items(content, kind);
+  return rows.map(row => view(row, kind));
 }
 async function detail(kind, id) {
   const row = items(await readContent(), kind).find(item => item.id === id);
@@ -105,7 +114,9 @@ function checkRevision(current, expected, kind) {
       'This item has changed. Your changes were not applied. Review the current version before retrying.'
     );
 }
-function buildEditedRow({ kind, current, changes, body, user, targetId, newRevision, now }) {
+function buildEditedRow({
+  kind, current, changes, body, user, targetId, newRevision, now, defaultOrder,
+}) {
   if (
     kind === 'announcement' &&
     changes.active === true &&
@@ -124,7 +135,7 @@ function buildEditedRow({ kind, current, changes, body, user, targetId, newRevis
   return {
     ...(current ||
       (kind === 'faq'
-        ? { category: 'General' }
+        ? { category: 'General', order: defaultOrder }
         : { type: 'info', active: false, visibility: PUBLIC_BANNER })),
     ...changes,
     ...(reviewed ? { visibility: PUBLIC_BANNER } : {}),
@@ -151,10 +162,18 @@ async function persistEditedRow({ kind, action, id, body, user, changes }) {
   const now = new Date().toISOString();
   const targetId = current?.id || `${kind}_${randomUUID()}`;
   const newRevision = randomUUID();
+  // Only new FAQ rows need a default order. Never normalize stored rows
+  // before revision hashing or readback.
+  const defaultOrder =
+    kind === 'faq' && action === 'create'
+      ? Math.min(100000, rows.reduce((max, item) => Math.max(max, faqDisplayFields(item).order), 0) + 1)
+      : undefined;
   const row =
     action === 'delete'
       ? null
-      : buildEditedRow({ kind, current, changes, body, user, targetId, newRevision, now });
+      : buildEditedRow({
+          kind, current, changes, body, user, targetId, newRevision, now, defaultOrder,
+        });
   const next = [...rows];
   if (action === 'delete') {
     next.splice(index, 1);

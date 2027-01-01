@@ -16,6 +16,8 @@ const {
   normaliseHomepageVersion,
 } = require('./homepage-manager');
 const { renderArticleDates } = require('../services/articleMetadata.service');
+const { readPublicFaqRows } = require('../services/publicFaq.service');
+const { renderFaqPage } = require('./public-faq-render');
 
 const { readHomepageSnapshot, renderHomepagePresentation } = require('./homepage-presentation');
 
@@ -634,6 +636,17 @@ function renderRequestContent(content, req, template) {
   return applyHomepagePresentation(responseContent, template);
 }
 
+async function renderCurrentFaq(content, res) {
+  try {
+    return renderFaqPage(content, await readPublicFaqRows());
+  } catch (error) {
+    logger.warn('Current FAQ content unavailable:', error.message);
+    res.status(503);
+    res.setHeader('X-Robots-Tag', 'noindex');
+    return renderFaqPage(content, [], true);
+  }
+}
+
 function templateMiddleware() {
   return async (req, res, next) => {
     if (req.method !== 'GET') {
@@ -654,7 +667,10 @@ function templateMiddleware() {
 
     try {
       const { content } = await getFile(filePath, requestPath, req);
-      const responseContent = renderRequestContent(content, req, template);
+      let responseContent = renderRequestContent(content, req, template);
+      if (requestPath === '/faq.html') {
+        responseContent = await renderCurrentFaq(responseContent, res);
+      }
 
       setHtmlNoStoreHeaders(res);
       if (isHomepagePreview) {

@@ -1,6 +1,6 @@
 (function () {
-  // Track current FAQ count for default order assignment
-  let faqCount = 0;
+  // Track the highest confirmed FAQ order for default placement.
+  let faqMaxOrder = 0;
   const audienceLabels = {
     all: 'All users',
     customers: 'Customers only',
@@ -367,16 +367,16 @@
 
   // Add FAQ
   document.getElementById('addFAQBtn').addEventListener('click', () => {
-    showFAQModal(null, faqCount);
+    showFAQModal(null, faqMaxOrder);
   });
 
-  function showFAQModal(faq = null, currentFaqCount = 0) {
+  function showFAQModal(faq = null, currentMaxOrder = 0) {
     const modal = document.createElement('div');
     modal.className = 'modal-overlay active';
     modal.style.cssText =
       'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;';
 
-    const defaultOrder = faq ? faq.order || 0 : currentFaqCount + 1;
+    const defaultOrder = faq ? faq.order || 0 : Math.min(100000, currentMaxOrder + 1);
 
     modal.innerHTML = `
       <div class="modal modal-medium">
@@ -456,14 +456,13 @@
       const container = document.getElementById('faqsList');
 
       if (!faqs || faqs.length === 0) {
+        faqMaxOrder = 0;
         container.innerHTML = '<p class="small">No FAQs yet. Click "Add FAQ" to create one.</p>';
         return;
       }
 
-      // Sort FAQs by order field
-      const sorted = [...faqs].sort((a, b) => (a.order || 0) - (b.order || 0));
-
-      container.innerHTML = sorted
+      // The server orders the same confirmed records for admin and public.
+      container.innerHTML = faqs
         .map(f => {
           const escapedId = AdminShared.escapeHtml(f.id);
           return `
@@ -497,8 +496,7 @@
         });
       });
 
-      // Update FAQ count for default order in new FAQs
-      faqCount = faqs.length;
+      faqMaxOrder = faqs.reduce((max, faq) => Math.max(max, faq.order || 0), 0);
     } catch {
       document.getElementById('faqsList').innerHTML =
         '<p class="small" style="color:#dc2626;">Failed to load FAQs</p>';
@@ -582,7 +580,7 @@
   window.editFAQ = async id => {
     try {
       const faq = await AdminShared.api(`/api/admin/content/faqs/${id}`);
-      showFAQModal(faq, faqCount);
+      showFAQModal(faq, faqMaxOrder);
     } catch (err) {
       AdminShared.showToast(`Failed to load FAQ: ${err.message}`, 'error');
     }

@@ -31,7 +31,10 @@ t(
     process.env.PGOPTIONS = '-c search_path=' + schema;
     const db = require('../../db-unified');
     const express = require('express');
-    const app = express().use(express.json()).use('/admin', require('../../routes/admin'));
+    const app = express()
+      .use(express.json())
+      .use('/admin', require('../../routes/admin'))
+      .use(require('../../utils/template-renderer').templateMiddleware());
     const req = require('supertest')(app);
     const base = '/admin/content/';
     const faq = base + 'faqs';
@@ -40,6 +43,13 @@ t(
     const B = { requestId: randomUUID(), message: 'Private test draft', active: false };
     try {
       await db.initializeDatabase();
+      const initial = (await req.get(faq).expect(200)).body;
+      expect(initial).toHaveLength(6);
+      expect((await req.get('/faq').expect(200)).text).toContain(
+        '<summary>' + initial[0].question + '</summary>'
+      );
+      await db.write('content', { faqs: [] });
+      expect((await req.get('/faq').expect(200)).text).toContain('No FAQs have been published');
       const results = await Promise.all([req.post(faq).send(A), req.post(notice).send(B)]);
       expect(results.map(r => r.status)).toEqual([200, 200]);
       const f = results[0].body.faq,
@@ -104,6 +114,65 @@ t(
       expect((await req.get(base + 'edit-receipts/' + failed.requestId)).status).toBe(404);
       expect(await db.count('audit_logs', {}, { throwOnError: true })).toBe(5);
       expect(await db.count('admin_content_edit_receipts', {}, { throwOnError: true })).toBe(5);
+
+      const early = (
+        await req
+          .post(faq)
+          .send({
+            requestId: randomUUID(),
+            question: 'Earlier question?',
+            answer: 'Earlier answer.',
+            category: 'Fixture',
+            order: 1,
+          })
+          .expect(200)
+      ).body.faq;
+      const later = (
+        await req
+          .post(faq)
+          .send({
+            requestId: randomUUID(),
+            question: 'Later question?',
+            answer: 'Later answer.',
+            category: 'Other',
+            order: 99,
+          })
+          .expect(200)
+      ).body.faq;
+      const saved = (await req.get(faq).expect(200)).body;
+      expect(saved.map(item => item.id)).toEqual([early.id, f.id, later.id]);
+
+      async function expectPublicOrder(expected) {
+        const html = (await req.get('/faq').expect(200)).text;
+        expect(
+          [...html.matchAll(/<summary>([^<]*)<\/summary>/g)]
+            .map(m => m[1])
+            .filter(title => expected.includes(title))
+        ).toEqual(expected);
+        const schema = JSON.parse(
+          html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]
+        );
+        expect(schema.mainEntity.map(item => item.name)).toEqual(expected);
+        expect(html).not.toContain('staff@example.invalid');
+      }
+      await expectPublicOrder(saved.map(item => item.question));
+      await req
+        .put(faq + '/' + later.id)
+        .send({ requestId: randomUUID(), expectedRevision: later.editRevision, order: 0 })
+        .expect(200);
+      const reordered = (await req.get(faq).expect(200)).body;
+      expect(reordered.map(row => row.id)).toEqual([later.id, early.id, f.id]);
+      await expectPublicOrder(reordered.map(item => item.question));
+      for (const row of reordered) {
+        await req
+          .delete(faq + '/' + row.id)
+          .send({ requestId: randomUUID(), expectedRevision: row.editRevision })
+          .expect(200);
+      }
+      expect((await req.get(faq).expect(200)).body).toEqual([]);
+      const emptied = (await req.get('/faq.html').expect(200)).text;
+      expect(emptied).toContain('No FAQs have been published');
+      expect(emptied).not.toContain('"FAQPage"');
     } finally {
       await require('../../db').close();
       try {
