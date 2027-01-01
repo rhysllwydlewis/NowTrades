@@ -204,3 +204,63 @@ for (const width of [320, 1440]) {
     expect(state.writes).toEqual([]);
   });
 }
+
+test('synthetic webhook receipts retain their displayed status and summary without a provider request', async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  await page.goto(origin + '/admin-debug?tab=webhooks');
+  await expect(page.getByRole('button', { name: 'Refresh results' })).toBeEnabled();
+  // This fixture returns prescribed local values directly; no test endpoint is called.
+  await page.evaluate(() => {
+    window.AdminShared.adminFetch = async () => {
+      if (window.fixtureWebhookReceipt instanceof Error) throw window.fixtureWebhookReceipt;
+      return window.fixtureWebhookReceipt;
+    };
+  });
+  const button = page.locator('#sc-test-webhooks-btn');
+  const result = page.locator('#sc-webhooks-result');
+  async function show(receipt) {
+    await page.evaluate(value => {
+      window.fixtureWebhookReceipt = value;
+    }, receipt);
+    await button.click();
+    await expect(button).toBeEnabled();
+  }
+  await show({
+    ok: false,
+    summary: { total: 4, configured: 3, passed: 1 },
+    results: [
+      { name: 'Fixture failed', configured: true, ok: false },
+      { name: 'Fixture skipped', configured: true, ok: null },
+      { name: 'Fixture passed', configured: true, ok: true },
+      { name: 'Fixture unconfigured', configured: false, ok: null },
+    ],
+  });
+  await expect(result).toContainText('1 / 3 configured webhooks passed — 1 not configured');
+  for (const [name, status] of [
+    ['Fixture failed', 'Failed'],
+    ['Fixture skipped', 'Skipped'],
+    ['Fixture passed', 'OK'],
+    ['Fixture unconfigured', 'Not configured'],
+  ]) {
+    await expect(
+      result
+        .getByRole('row')
+        .filter({ hasText: name })
+        .getByRole('cell', { name: status, exact: true })
+    ).toBeVisible();
+  }
+  await show({ ok: true, summary: { total: 2, configured: 0, passed: 0 }, results: [] });
+  await expect(result).toContainText('No webhooks configured (2 integrations in catalog)');
+  await show({ ok: true, summary: { total: 2, configured: 1, passed: 1 }, results: [] });
+  await expect(result).toContainText('All 1 configured webhook passed (1 not configured)');
+  await page.evaluate(() => {
+    window.fixtureWebhookReceipt = new Error('Synthetic unavailable');
+  });
+  await button.click();
+  await expect(result).toContainText('Synthetic unavailable');
+  await expect(button).toBeEnabled();
+  expect(state.writes).toEqual([]);
+  expect(state.jobReads).toBe(0);
+});

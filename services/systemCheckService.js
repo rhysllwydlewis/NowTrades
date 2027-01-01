@@ -488,7 +488,7 @@ async function checkApiBody(name, res) {
   ) {
     return { error: 'Expected a JSON response.' };
   }
-  let body;
+  let body = null;
   try {
     body = await res.json();
   } catch (err) {
@@ -508,6 +508,22 @@ async function checkApiBody(name, res) {
     details: status ? { status } : {},
     warning: name === 'health-api' && status !== 'ok' ? `Application status: ${status}` : null,
   };
+}
+
+// Describe the already-observed redirect; this does not perform another request.
+function redirectWarning(wasRedirected, finalUrl, redirectAuthExpected) {
+  const redirectedToAuth =
+    wasRedirected &&
+    finalUrl !== null &&
+    (finalUrl.includes('/auth') || finalUrl.includes('/login'));
+
+  if (redirectAuthExpected && redirectedToAuth) {
+    return 'Auth redirect (unauthenticated — use admin-health-api for confirmed admin health)';
+  }
+  if (wasRedirected && redirectedToAuth && !redirectAuthExpected) {
+    return `Unexpected auth redirect to: ${String(finalUrl).slice(0, 128)}`;
+  }
+  return null;
 }
 
 /**
@@ -541,20 +557,7 @@ async function runCheck(check) {
     // page was auth-gated. Capture this for transparency without marking as fail.
     const wasRedirected = res.redirected === true;
     const finalUrl = wasRedirected ? res.url || null : null;
-    const redirectedToAuth =
-      wasRedirected &&
-      finalUrl !== null &&
-      (finalUrl.includes('/auth') || finalUrl.includes('/login'));
-
-    // Build a human-readable warning for admin page checks that redirected to auth.
-    // These checks still pass (redirect to /auth means routing is working), but we
-    // note they are not a definitive confirmation that the page renders for admins.
-    let warning = null;
-    if (redirectAuthExpected && redirectedToAuth) {
-      warning = 'Auth redirect (unauthenticated — use admin-health-api for confirmed admin health)';
-    } else if (wasRedirected && redirectedToAuth && !redirectAuthExpected) {
-      warning = `Unexpected auth redirect to: ${String(finalUrl).slice(0, 128)}`;
-    }
+    let warning = redirectWarning(wasRedirected, finalUrl, redirectAuthExpected);
 
     let error = expectedStatus ? null : `HTTP ${statusCode}`;
     let details = {};

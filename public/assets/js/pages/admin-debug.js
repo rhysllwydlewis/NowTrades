@@ -328,6 +328,23 @@
     'api-auth': 'Auth-Required APIs',
   };
 
+  function coverageResultHtml(checkResult, result) {
+    if (!checkResult) {
+      return '<span class="sc-check-untested">Not yet tested</span>';
+    }
+    if (!checkResult.ok) {
+      return result.note;
+    }
+    const codeStr =
+      checkResult.statusCode !== null && checkResult.statusCode !== undefined
+        ? String(checkResult.statusCode)
+        : '—';
+    if (checkResult.warning) {
+      return `<span class="sc-check-warn" title="${escHtml(checkResult.warning)}">${escHtml(codeStr)} · ${fmtDuration(checkResult.durationMs)} · WARN</span>`;
+    }
+    return `<span class="sc-check-ok">${escHtml(codeStr)} · ${fmtDuration(checkResult.durationMs)}</span>`;
+  }
+
   function renderCoverage() {
     if (!coverageEl || _readState !== 'confirmed') {
       return;
@@ -355,12 +372,12 @@
         return item.type === 'api';
       }
       if (_activeFilter === 'fail') {
-        const r = resultMap[item.name];
-        return r && !r.ok;
+        const checkResult = resultMap[item.name];
+        return checkResult && !checkResult.ok;
       }
       if (_activeFilter === 'warn') {
-        const r = resultMap[item.name];
-        return r && r.ok && r.warning;
+        const checkResult = resultMap[item.name];
+        return checkResult?.ok && checkResult.warning;
       }
       if (_activeFilter === 'untested') {
         return !resultMap[item.name];
@@ -398,24 +415,11 @@
       const items = groups[grp];
       html += `<div class="sc-group-header">${label} <span style="font-weight:400;color:#566176;">(${items.length})</span></div>`;
       items.forEach(item => {
-        const r = resultMap[item.name];
-        const result = r ? presentResult(r) : null;
-        let resultHtml;
-        if (!r) {
-          resultHtml = `<span class="sc-check-untested">Not yet tested</span>`;
-        } else if (!r.ok) {
-          resultHtml = result.note;
-        } else if (r.warning) {
-          const codeStr =
-            r.statusCode !== null && r.statusCode !== undefined ? String(r.statusCode) : '—';
-          resultHtml = `<span class="sc-check-warn" title="${escHtml(r.warning)}">${escHtml(codeStr)} · ${fmtDuration(r.durationMs)} · WARN</span>`;
-        } else {
-          const codeStr =
-            r.statusCode !== null && r.statusCode !== undefined ? String(r.statusCode) : '—';
-          resultHtml = `<span class="sc-check-ok">${escHtml(codeStr)} · ${fmtDuration(r.durationMs)}</span>`;
-        }
+        const checkResult = resultMap[item.name];
+        const result = checkResult ? presentResult(checkResult) : null;
+        const resultHtml = coverageResultHtml(checkResult, result);
         html += `
-          <div class="sc-check-row${r && r.warning && r.ok ? ' sc-check-row--warn' : ''}">
+          <div class="sc-check-row${checkResult?.warning && checkResult.ok ? ' sc-check-row--warn' : ''}">
             <span class="sc-check-status" role="img" aria-label="${escHtml(result ? result.label : 'Untested')}">${result ? result.icon : ''}</span>
             <span class="sc-check-name">${escHtml(item.name)}</span>
             <span class="sc-check-path">${escHtml(item.path)}</span>
@@ -522,13 +526,14 @@
       }
       const exportedRun = _latestRun;
       const json = JSON.stringify(exportedRun, null, 2);
-      if (navigator.clipboard && navigator.clipboard.writeText) {
+      if (navigator.clipboard?.writeText) {
         navigator.clipboard
           .writeText(json)
           .then(() => {
             copyBtn.textContent = 'Copied!';
             setTimeout(() => {
-              copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Copy JSON`;
+              copyBtn.innerHTML =
+                '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Copy JSON';
             }, 2000);
           })
           .catch(() => {
@@ -545,12 +550,12 @@
   function downloadJson(json) {
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `system-check-run-${Date.now()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    const downloadLink = document.createElement('a');
+    downloadLink.href = url;
+    downloadLink.download = `system-check-run-${Date.now()}.json`;
+    document.body.appendChild(downloadLink);
+    downloadLink.click();
+    document.body.removeChild(downloadLink);
     URL.revokeObjectURL(url);
   }
 
@@ -723,7 +728,7 @@
         !confirmed
       );
     } catch (err) {
-      const status = err && err.status;
+      const status = err?.status;
       if (status === 409) {
         setRunStatus('A run is already in progress — please wait and refresh.', true);
       } else if (status === 403) {
@@ -994,6 +999,18 @@
     unconfigured: '',
   };
 
+  function webhookSummaryText(summary, allOk, unconfiguredCount) {
+    if (allOk && summary && summary.configured === 0) {
+      return `No webhooks configured (${summary.total} integration${summary.total !== 1 ? 's' : ''} in catalog)`;
+    }
+    if (allOk) {
+      const suffix = unconfiguredCount > 0 ? ` (${unconfiguredCount} not configured)` : '';
+      return `✓ All ${summary.configured} configured webhook${summary.configured !== 1 ? 's' : ''} passed${suffix}`;
+    }
+    const suffix = unconfiguredCount > 0 ? ` — ${unconfiguredCount} not configured` : '';
+    return `${summary.passed} / ${summary.configured} configured webhook${summary.configured !== 1 ? 's' : ''} passed${suffix}`;
+  }
+
   /**
    * Render the webhook test results into #sc-webhooks-result.
    * @param {Array} results - Array of { name, label, path, configured, ok, status, details } objects.
@@ -1008,7 +1025,8 @@
 
     const rows = results
       .map(r => {
-        let icon, statusLabel;
+        let icon = WEBHOOK_ICONS.pass;
+        let statusLabel = 'OK';
         if (!r.configured) {
           icon = WEBHOOK_ICONS.unconfigured;
           statusLabel = 'Not configured';
@@ -1018,9 +1036,6 @@
         } else if (r.ok === null) {
           icon = WEBHOOK_ICONS.warn;
           statusLabel = 'Skipped';
-        } else {
-          icon = WEBHOOK_ICONS.pass;
-          statusLabel = 'OK';
         }
 
         // Prefer label over name; show path as a hint when available
@@ -1048,20 +1063,7 @@
       summary && summary.total !== null && summary.configured !== null
         ? summary.total - summary.configured
         : 0;
-    let summaryText;
-    if (allOk && summary && summary.configured === 0) {
-      summaryText = `No webhooks configured (${summary.total} integration${summary.total !== 1 ? 's' : ''} in catalog)`;
-    } else if (allOk) {
-      summaryText = `✓ All ${summary.configured} configured webhook${summary.configured !== 1 ? 's' : ''} passed`;
-      if (unconfiguredCount > 0) {
-        summaryText += ` (${unconfiguredCount} not configured)`;
-      }
-    } else {
-      summaryText = `${summary.passed} / ${summary.configured} configured webhook${summary.configured !== 1 ? 's' : ''} passed`;
-      if (unconfiguredCount > 0) {
-        summaryText += ` — ${unconfiguredCount} not configured`;
-      }
-    }
+    const summaryText = webhookSummaryText(summary, allOk, unconfiguredCount);
 
     el.innerHTML = `
       <div class="sc-info-banner ${summaryClass}" role="status" style="margin-bottom:1rem;">
@@ -1112,12 +1114,13 @@
       } catch (err) {
         if (resultEl) {
           // Produce a friendly message; avoid secondary TypeError if err.message is empty
-          const msg = err && err.message ? err.message : 'Webhook test failed — please try again.';
+          const msg = err?.message || 'Webhook test failed — please try again.';
           resultEl.innerHTML = `<div class="sc-info-banner sc-info-banner--error" role="alert">⚠︎ ${escHtml(msg)}</div>`;
         }
       } finally {
         btn.disabled = false;
-        btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Test All Webhooks`;
+        btn.innerHTML =
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Test All Webhooks';
       }
     });
   }
