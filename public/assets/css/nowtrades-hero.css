@@ -106,6 +106,7 @@
   --icon: 1.65vw;
   --inset: 1.01vw;
   --submit: 11.4vw;
+  --field-size: max(.625rem, 1.16vw);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) var(--submit);
   gap: 0;
@@ -113,7 +114,7 @@
   margin: 0;
   padding: .54vw;
   color: var(--hero-ink);
-  font: 700 max(.625rem, 1.16vw)/1.22 NTInter, Arial, sans-serif;
+  font: 700 var(--field-size)/1.22 NTInter, Arial, sans-serif;
   letter-spacing: -.035vw;
   background: white;
   border: 0;
@@ -137,6 +138,7 @@
   width: 1px;
   background: #c9d0d6;
 }
+.nt-hero-controls [role='status'],
 #nt-search label span {
   position: absolute;
   width: 1px;
@@ -183,6 +185,7 @@
 #nt-search input::placeholder {
   color: inherit;
   opacity: 1;
+  font-size: var(--field-size);
 }
 .nt-home #nt-search button {
   grid-column: auto;
@@ -338,7 +341,7 @@
     min-height: 12vw;
     border-radius: 2vw;
     padding: 1.2vw;
-    font-size: max(.5625rem, 2.48vw);
+    --field-size: max(.5625rem, 2.48vw);
     letter-spacing: -.075vw;
   }
   #nt-search label svg:last-child {
@@ -385,11 +388,23 @@
   }
 }
 
+/* Free space for long selections and the native clear button inside narrow fields. */
+@container (max-width: 23rem) {
+  #nt-search label:has(select option:checked:not([value=""])) svg:first-of-type,
+  #nt-search label:has(input:focus:not(:placeholder-shown)) svg {
+    display: none;
+  }
+  .nt-home #nt-search select:has(option:checked:not([value=""])),
+  .nt-home #nt-search input:focus:not(:placeholder-shown) {
+    padding-left: var(--inset);
+  }
+}
+
 /* Make room for enlarged system text. The art keeps its full aspect ratio. */
 @container (max-width: calc(22.5rem - 80px)) {
   .nt-home .nt-hero #nt-search {
     grid-template-columns: minmax(0, 1fr);
-    font-size: .75rem;
+    --field-size: .75rem;
     gap: .35rem;
   }
   .nt-home #nt-search label + label::before {
@@ -453,9 +468,11 @@
 
 @media (max-width: 768px) {
   /* Match the compact labels. Keep the active text input at the iOS zoom threshold. */
-  .nt-home #nt-search select,
-  .nt-home #nt-search input:not(:focus) {
-    font-size: inherit !important;
+  .nt-home #nt-search :is(select, input) {
+    font-size: var(--field-size) !important;
+  }
+  .nt-home #nt-search input:focus {
+    font-size: max(16px, var(--field-size)) !important;
   }
 }
 

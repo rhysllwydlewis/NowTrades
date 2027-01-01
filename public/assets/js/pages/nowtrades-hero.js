@@ -23,11 +23,15 @@
     '10-plasterer',
   ];
   const [previous, toggle, next] = controls.querySelectorAll('button');
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  controls.append(status);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const saveData = navigator.connection?.saveData;
   let playing = !reduced.matches && !saveData;
   let visible = !('IntersectionObserver' in window);
   let current = 0;
+  let manualTarget = null;
   let timer = null;
   let generation = 0;
   let start = null;
@@ -50,18 +54,29 @@
     return { index, image };
   }
 
+  function stepFrom(index, direction) {
+    return (index + direction + scenes.length) % scenes.length;
+  }
+
   function schedule() {
     clearTimeout(timer);
-    if (canRotate()) {
+    if (canRotate() && manualTarget === null) {
       // Keep at most one upcoming panel in memory and give the LCP image priority.
       timer = setTimeout(() => {
-        warmed = load((current + 1) % scenes.length);
-        timer = setTimeout(() => advance(1, true), 2000);
+        const index = stepFrom(current, 1);
+        if (warmed?.index !== index) {
+          warmed = load(index);
+        }
+        timer = setTimeout(() => advance(1, 'autoplay'), 2000);
       }, 3500);
     }
   }
 
   function setPlaying(value) {
+    if (playing && !value && manualTarget === null) {
+      generation++;
+      transition?.finish();
+    }
     playing = value;
     toggle.setAttribute('aria-label', playing ? 'Pause slideshow' : 'Play slideshow');
     toggle.classList.toggle('is-paused', !playing);
@@ -97,32 +112,60 @@
     }
   }
 
-  async function advance(direction, automatic = false) {
-    if (!automatic) {
+  async function decodePanel(image) {
+    // A stalled request must not leave the slideshow waiting indefinitely.
+    let deadline = null;
+    const timeout = new Promise((_, reject) => {
+      deadline = setTimeout(() => reject(new Error('Trade image timed out')), 10000);
+    });
+    try {
+      await Promise.race([image.decode(), timeout]);
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+
+  async function advance(direction, reason = 'manual') {
+    // Count every press, including taps received while an earlier panel is decoding.
+    let index = stepFrom(manualTarget ?? current, direction);
+    if (reason === 'manual') {
       setPlaying(false);
+      manualTarget = index;
     }
     const request = ++generation;
-    for (let step = 1; step < scenes.length; step++) {
-      const index = (current + step * direction + scenes.length) % scenes.length;
+    const stale = () => request !== generation || (reason === 'autoplay' && !canRotate());
+    if (index === current) {
+      manualTarget = null;
+      return;
+    }
+    while (index !== current) {
       const { image } = warmed?.index === index ? warmed : load(index);
       warmed = null;
       try {
-        await image.decode();
+        await decodePanel(image);
       } catch {
-        if (request !== generation || (automatic && !canRotate())) {
+        if (stale()) {
           return;
         }
+        index = stepFrom(index, direction);
         continue;
       }
-      if (request !== generation || (automatic && !canRotate())) {
+      if (stale()) {
         return;
       }
       current = index;
+      manualTarget = null;
       reveal(image, direction);
+      // The artwork is decorative. Announce button and swipe results, never autoplay.
+      if (reason === 'manual') {
+        const trade = scenes[current].split('-')[1];
+        status.textContent = `Image ${current + 1} of ${scenes.length}, ${trade}`;
+      }
       schedule();
       return;
     }
     // Keep the last good frame if the network goes away.
+    manualTarget = null;
     setPlaying(false);
   }
 
@@ -137,6 +180,9 @@
   });
   art.addEventListener('pointerdown', event => {
     start = event.isPrimary ? event : null;
+  });
+  art.addEventListener('pointercancel', () => {
+    start = null;
   });
   art.addEventListener('pointerup', event => {
     if (start?.pointerId !== event.pointerId) {
@@ -167,9 +213,15 @@
   }
   controls.hidden = false;
   setPlaying(playing);
+
+  function recoverFirst() {
+    if (current === 0 && manualTarget === null && first.isConnected) {
+      advance(1, 'recovery');
+    }
+  }
   if (!first.complete) {
-    first.addEventListener('error', () => advance(1), { once: true });
+    first.addEventListener('error', recoverFirst, { once: true });
   } else if (!first.naturalWidth) {
-    advance(1);
+    recoverFirst();
   }
 })();

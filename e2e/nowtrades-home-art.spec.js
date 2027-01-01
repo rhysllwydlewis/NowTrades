@@ -375,24 +375,50 @@ for (const width of [320, 390, 720, 721, 768, 1280, 1440, 1920]) {
     } else {
       expect(form.x + form.width).toBeLessThan(box.x + box.width * 0.02);
     }
-    const labelsFit = () =>
-      page.locator('#nt-search label').evaluateAll(labels =>
-        labels.every(label => {
+    const checkLabels = async () => {
+      const metrics = await page.locator('#nt-search label').evaluateAll(async labels => {
+        await document.fonts.ready;
+        return labels.map(label => {
           const field = label.querySelector('select, input');
           const style = getComputedStyle(field);
-          const ctx = document.createElement('canvas').getContext('2d');
-          ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
-          ctx.letterSpacing = style.letterSpacing;
-          const text = field.placeholder || field.selectedOptions[0].text;
+          const face = field.matches(':placeholder-shown')
+            ? getComputedStyle(field, '::placeholder')
+            : style;
+          // Use the browser's layout engine with the actual placeholder or selection face.
+          const probe = document.createElement('span');
+          probe.style.cssText = 'position:fixed;visibility:hidden;white-space:pre;width:max-content';
+          for (const key of ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'fontStyle']) {
+            probe.style[key] = face[key];
+          }
+          probe.textContent = field.placeholder || field.selectedOptions[0].text;
+          document.body.append(probe);
+          const needed = probe.getBoundingClientRect().width;
+          probe.remove();
           const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-          return ctx.measureText(text).width <= field.clientWidth - padding + 1;
-        })
-      );
-    expect(await labelsFit()).toBe(true);
+          return { text: probe.textContent, needed, available: field.clientWidth - padding };
+        });
+      });
+      expect(metrics).toHaveLength(2);
+      for (const { text, needed, available } of metrics) {
+        expect(needed, text).toBeGreaterThan(0);
+        expect(needed, text).toBeLessThanOrEqual(available + 1);
+      }
+    };
+    await checkLabels();
+    const trade = page.locator('#nt-category');
+    const location = page.locator('#nt-location');
+    await trade.selectOption('Windows & Doors');
+    await location.focus();
+    await checkLabels();
+    await location.fill('SW1A 1AA');
+    expect(await location.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await location.fill('');
+    await location.blur();
+    await trade.selectOption('');
     await page.evaluate(() =>
       document.documentElement.style.setProperty('font-size', '200%', 'important')
     );
-    expect(await labelsFit()).toBe(true);
+    await checkLabels();
     const links = await page.locator('.nt-hero .nt-quick-search').boundingBox();
     const controls = await page.locator('.nt-hero-controls').boundingBox();
     expect(controls.y).toBeGreaterThanOrEqual(links.y + links.height);
@@ -445,3 +471,43 @@ test('trade slideshow skips unavailable artwork and preserves the active form', 
   await expect(page.locator('#nt-location')).toHaveValue('Plymouth');
   await expect(page.locator('#nt-category')).toHaveValue('Plumbing');
 });
+
+test('rapid slideshow actions honour the latest destination before decoding finishes', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const controls = page.locator('.nt-hero-controls');
+  const photo = page.locator('.nt-hero-art img');
+  const status = controls.getByRole('status');
+  // Dispatch in one task so that no intermediate decode can finish, even from cache.
+  await controls.evaluate(group => {
+    const [previous, , next] = group.querySelectorAll('button');
+    next.click();
+    next.click();
+    previous.click();
+    next.click();
+  });
+  await expect(photo).toHaveAttribute('src', /03-carpenter/);
+  await expect(status).toHaveText('Image 3 of 10, carpenter');
+  await controls.evaluate(group => {
+    const previous = group.querySelector('button');
+    previous.click();
+    previous.click();
+    previous.click();
+  });
+  await expect(photo).toHaveAttribute('src', /10-plasterer/);
+  await expect(status).toHaveText('Image 10 of 10, plasterer');
+});
+
+for (const motion of ['reduce', 'no-preference']) {
+  test(`trade slideshow preserves ${motion} after an initial image failure`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.route('**/trades-v3/01-electrician*.webp', route => route.abort());
+    await page.goto('/');
+    await expect(page.locator('.nt-hero-art img').last()).toHaveAttribute('src', /02-plumber/);
+    const name = motion === 'reduce' ? 'Play slideshow' : 'Pause slideshow';
+    await expect(page.getByRole('button', { name })).toBeVisible();
+    await expect(page.locator('.nt-hero-controls [role="status"]')).toBeEmpty();
+  });
+}
