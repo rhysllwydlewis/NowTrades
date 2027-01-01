@@ -924,3 +924,115 @@
   color: #566176;
   font-size: 0.85rem;
 }
+
+/* Compact task-based detail layout; retain native disclosure keyboard behaviour. */
+.supplier-header {
+  padding: clamp(0.75rem, 2vw, 1.25rem);
+  margin-bottom: 0.875rem;
+}
+.supplier-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.supplier-identity-main {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.supplier-header h1 {
+  font-size: clamp(1.25rem, 3vw, 1.875rem);
+  overflow-wrap: anywhere;
+}
+.supplier-identity > .btn {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.supplier-header .verification-actions {
+  margin-top: 0.75rem;
+}
+.supplier-header .verification-actions .btn {
+  min-height: 44px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.supplier-disclosure {
+  margin-top: 0.75rem;
+}
+.supplier-header .supplier-disclosure {
+  border-top: 1px solid #e8e5de;
+}
+.supplier-disclosure summary {
+  font-weight: 600;
+  cursor: pointer;
+  padding-block: 0.625rem;
+  overflow-wrap: anywhere;
+}
+.supplier-disclosure summary:focus-visible {
+  outline: 2px solid currentColor;
+}
+.supplier-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.5rem 1rem;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.supplier-meta-item {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.supplier-meta-item strong {
+  white-space: normal;
+}
+.supplier-meta-description {
+  grid-column: 1 / -1;
+}
+.supplier-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 0.75rem;
+}
+.supplier-overview-grid > *,
+.supplier-overview-grid .info-field,
+.supplier-plan-fields > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#overview .info-card {
+  margin-bottom: 0.75rem;
+  padding: clamp(0.75rem, 2vw, 1.25rem);
+}
+#overview .info-card h3 {
+  margin-bottom: 0.75rem;
+  font-size: 1.125rem;
+}
+#overview .info-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+}
+#overview .field-label {
+  color: #566176;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.supplier-disclosure-content {
+  padding-top: 0.75rem;
+}
+.supplier-plan-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+#overview .btn {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

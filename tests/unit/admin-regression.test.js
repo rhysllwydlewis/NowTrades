@@ -207,21 +207,31 @@ describe('Admin Regression — Route Error Resilience', () => {
 // ─── Navigation URL Consistency ──────────────────────────────────────────────
 
 describe('Admin Regression — Native admin overview navigation (canonical URLs)', () => {
+  it('keeps non-contextual destinations in All sections instead of duplicating its links on the dashboard', () => {
+    const navbar = fs.readFileSync(path.join(__dirname, '../../public/assets/js/admin-navbar.js'), 'utf8');
+    const moved = [
+      ['homepageChangesBtn', '/admin-homepage'],
+      ['adminSettingsBtn', '/admin-settings'],
+      ['contentManagementBtn', '/admin-content'],
+      ['mediaCenterBtn', '/admin-media'],
+      ['globalSearchBtn', '/admin-search'],
+      ['analyticsBtn', '/admin-analytics'],
+      ['emailCentreBtn', '/admin-emails'],
+    ];
+    for (const [id, href] of moved) {
+      expect(adminPage).not.toContain(`id="${id}"`);
+      expect(navbar).toContain(`href: '${href}'`);
+    }
+    expect(adminPage).not.toContain('id="reportsQueueBtn"');
+    expect(adminPage).toContain('href="/admin-moderation?tab=reports"');
+  });
   const expectedMappings = [
     ['userManagementBtn', '/admin-users', null],
     ['packageManagementBtn', '/admin-packages', null],
-    ['homepageChangesBtn', '/admin-homepage', null],
     ['supportTicketsBtn', '/admin-tickets', null],
     ['paymentsAnalyticsBtn', '/admin-analytics?tab=payments', null],
-    ['reportsQueueBtn', '/admin-moderation?tab=reports', null],
     ['eventsCalendarBtn', '/admin-public-calendar', null],
     ['auditLogBtn', '/admin-audit', null],
-    ['adminSettingsBtn', '/admin-settings', null],
-    ['contentManagementBtn', '/admin-content', null],
-    ['mediaCenterBtn', '/admin-media', null],
-    ['globalSearchBtn', '/admin-search', null],
-    ['analyticsBtn', '/admin-analytics', null],
-    ['emailCentreBtn', '/admin-emails', null],
     ['reviewPhotosBtn', '/admin-moderation?tab=photos', 'Review pending photos'],
     ['reviewReviewsBtn', '/admin-moderation?tab=reviews', 'Review pending reviews'],
     ['reviewReportsBtn', '/admin-moderation?tab=reports', 'Review content reports'],

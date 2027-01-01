@@ -17,6 +17,7 @@ function fixture() {
       return true;
     }),
     findOne: jest.fn(async () => ({ ...category })),
+    withTransaction: jest.fn(work => work()),
   };
   const image = { processAndSaveImage: jest.fn(async () => ({ optimized: '/synthetic.png' })) };
   router.initializeDependencies({

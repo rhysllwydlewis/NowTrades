@@ -99,6 +99,7 @@ for (const [name, actor] of [
     for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/admin');
+      await page.locator('#recentUsersSection > summary').click();
       const ordinary = page.locator('#users tr').filter({ hasText: customer.email });
       const peerRow = page.locator('#users tr').filter({ hasText: peer.email });
       const protectedOwner = page.locator('#users tr').filter({ hasText: owner.email });

@@ -16,19 +16,28 @@
     return AdminShared.formatDate(iso);
   }
 
+  const contextLabels = new Map([
+    ['package', 'Service'],
+    ['service', 'Service'],
+    ['supplier', 'Trade business'],
+    ['supplier_profile', 'Trade business'],
+    ['marketplace_listing', 'Marketplace listing'],
+    ['find_a_supplier', 'Find a trade business'],
+  ]);
+
   function contextChips(conv) {
-    const chips = [];
+    const labels = new Set();
     const ctx = conv.context || {};
     if (ctx.type) {
-      chips.push(`<span class="adh-chip">${escapeHtml(ctx.type)}</span>`);
+      labels.add(contextLabels.get(ctx.type) || String(ctx.type).replaceAll('_', ' '));
     }
     if (ctx.packageId) {
-      chips.push('<span class="adh-chip">package</span>');
+      labels.add('Service');
     }
     if (ctx.supplierId) {
-      chips.push('<span class="adh-chip">supplier</span>');
+      labels.add('Trade business');
     }
-    return chips.join('');
+    return Array.from(labels, label => `<span class="adh-chip">${escapeHtml(label)}</span>`).join('');
   }
 
   function participantNames(conv) {
@@ -203,6 +212,15 @@
       });
     }
 
-    loadConversations();
+    const disclosure = document.getElementById('messageModerationSection');
+    if (disclosure instanceof HTMLDetailsElement && !disclosure.open) {
+      disclosure.addEventListener('toggle', () => {
+        if (disclosure.open) {
+          loadConversations();
+        }
+      });
+    } else {
+      loadConversations();
+    }
   });
 })();

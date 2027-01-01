@@ -106,3 +106,49 @@ test('report queue loads summaries only and selected case opens bounded evidence
   );
   expect(cases).toEqual(['a', 'b']);
 });
+
+test('report deep link opens the exact case beyond the visible queue and handles a deleted case', async ({
+  page,
+}) => {
+  const requested = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/admin-moderation')
+      return route.fulfill({ path: 'public/admin-moderation.html', contentType: 'text/html' });
+    if (
+      scripts.includes(url.pathname) ||
+      (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
+    )
+      return route.fulfill({ path: `public${url.pathname}` });
+    if (url.pathname === '/api/admin/reports')
+      return route.fulfill({ json: { items: [], pagination: { total: 0, totalPages: 1 } } });
+    if (url.pathname === '/api/admin/reports/exact-case') {
+      requested.push('exact-case');
+      return route.fulfill({
+        json: {
+          report: {
+            id: 'exact-case',
+            type: 'review',
+            reason: 'other',
+            status: 'resolved',
+            details: 'Synthetic exact case',
+          },
+        },
+      });
+    }
+    if (url.pathname === '/api/admin/reports/deleted-case') {
+      requested.push('deleted-case');
+      return route.fulfill({ status: 404, json: { error: 'Report not found' } });
+    }
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(origin + '/admin-moderation?tab=reports&report=exact-case');
+  await expect(page.locator('#reportCaseBody')).toContainText('exact-case');
+  await expect(page.locator('#reportCaseBody')).toContainText('Synthetic exact case');
+  await expect(page.locator('#reportCaseBody')).toContainText('resolved');
+  await expect(page.locator('#reportsContainer')).toContainText('No reports found');
+  await page.goto(origin + '/admin-moderation?tab=reports&report=deleted-case');
+  await expect(page.locator('#reportCaseBody')).toContainText('Report not found');
+  expect(requested).toEqual(['exact-case', 'deleted-case']);
+});

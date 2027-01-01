@@ -279,3 +279,48 @@ test('active-service dashboard destination requests the active population and of
   await expect(page.getByText('Retired fixture', { exact: true })).toBeVisible();
   expect(requests).toEqual(['active', null]);
 });
+
+test('linked service opens its exact editor and distinguishes missing from unavailable records', async ({
+  page,
+}) => {
+  const supplier = { id: 'fixture-trade', name: 'Fixture trade' };
+  const row = {
+    id: 'exact-service',
+    supplierId: supplier.id,
+    title: 'Exact selected service',
+    approved: false,
+  };
+  let unavailable = false;
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/admin-packages')
+      return route.fulfill({ path: 'public/admin-packages.html', contentType: 'text/html' });
+    if (
+      scripts.includes(url.pathname) ||
+      (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
+    )
+      return route.fulfill({ path: `public${url.pathname}` });
+    if (url.pathname.endsWith('.js'))
+      return route.fulfill({ body: '', contentType: 'application/javascript' });
+    if (url.pathname === '/api/admin/packages')
+      return unavailable
+        ? route.fulfill({ status: 503, json: { error: 'Fixture unavailable' } })
+        : route.fulfill({ json: { items: [row] } });
+    if (url.pathname === '/api/admin/suppliers')
+      return route.fulfill({ json: { items: [supplier] } });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(origin + '/admin-packages?id=exact-service');
+  await expect(page.locator('#packageFormSection')).toBeVisible();
+  await expect(page.locator('#packageId')).toHaveValue(row.id);
+  await expect(page.locator('#packageTitle')).toHaveValue(row.title);
+  await expect(page.locator('#packageApproved')).not.toBeChecked();
+  await page.goto(origin + '/admin-packages?id=removed-service');
+  await expect(page.locator('#linkedServiceStatus')).toContainText('not found');
+  await expect(page.locator('#packageFormSection')).toBeHidden();
+  unavailable = true;
+  await page.goto(origin + '/admin-packages?id=exact-service');
+  await expect(page.locator('#linkedServiceStatus')).toContainText('could not be loaded');
+  await expect(page.locator('#packageFormSection')).toBeHidden();
+});

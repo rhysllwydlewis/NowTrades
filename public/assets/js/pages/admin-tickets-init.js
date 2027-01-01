@@ -453,11 +453,11 @@
       ticket.prioritySource === 'admin' ? 'Admin override' : 'Auto (account tier)';
 
     const modal = document.createElement('div');
-    modal.className = 'modal-overlay active';
+    modal.className = 'modal-overlay active admin-case-overlay';
     modal.innerHTML = `
       <div class="modal ticket-modal">
         <div class="modal-header">
-          <h3>Manage Ticket</h3>
+          <h3 id="ticketModalTitle">Manage Ticket</h3>
           <button class="ef-cta modal-close" type="button" aria-label="Close">&times;</button>
         </div>
         <div class="modal-body">
@@ -512,16 +512,7 @@
         return;
       }
       modal.remove();
-      document.removeEventListener('keydown', handleKeydown, true);
     };
-
-    function handleKeydown(event) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        close();
-      }
-    }
 
     modal.querySelector('.modal-close').addEventListener('click', close);
     modal.addEventListener('click', event => {
@@ -530,8 +521,15 @@
       }
     });
 
-    // Register Escape-key listener after all click-close paths are wired
-    document.addEventListener('keydown', handleKeydown, true);
+    window.EFModalA11y?.enhance(modal, {
+      labelledBy: 'ticketModalTitle',
+      containFocus: true,
+      onEscape: close,
+      restoreFocus: () =>
+        Array.from(document.querySelectorAll('#ticketsContainer [data-action="viewTicket"]')).find(
+          button => button.dataset.id === ticketId
+        ) || document.getElementById('ticketSearch'),
+    });
 
     const fields = {
       status: modal.querySelector('#ticketStatusSelect'),
@@ -1041,10 +1039,10 @@
     const responsesHtml = contactResponsesHtml(enquiry);
 
     const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay active';
+    overlay.className = 'modal-overlay active admin-case-overlay';
     overlay.id = 'contactManageModal';
     overlay.innerHTML = `
-      <div class="modal contact-modal ticket-modal" role="dialog" aria-modal="true" aria-labelledby="contactModalTitle">
+      <div class="modal contact-modal ticket-modal">
         <div class="modal-header">
           <div>
             <p class="ticket-modal__sender">From: ${escHtml(enquiry.senderName)} &lt;${escHtml(enquiry.senderEmail)}&gt;</p>
@@ -1090,7 +1088,6 @@
     `;
 
     document.body.appendChild(overlay);
-    overlay.querySelector('#closeContactModal').focus();
 
     let busy = false;
     let currentEnquiry = enquiry;
@@ -1130,16 +1127,16 @@
         return;
       }
       overlay.remove();
-      document.removeEventListener('keydown', handleContactKeydown, true);
     };
-    function handleContactKeydown(e) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        close();
-      }
-    }
-    document.addEventListener('keydown', handleContactKeydown, true);
+    window.EFModalA11y?.enhance(overlay, {
+      labelledBy: 'contactModalTitle',
+      containFocus: true,
+      onEscape: close,
+      restoreFocus: () =>
+        Array.from(document.querySelectorAll('[data-contact-manage]')).find(
+          button => button.dataset.contactManage === enquiry.id
+        ) || document.getElementById('tab-contacts'),
+    });
     overlay.querySelector('#cancelContactModal').addEventListener('click', close);
     overlay.querySelector('#closeContactModal').addEventListener('click', close);
     overlay.addEventListener('click', e => {

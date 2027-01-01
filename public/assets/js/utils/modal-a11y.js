@@ -9,6 +9,7 @@
  * the overlay is appended to `document.body`. Options:
  *   labelledBy    id of the element that labels the dialog
  *   lockScroll    stop the page behind the dialog scrolling while it is open
+ *   containFocus  constrain focus to visible, enabled controls in this dialog
  *   onEscape      called instead of removing the overlay outright, for dialogs
  *                 that animate or otherwise manage their own closing
  *   restoreFocus  returns the element to focus on close, for dialogs whose
@@ -79,9 +80,25 @@
     const openBefore = new Set(openDialogs());
     active.push(overlay);
 
-    const initialFocusable = overlay.querySelectorAll(FOCUSABLE_SELECTOR);
+    function focusableElements() {
+      const candidates = Array.from(overlay.querySelectorAll(FOCUSABLE_SELECTOR));
+      return options.containFocus
+        ? candidates.filter(
+            el =>
+              !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
+              el.getClientRects().length > 0
+          )
+        : candidates;
+    }
+
+    if (options.containFocus) {
+      overlay.tabIndex = -1;
+    }
+    const initialFocusable = focusableElements();
     if (initialFocusable.length > 0) {
       initialFocusable[0].focus();
+    } else if (options.containFocus) {
+      overlay.focus();
     }
 
     function handleKeydown(e) {
@@ -92,6 +109,9 @@
         return;
       }
       if (e.key === 'Escape') {
+        if (options.containFocus) {
+          e.preventDefault();
+        }
         e.stopPropagation();
         if (typeof options.onEscape === 'function') {
           options.onEscape();
@@ -100,12 +120,21 @@
         }
         return;
       }
-      const elements = overlay.querySelectorAll(FOCUSABLE_SELECTOR);
+      const elements = focusableElements();
       if (elements.length === 0) {
+        if (options.containFocus) {
+          e.preventDefault();
+          overlay.focus();
+        }
         return;
       }
       const first = elements[0];
       const last = elements[elements.length - 1];
+      if (options.containFocus && !elements.includes(document.activeElement)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+        return;
+      }
       if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
         last.focus();
@@ -124,11 +153,16 @@
       observer.disconnect();
       document.removeEventListener('keydown', handleKeydown, true);
       const index = active.indexOf(overlay);
+      const replacedByNewDialog =
+        index !== -1 && active.slice(index + 1).some(dialog => dialog.isConnected);
       if (index !== -1) {
         active.splice(index, 1);
       }
       if (options.lockScroll) {
         document.body.style.overflow = previousBodyOverflow;
+      }
+      if (options.containFocus && replacedByNewDialog) {
+        return;
       }
       const replacement =
         typeof options.restoreFocus === 'function' ? options.restoreFocus() : null;

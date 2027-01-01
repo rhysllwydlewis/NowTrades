@@ -198,6 +198,7 @@ jobs:
           tests/unit/homepage-guidance.test.js
           tests/unit/admin-homepage-upload-retirement.test.js
           tests/unit/admin-category-replacement-receipt.test.js
+          tests/unit/admin-category-identity.test.js
       - name: Verify location registry and editorial controls
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -282,6 +283,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-search-readability.spec.js e2e/admin-account-disclosure.spec.js --project=chromium
       - name: Verify responsive content, campaign and ticket sections
         run: npx --no-install playwright test e2e/admin-small-screen-sections.spec.js --project=chromium
+      - name: Verify admin overview hierarchy and eligible Exchange navigation
+        run: npx --no-install playwright test e2e/admin-dashboard-hierarchy.spec.js e2e/admin-exchange-priority-display.spec.js --project=chromium
       - name: Verify campaign receipt evidence in Email Centre
         run: npx --no-install playwright test e2e/admin-campaign-receipt-evidence.spec.js --project=chromium
       - name: Verify Email Centre provider event timeline and receipt times
@@ -312,7 +315,7 @@ jobs:
           npx playwright test e2e/profile-customization-theme-modes.spec.js --project=chromium
           --grep 'a phone user can click Save now'
       - name: Verify community moderation queue pagination in Chromium
-        run: npx --no-install playwright test e2e/admin-community-queue-pagination.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-community-queue-pagination.spec.js e2e/admin-community-tab-focus.spec.js --project=chromium
       - name: Verify community decision version and receipt in Chromium
         run: npx --no-install playwright test e2e/admin-community-decision-receipts.spec.js --project=chromium
       - name: Verify trade verification result UI
@@ -323,6 +326,8 @@ jobs:
         run: npx playwright test e2e/admin-debug-result-notes.spec.js e2e/admin-debug-workspace.spec.js --project=chromium
       - name: Verify scoped background job telemetry and persistent stale indicators
         run: npx --no-install playwright test e2e/admin-background-job-evidence.spec.js --project=chromium
+      - name: Verify responsive report, ticket and listing dialogs
+        run: npx --no-install playwright test e2e/admin-case-dialog-responsive.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
         run: >-
           npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js
@@ -444,6 +449,10 @@ jobs:
           tests/integration/admin-homepage-presentation-postgres.test.js
       - name: Verify reviewed homepage edits and upload archives on isolated PostgreSQL
         run: node --test --test-concurrency=1 scripts/neon-adapter/admin-homepage-version-acceptance.test.cjs scripts/neon-adapter/admin-homepage-upload-acceptance.test.cjs
+      - name: Verify retained category identity and catalogue links on isolated PostgreSQL
+        env:
+          ADMIN_CATEGORY_IDENTITY_TEST_POSTGRES: '1'
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/integration/admin-category-identity-postgres.test.js
       - name: Verify concurrent location editorial revisions on isolated PostgreSQL
         env:
           ADMIN_LOCATION_REVISION_TEST_POSTGRES: '1'

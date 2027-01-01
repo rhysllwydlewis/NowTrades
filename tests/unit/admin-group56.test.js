@@ -227,6 +227,27 @@ describe('GET /api/admin/search', () => {
     expect(first.body.results.reports.map(item => item.id)).toEqual(['r0', 'r1', 'r2']);
   });
 
+  it('projects stored service approval and status without inventing active state, and preserves actual ticket references', async () => {
+    mockStore.packages = [
+      { id: 'p-queued', title: 'Fixture queued', approved: false, status: 'pending' },
+      { id: 'p-reviewed', title: 'Fixture reviewed', approved: true },
+      { id: 'p-unknown', title: 'Fixture unknown' },
+    ];
+    mockStore.tickets = [
+      { ticketId: 'legacy-ticket', subject: 'Fixture legacy', status: 'closed' },
+      { subject: 'Fixture no reference' },
+    ];
+    const { body } = await request(app())
+      .get('/api/admin/search?q=fixture&types=packages,tickets')
+      .expect(200);
+    expect(body.results.packages).toEqual([
+      expect.objectContaining({ id: 'p-queued', approved: false, status: 'pending' }),
+      expect.objectContaining({ id: 'p-reviewed', approved: true, status: null }),
+      expect.objectContaining({ id: 'p-unknown', approved: null, status: null }),
+    ]);
+    expect(body.results.tickets.map(row => row.id)).toEqual(['legacy-ticket', null]);
+  });
+
   it('answers 500 rather than crashing when a collection cannot be read', async () => {
     require('../../db-unified').read.mockRejectedValueOnce(new Error('db down'));
     await request(app()).get('/api/admin/search?q=person').expect(500);

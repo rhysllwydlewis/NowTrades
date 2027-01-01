@@ -206,3 +206,86 @@ test('trade permission control displays confirmed state and preserves truthful f
   await expect(permission).toContainText('Auto (from category)');
   expect(count).toBe(4);
 });
+
+test('trade overview prioritises status and management actions while preserving long record details', async ({
+  page,
+}) => {
+  const id = 'trade-compact-fixture';
+  const name = 'Fixture-' + 'LongTradeName'.repeat(10);
+  const email = 'fixture@example.test';
+  const description = 'Long secondary description '.repeat(16);
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/admin-supplier-detail')
+      return route.fulfill({ path: 'public/admin-supplier-detail.html', contentType: 'text/html' });
+    if (
+      ['/assets/js/admin-shared.js', '/assets/js/pages/admin-supplier-detail-init.js'].includes(
+        url.pathname
+      ) ||
+      (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
+    )
+      return route.fulfill({ path: `public${url.pathname}` });
+    if (url.pathname.endsWith('.js'))
+      return route.fulfill({ body: '', contentType: 'application/javascript' });
+    if (url.pathname === '/api/admin/suppliers/' + id)
+      return route.fulfill({
+        json: {
+          supplier: {
+            id,
+            name,
+            email,
+            description,
+            description_short: description,
+            location: 'Cardiff',
+            category: 'Building',
+            website: 'https://example.test/' + 'long'.repeat(20),
+            verificationStatus: 'approved',
+            approved: true,
+            verified: true,
+            calendarPublishing: {
+              override: null,
+              defaultCanPublish: false,
+              canPublish: false,
+              updatedAt: null,
+            },
+          },
+        },
+      });
+    return route.fulfill({ json: { items: [], packages: [], photos: [], reviews: [] } });
+  });
+  await page.goto(origin + '/admin-supplier-detail?id=' + id);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+  await expect(page.locator('#supplierStatus')).toContainText('Listing Active');
+  await expect(page.locator('#editSupplierBtn')).toBeVisible();
+  await expect(page.locator('#approveBtn')).toBeDisabled();
+  await expect(page.locator('#suspendBtn')).toBeEnabled();
+  await expect(page.locator('#proPlanInfo')).toContainText('No active subscription');
+  await expect(page.locator('#calendarOverrideInfo')).toContainText('Read-only');
+  await expect(page.locator('#businessInfo')).toBeHidden();
+  await expect(page.locator('#supplierMeta')).toBeHidden();
+  await page.getByText('Record details', { exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#supplierMeta')).toContainText(id);
+  await page.getByText('Business and contact information', { exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#businessInfo')).toContainText('Cardiff');
+  await expect(page.locator('#contactInfo')).toContainText(email);
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const scale of ['100%', '200%']) {
+      await page.evaluate(scale => {
+        document.documentElement.style.fontSize = scale;
+      }, scale);
+      const dimensions = await page.evaluate(() => [
+        document.documentElement.scrollWidth,
+        window.innerWidth,
+      ]);
+      expect(dimensions[0]).toBeLessThanOrEqual(dimensions[1] + 2);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.locator('#businessInfo')).toBeVisible();
+      const edit = await page.locator('#editSupplierBtn').boundingBox();
+      expect(edit.height).toBeGreaterThanOrEqual(44);
+    }
+  }
+});
