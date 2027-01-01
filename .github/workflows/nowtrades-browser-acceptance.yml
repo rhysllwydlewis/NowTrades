@@ -326,6 +326,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js e2e/admin-partner-report-paging.spec.js --project=chromium
       - name: Verify marketplace and debug task headers across screen sizes
         run: npx --no-install playwright test e2e/admin-compact-task-headers.spec.js --project=chromium
+      - name: Verify all admin section tabs remain visible on narrow screens
+        run: npx --no-install playwright test e2e/admin-tab-fit.spec.js --project=chromium
       - name: Verify system check results across admin debug views
         run: npx playwright test e2e/admin-debug-result-notes.spec.js e2e/admin-debug-workspace.spec.js --project=chromium
       - name: Verify scoped background job telemetry and persistent stale indicators

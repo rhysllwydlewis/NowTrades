@@ -1,0 +1,43 @@
+/* Keep all sections discoverable without hiding labels behind a horizontal scroll strip. */
+#efc-admin .efc-tabs,
+body.admin .sc-tabs.sc-tabs--mobile-enhanced,
+body.has-admin-navbar.admin .admin-tabs[aria-label='Enquiry sections'] {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: visible;
+  scroll-snap-type: none;
+}
+
+#efc-admin .efc-tabs > .efc-tab,
+body.admin .sc-tabs.sc-tabs--mobile-enhanced > .sc-tab-btn,
+body.has-admin-navbar.admin .admin-tabs[aria-label='Enquiry sections'] > .admin-tab {
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 800px) {
+  #efc-admin .efc-tabs,
+  body.admin .sc-tabs.sc-tabs--mobile-enhanced,
+  body.has-admin-navbar.admin .admin-tabs[aria-label='Enquiry sections'] {
+    gap: 0.25rem;
+  }
+
+  #efc-admin .efc-tabs > .efc-tab,
+  body.admin .sc-tabs.sc-tabs--mobile-enhanced > .sc-tab-btn,
+  body.has-admin-navbar.admin .admin-tabs[aria-label='Enquiry sections'] > .admin-tab {
+    padding-inline: 0.65rem;
+  }
+
+  /* A wrapped sticky strip can consume the entire viewport at enlarged text. */
+  body.admin .sc-tabs.sc-tabs--mobile-enhanced {
+    position: static;
+    margin-inline: 0;
+  }
+}
