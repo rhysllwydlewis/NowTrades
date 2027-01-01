@@ -71,7 +71,7 @@ function changeHomepageSettings(update) {
   const next = localQueue.then(() =>
     db.withTransaction(work, { requireRollback: true, lockCollections: ['settings'] })
   );
-  localQueue = next.catch(() => {});
+  localQueue = next.catch(() => undefined);
   return next;
 }
 

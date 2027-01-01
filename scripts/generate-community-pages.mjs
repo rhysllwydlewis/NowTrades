@@ -106,6 +106,7 @@ const CONTENT_VERSIONED = new Set([
   '/assets/css/admin-enhanced.css',
   '/assets/css/admin-navbar.css',
   '/assets/js/admin-shared.js',
+  '/assets/js/components.js',
   '/assets/js/admin-navbar.js',
   '/assets/js/burger-menu.js',
   '/assets/js/navbar.js',
@@ -263,7 +264,7 @@ ${page.adminGuard ? '' : `${BOTTOM_NAV_MARKUP}
 ${
     page.adminGuard
       ? `    <script src="/assets/js/admin-shared.js?v=${version('/assets/js/admin-shared.js')}"></script>
-    <script src="/assets/js/components.js?v=18.7.0" defer></script>
+    <script src="/assets/js/components.js?v=${version('/assets/js/components.js')}" defer></script>
     <script src="/assets/js/admin-navbar.js?v=${version('/assets/js/admin-navbar.js')}" defer></script>
 `
       : `    <script src="/assets/js/utils/auth-state.js?v=${version('/assets/js/utils/auth-state.js')}" defer></script>

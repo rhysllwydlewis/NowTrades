@@ -34,7 +34,7 @@
   let mediaLibraries = {};
   let categories = [];
   let selectedVersion = 'v1';
-  let reviewedHeroSettings;
+  let reviewedHeroSettings = null;
   let editingCategoryId = null;
   let categorySession = null;
 

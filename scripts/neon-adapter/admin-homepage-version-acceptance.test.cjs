@@ -35,17 +35,17 @@ test('independent stale homepage drafts survive on transactional PostgreSQL', as
           {}
         );
       });
-    const a = randomUUID(),
-      b = randomUUID();
+    const firstRevision = randomUUID(),
+      secondRevision = randomUUID();
     await Promise.all([
-      submit({ ...reviewed, layout: { ...reviewed.layout, fixtureA: a } }),
-      submit({ ...reviewed, layout: { ...reviewed.layout, fixtureB: b } }),
+      submit({ ...reviewed, layout: { ...reviewed.layout, fixtureA: firstRevision } }),
+      submit({ ...reviewed, layout: { ...reviewed.layout, fixtureB: secondRevision } }),
     ]);
     const snapshot = await db.read('settings', { requireCurrent: true });
     assert.deepEqual(snapshot.homepageManager.versions.v2.settings.layout, {
       ...reviewed.layout,
-      fixtureA: a,
-      fixtureB: b,
+      fixtureA: firstRevision,
+      fixtureB: secondRevision,
     });
     await assert.rejects(
       submit({ ...reviewed, layout: { ...reviewed.layout, fixtureB: 'different' } }),

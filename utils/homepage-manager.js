@@ -17,7 +17,17 @@ const HOMEPAGE_MEDIA_MODES = [
   'selected_pexels',
   'selected_with_fallback',
 ];
-const POPULAR_TRADE_TILES = Object.freeze(['plumbing', 'electrical', 'roofing', 'carpentry', 'decorating', 'heating-gas', 'landscaping', 'tiling', 'handyman']);
+const POPULAR_TRADE_TILES = Object.freeze([
+  'plumbing',
+  'electrical',
+  'roofing',
+  'carpentry',
+  'decorating',
+  'heating-gas',
+  'landscaping',
+  'tiling',
+  'handyman',
+]);
 const HOMEPAGE_MEDIA_TARGETS = ['hero', 'collage', 'general'];
 
 const DEFAULT_PEXELS_QUERIES = {
@@ -183,6 +193,29 @@ function normaliseAssignedTargets(targets) {
   return clean.length ? Array.from(new Set(clean)) : ['collage'];
 }
 
+// Shared stored metadata retains explicit legacy defaults and never invents dates.
+function normaliseSelectedMediaDetails(item) {
+  return {
+    width: item.width || null,
+    height: item.height || null,
+    duration: item.duration || null,
+    quality: item.quality || null,
+    assignedTargets: normaliseAssignedTargets(item.assignedTargets || item.target),
+    categoryKey: item.categoryKey || null,
+    addedAt: item.addedAt || null,
+    addedBy: item.addedBy || null,
+  };
+}
+
+/** Resolve the same provider attribution aliases for previously selected media. */
+function normalisePexelsAttribution(item) {
+  return {
+    photographer: item.photographer || item.creator || item.user?.name || 'Pexels',
+    photographerUrl: item.photographerUrl || item.user?.url || null,
+    pexelsUrl: item.pexelsUrl || item.urlPage || item.sourceUrl || null,
+  };
+}
+
 function normaliseSelectedMediaItem(item = {}) {
   const type = item.type === 'video' ? 'video' : 'photo';
   const providerId = item.providerId || item.provider_id || item.id;
@@ -197,17 +230,8 @@ function normaliseSelectedMediaItem(item = {}) {
     alt: String(
       item.alt || item.title || (type === 'video' ? 'Pexels video' : 'Pexels photo')
     ).slice(0, 180),
-    photographer: item.photographer || item.creator || item.user?.name || 'Pexels',
-    photographerUrl: item.photographerUrl || item.user?.url || null,
-    pexelsUrl: item.pexelsUrl || item.urlPage || item.sourceUrl || null,
-    width: item.width || null,
-    height: item.height || null,
-    duration: item.duration || null,
-    quality: item.quality || null,
-    assignedTargets: normaliseAssignedTargets(item.assignedTargets || item.target),
-    categoryKey: item.categoryKey || null,
-    addedAt: item.addedAt || null,
-    addedBy: item.addedBy || null,
+    ...normalisePexelsAttribution(item),
+    ...normaliseSelectedMediaDetails(item),
   };
 }
 
@@ -239,14 +263,7 @@ function normaliseSelectedUploadItem(item = {}, index = 0) {
     photographer: upload.photographer || upload.creator || upload.user?.name || 'Uploaded media',
     photographerUrl: upload.photographerUrl || null,
     pexelsUrl: upload.pexelsUrl || null,
-    width: upload.width || null,
-    height: upload.height || null,
-    duration: upload.duration || null,
-    quality: upload.quality || null,
-    assignedTargets: normaliseAssignedTargets(upload.assignedTargets || upload.target),
-    categoryKey: upload.categoryKey || null,
-    addedAt: upload.addedAt || null,
-    addedBy: upload.addedBy || null,
+    ...normaliseSelectedMediaDetails(upload),
   };
 }
 
@@ -431,7 +448,7 @@ function safeHttpUrl(value) {
   try {
     const url = new URL(String(value || ''));
     return ['http:', 'https:'].includes(url.protocol);
-  } catch (_) {
+  } catch {
     return false;
   }
 }
@@ -464,7 +481,8 @@ function validatePexelsAssignmentPayload(payload = {}) {
   return null;
 }
 
-function assignPexelsMediaToVersion(settings = {}, version, payload = {}, user = {}) {
+function assignPexelsMediaToVersion(initialSettings, version, payload = {}, user = {}) {
+  const settings = initialSettings === undefined ? {} : initialSettings;
   const targetVersion = normaliseHomepageVersion(version);
   if (!targetVersion) {
     throw new Error('Invalid homepage version');
@@ -532,7 +550,8 @@ function assignPexelsMediaToVersion(settings = {}, version, payload = {}, user =
   return updateHomepageVersion(settings, targetVersion, { settings: versionConfig.settings }, user);
 }
 
-function removePexelsMediaFromVersion(settings = {}, version, mediaId, user = {}) {
+function removePexelsMediaFromVersion(initialSettings, version, mediaId, user = {}) {
+  const settings = initialSettings === undefined ? {} : initialSettings;
   const targetVersion = normaliseHomepageVersion(version);
   if (!targetVersion) {
     throw new Error('Invalid homepage version');
@@ -555,7 +574,8 @@ function removePexelsMediaFromVersion(settings = {}, version, mediaId, user = {}
   return updateHomepageVersion(settings, targetVersion, { settings: versionConfig.settings }, user);
 }
 
-function updateMediaLibraryForVersion(settings = {}, version, patch = {}, user = {}) {
+function updateMediaLibraryForVersion(initialSettings, version, patch = {}, user = {}) {
+  const settings = initialSettings === undefined ? {} : initialSettings;
   const validation = validateMediaLibraryPatch(patch);
   if (validation) {
     throw new Error(validation);
@@ -619,10 +639,7 @@ function shouldTreatDisabledAsLegacyDefault(existingWidget = {}, fallbackCollage
   if (fallbackCollageWidget.enabled === false) {
     return false;
   }
-  if (hasExplicitCollageDisable(existingWidget)) {
-    return false;
-  }
-  return true;
+  return !hasExplicitCollageDisable(existingWidget);
 }
 
 function buildDefaultVersion(version, existingCollageWidget = {}) {
@@ -747,7 +764,8 @@ function getHomepageVersion(managerOrSettings, version) {
   return manager.versions[requestedVersion] || manager.versions[manager.activeVersion];
 }
 
-function getHomepageCollageWidget(settings = {}, version) {
+function getHomepageCollageWidget(initialSettings, version) {
+  const settings = initialSettings === undefined ? {} : initialSettings;
   const manager = buildHomepageManager(settings);
   const versionConfig = getHomepageVersion(manager, version);
   const widget = mergeCollageWidget(
@@ -834,64 +852,75 @@ function isSafeHomepageMediaUrl(value, { allowUploadPath = true } = {}) {
   return allowUploadPath && String(value || '').startsWith('/uploads/');
 }
 
-function validateMediaLibraryPatch(mediaLibrary = {}) {
-  if (!mediaLibrary || typeof mediaLibrary !== 'object' || Array.isArray(mediaLibrary)) {
-    return 'Homepage media library settings must be an object';
+// Validate identity and collect references before validating optional media fields.
+function validateSelectedMediaIdentity(item, listName, requiresProviderId, configuredMediaIds) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    return `${listName} contains an invalid media item`;
   }
-  if (mediaLibrary.mode !== undefined && !HOMEPAGE_MEDIA_MODES.includes(mediaLibrary.mode)) {
-    return 'Choose a valid media source.';
+  if (item.id !== undefined && String(item.id).trim().length > 160) {
+    return 'Homepage media IDs must be 160 characters or fewer';
   }
+  if (requiresProviderId && !item.providerId && !item.id) {
+    return 'Pexels media ID is required.';
+  }
+  if (item.id) {
+    configuredMediaIds.add(String(item.id));
+  }
+  return null;
+}
 
-  const configuredMediaIds = new Set();
-  const selectedLists = [
-    { key: 'selectedPexels', allowUploadPath: false, requiresProviderId: true },
-    { key: 'selectedUploads', allowUploadPath: true, requiresProviderId: false },
-  ];
-  for (const { key: listName, allowUploadPath, requiresProviderId } of selectedLists) {
-    if (mediaLibrary[listName] === undefined) {
-      continue;
-    }
-    if (!Array.isArray(mediaLibrary[listName])) {
-      return `${listName} must be a list`;
-    }
-    for (const item of mediaLibrary[listName]) {
-      if (!item || typeof item !== 'object' || Array.isArray(item)) {
-        return `${listName} contains an invalid media item`;
-      }
-      if (item.id !== undefined && String(item.id).trim().length > 160) {
-        return 'Homepage media IDs must be 160 characters or fewer';
-      }
-      if (requiresProviderId && !item.providerId && !item.id) {
-        return 'Pexels media ID is required.';
-      }
-      if (item.id) {
-        configuredMediaIds.add(String(item.id));
-      }
-      if (item.url !== undefined && !isSafeHomepageMediaUrl(item.url, { allowUploadPath })) {
-        return allowUploadPath
-          ? 'Homepage media URLs must be HTTP(S) URLs or uploaded media paths.'
-          : 'Pexels media URLs must be valid HTTP(S) URLs.';
-      }
-      if (
-        item.thumbnailUrl !== undefined &&
-        item.thumbnailUrl !== null &&
-        item.thumbnailUrl !== '' &&
-        !isSafeHomepageMediaUrl(item.thumbnailUrl, { allowUploadPath })
-      ) {
-        return allowUploadPath
-          ? 'Homepage thumbnail URLs must be HTTP(S) URLs or uploaded media paths.'
-          : 'Pexels thumbnail URLs must be valid HTTP(S) URLs.';
-      }
-      if (item.assignedTargets !== undefined) {
-        const targets = Array.isArray(item.assignedTargets)
-          ? item.assignedTargets
-          : [item.assignedTargets];
-        if (targets.some(target => !HOMEPAGE_MEDIA_TARGETS.includes(target))) {
-          return 'Choose a valid homepage placement.';
-        }
-      }
+function validateSelectedMediaUrls(item, allowUploadPath) {
+  if (item.url !== undefined && !isSafeHomepageMediaUrl(item.url, { allowUploadPath })) {
+    return allowUploadPath
+      ? 'Homepage media URLs must be HTTP(S) URLs or uploaded media paths.'
+      : 'Pexels media URLs must be valid HTTP(S) URLs.';
+  }
+  if (
+    item.thumbnailUrl !== undefined &&
+    item.thumbnailUrl !== null &&
+    item.thumbnailUrl !== '' &&
+    !isSafeHomepageMediaUrl(item.thumbnailUrl, { allowUploadPath })
+  ) {
+    return allowUploadPath
+      ? 'Homepage thumbnail URLs must be HTTP(S) URLs or uploaded media paths.'
+      : 'Pexels thumbnail URLs must be valid HTTP(S) URLs.';
+  }
+  return null;
+}
+
+function validateSelectedMediaTargets(item) {
+  if (item.assignedTargets !== undefined) {
+    const targets = Array.isArray(item.assignedTargets)
+      ? item.assignedTargets
+      : [item.assignedTargets];
+    if (targets.some(target => !HOMEPAGE_MEDIA_TARGETS.includes(target))) {
+      return 'Choose a valid homepage placement.';
     }
   }
+  return null;
+}
+
+function validateSelectedMediaList(mediaLibrary, options, configuredMediaIds) {
+  const { key: listName, allowUploadPath, requiresProviderId } = options;
+  if (mediaLibrary[listName] === undefined) {
+    return null;
+  }
+  if (!Array.isArray(mediaLibrary[listName])) {
+    return `${listName} must be a list`;
+  }
+  for (const item of mediaLibrary[listName]) {
+    const problem =
+      validateSelectedMediaIdentity(item, listName, requiresProviderId, configuredMediaIds) ||
+      validateSelectedMediaUrls(item, allowUploadPath) ||
+      validateSelectedMediaTargets(item);
+    if (problem) {
+      return problem;
+    }
+  }
+  return null;
+}
+
+function validateHeroMediaReferences(mediaLibrary, configuredMediaIds) {
   if (mediaLibrary.hero?.order !== undefined) {
     if (!Array.isArray(mediaLibrary.hero.order)) {
       return 'Homepage hero order must be a list';
@@ -914,6 +943,28 @@ function validateMediaLibraryPatch(mediaLibrary = {}) {
     }
   }
   return null;
+}
+
+function validateMediaLibraryPatch(mediaLibrary = {}) {
+  if (!mediaLibrary || typeof mediaLibrary !== 'object' || Array.isArray(mediaLibrary)) {
+    return 'Homepage media library settings must be an object';
+  }
+  if (mediaLibrary.mode !== undefined && !HOMEPAGE_MEDIA_MODES.includes(mediaLibrary.mode)) {
+    return 'Choose a valid media source.';
+  }
+
+  const configuredMediaIds = new Set();
+  const selectedLists = [
+    { key: 'selectedPexels', allowUploadPath: false, requiresProviderId: true },
+    { key: 'selectedUploads', allowUploadPath: true, requiresProviderId: false },
+  ];
+  for (const options of selectedLists) {
+    const problem = validateSelectedMediaList(mediaLibrary, options, configuredMediaIds);
+    if (problem) {
+      return problem;
+    }
+  }
+  return validateHeroMediaReferences(mediaLibrary, configuredMediaIds);
 }
 
 function validateHomepageVersionPayload(payload = {}) {
@@ -946,8 +997,12 @@ function validateHomepageVersionPayload(payload = {}) {
   }
 
   const hidden = payload.settings?.hiddenCategorySlugs;
-  if (hidden !== undefined && (!Array.isArray(hidden) || hidden.length > POPULAR_TRADE_TILES.length ||
-      hidden.some(slug => !POPULAR_TRADE_TILES.includes(slug)))) {
+  if (
+    hidden !== undefined &&
+    (!Array.isArray(hidden) ||
+      hidden.length > POPULAR_TRADE_TILES.length ||
+      hidden.some(slug => !POPULAR_TRADE_TILES.includes(slug)))
+  ) {
     return 'Choose valid homepage category tiles.';
   }
 
@@ -961,7 +1016,8 @@ function validateHomepageVersionPayload(payload = {}) {
   return null;
 }
 
-function updateHomepageVersion(settings = {}, version, payload = {}, user = {}) {
+function updateHomepageVersion(initialSettings, version, payload = {}, user = {}) {
+  const settings = initialSettings === undefined ? {} : initialSettings;
   const targetVersion = normaliseHomepageVersion(version);
   if (!targetVersion) {
     throw new Error('Invalid homepage version');
@@ -1011,7 +1067,8 @@ function updateHomepageVersion(settings = {}, version, payload = {}, user = {}) 
   return settings;
 }
 
-function publishHomepageVersion(settings = {}, version, user = {}) {
+function publishHomepageVersion(initialSettings, version, user = {}) {
+  const settings = initialSettings === undefined ? {} : initialSettings;
   const targetVersion = normaliseHomepageVersion(version);
   if (!targetVersion) {
     throw new Error('Invalid homepage version');
@@ -1038,7 +1095,8 @@ function publishHomepageVersion(settings = {}, version, user = {}) {
   return settings;
 }
 
-function duplicateHomepageVersion(settings = {}, sourceVersion, targetVersion, user = {}) {
+function duplicateHomepageVersion(initialSettings, sourceVersion, targetVersion, user = {}) {
+  const settings = initialSettings === undefined ? {} : initialSettings;
   const source = normaliseHomepageVersion(sourceVersion);
   const target = normaliseHomepageVersion(targetVersion);
   if (!source || !target || source === target) {

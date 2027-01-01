@@ -10,11 +10,11 @@ const {
 // Resolve only local collage references. Do not fetch URLs, copy signed query strings,
 // assume a similarly named remote path is ours, or follow names outside this namespace.
 function localFile(value, origin) {
-  let pathname;
+  let pathname = '';
   if (value.startsWith(COLLAGE_URL)) {
     [pathname] = value.split(/[?#]/, 1);
   } else if (/^(?:https?:)?\/\//i.test(value)) {
-    let url;
+    let url = null;
     try {
       url = new URL(value, origin || 'https://collage-fixture.invalid');
     } catch {
@@ -30,7 +30,7 @@ function localFile(value, origin) {
   } else {
     return null;
   }
-  let filename;
+  let filename = '';
   try {
     filename = decodeURIComponent(pathname.slice(COLLAGE_URL.length));
   } catch {

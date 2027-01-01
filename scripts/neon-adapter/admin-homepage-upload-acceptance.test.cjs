@@ -14,7 +14,7 @@ test('a concurrent library archive and stale assignment cannot both succeed on i
     asset = `/uploads/homepage-collage/${file}`;
   // Metadata only. Do not touch the uploads directory or an actual asset.
   const catalog = require('../../services/homepageCollageCatalog');
-  catalog.listCollageMedia = async () => [{ filename: file }];
+  catalog.listCollageMedia = () => Promise.resolve([{ filename: file }]);
   const driver = require('../../db'),
     db = require('../../db-unified');
   const { changeHomepageSettings } = require('../../services/adminHomepageSettings.service');

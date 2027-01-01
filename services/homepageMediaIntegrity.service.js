@@ -56,7 +56,7 @@ async function retireUpload(filename, actor) {
   if (!filename || filename.includes('..') || /[/\\]/.test(filename) || !mimeFor(filename)) {
     throw issue(400, 'Choose a valid upload.');
   }
-  return db.withTransaction(
+  const receipt = await db.withTransaction(
     async () => {
       const [settings, content, categories] = await Promise.all([
         db.read('settings', strict),
@@ -121,5 +121,6 @@ async function retireUpload(filename, actor) {
       lockCollections: ['settings', 'content', 'categories', COLLECTION, 'audit_logs'],
     }
   );
+  return receipt;
 }
 module.exports = { listAvailableUploads, retireUpload, verifyNewAssignments, configuredOrigin };

@@ -25,7 +25,7 @@ async function withRegularFile(file, expectedSize, callback) {
   }
 }
 
-async function readDigest(file, expectedSize) {
+function readDigest(file, expectedSize) {
   return withRegularFile(file, expectedSize, async handle => {
     const hash = createHash('sha256');
     let bytes = 0;

@@ -139,7 +139,7 @@ function read(name, options = {}) {
       return Array.isArray(parsed) ? parsed[0] || {} : parsed;
     }
     return parsed;
-  } catch (_err) {
+  } catch {
     // If a file is corrupt, fall back to backup if available; otherwise empty array/object.
     const backup = `${files[name]}.bak`;
     if (fs.existsSync(backup)) {
@@ -150,7 +150,7 @@ function read(name, options = {}) {
           return Array.isArray(parsed) ? parsed[0] || {} : parsed;
         }
         return parsed;
-      } catch (_err2) {
+      } catch {
         return objectCollections.has(name) ? {} : [];
       }
     }
@@ -190,7 +190,7 @@ function write(name, data, options = {}) {
   if (fs.existsSync(file)) {
     try {
       fs.copyFileSync(file, bak);
-    } catch (_err) {
+    } catch {
       // best-effort backup; ignore failures
     }
   }
@@ -200,8 +200,8 @@ function write(name, data, options = {}) {
 }
 
 function uid(prefix = 'id') {
-  const s = crypto.randomBytes(8).toString('hex') + Date.now().toString(36);
-  return `${prefix}_${s}`;
+  const suffix = crypto.randomBytes(8).toString('hex') + Date.now().toString(36);
+  return `${prefix}_${suffix}`;
 }
 
 module.exports = { read, write, uid, DATA_DIR };
