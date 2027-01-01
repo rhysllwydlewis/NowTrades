@@ -41,3 +41,8 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* The ticket queue has one live empty message, not a second 'No tickets' pager. */
+#panel-tickets .admin-pager[hidden] { display: none; }
+#ticketQueueStatus { margin: 0; }
+#ticketQueueStatus:not(:empty) { padding: 1rem 0; }
