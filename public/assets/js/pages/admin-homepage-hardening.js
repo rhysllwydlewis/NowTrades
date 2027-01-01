@@ -222,6 +222,7 @@
     true
   );
 
+  document.addEventListener('nowtrades:hero-save-confirmed', clearDirty);
   form?.addEventListener('input', markDirty);
   form?.addEventListener('change', markDirty);
   resetButton?.addEventListener('click', () => window.setTimeout(clearDirty, 0));
@@ -275,11 +276,7 @@
     }
 
     try {
-      const response = await nativeFetch(input, init);
-      if (response.ok && method === 'PUT' && /\/manager\/version\//.test(url)) {
-        clearDirty();
-      }
-      return response;
+      return await nativeFetch(input, init);
     } finally {
       if (isManagerMutation) {
         pendingRequests = Math.max(0, pendingRequests - 1);
@@ -351,8 +348,8 @@
           }
         );
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(data.error || data.message || 'Could not rename the homepage.');
+        if (!response.ok || data.success !== true || data.version?.tabName !== name) {
+          throw new Error(data.error || data.message || 'Could not confirm the new homepage name.');
         }
         showMessage('Homepage name updated.', 'success');
         document.getElementById('refreshBtn')?.click();

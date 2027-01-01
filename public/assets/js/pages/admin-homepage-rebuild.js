@@ -5,29 +5,29 @@
   const VERSION_FALLBACKS = {
     v1: {
       name: 'Homepage 1',
-      kind: 'Original collage homepage',
-      description: 'The original homepage. Best for collage-style photo and video layouts.',
-      previewPath: '/',
+      kind: 'Original homepage',
+      description: 'Original homepage layout.',
+      previewPath: '/home-v1-preview',
     },
     v2: {
       name: 'Homepage 2',
       kind: 'Photo-led homepage',
-      description: 'A cleaner homepage hero that can rotate photos, videos or selected media.',
+      description: 'Alternate homepage layout.',
       previewPath: '/home-v2-preview',
     },
     v3: {
       name: 'Homepage 3',
       kind: 'Video-led homepage',
-      description: 'The premium hero with a video-first playlist and smart crop handling.',
+      description: 'Video-led homepage layout.',
       previewPath: '/home-v3-preview',
     },
   };
   const MODE_LABELS = {
-    auto_pexels_photos: 'Automatic Pexels photos',
-    auto_pexels_videos: 'Automatic Pexels videos',
-    auto_pexels_mixed: 'Automatic Pexels photos and videos',
+    auto_pexels_photos: 'Saved Pexels photos',
+    auto_pexels_videos: 'Saved Pexels videos',
+    auto_pexels_mixed: 'Saved Pexels photos and videos',
     selected_pexels: 'Selected Pexels only',
-    selected_with_fallback: 'Selected media with fallback',
+    selected_with_fallback: 'Selected Pexels and uploads',
     uploads: 'Uploaded media only',
   };
   let manager = null;
@@ -127,7 +127,7 @@
   }
 
   function versionPreviewPath(version) {
-    return versionConfig(version).previewPath || VERSION_FALLBACKS[version]?.previewPath || '/';
+    return VERSION_FALLBACKS[version].previewPath;
   }
 
   function selectedLibrary(version = selectedVersion) {
@@ -232,44 +232,21 @@
     const collage = settings.collageWidget || {};
     const mediaTypes = library.mediaTypes || collage.mediaTypes || {};
     const hero = library.hero || {};
-    const transition = collage.transition || {};
-    const fallback = library.fallback || {};
-    const isHomepageOne = selectedVersion === 'v1';
-
     $('#selectedHomepageTitle').textContent = versionName(selectedVersion);
     $('#selectedHomepageDescription').textContent = versionDescription(selectedVersion);
     $('#selectedHomepagePreview').href =
-      selectedVersion === manager.activeVersion ? '/' : versionPreviewPath(selectedVersion);
+      versionPreviewPath(selectedVersion);
     $('#publishSelectedHomepage').disabled = selectedVersion === manager.activeVersion;
-    $('#heroManagerContext').textContent = isHomepageOne
-      ? 'Homepage 1 is the original homepage, so its hero can use collage behaviour as well as selected media.'
-      : `${versionName(selectedVersion)} uses a single hero area. Selected hero media becomes the playlist before fallback is used.`;
-    $('#heroEnabledLabel').textContent = isHomepageOne ? 'Enable collage hero media' : 'Enable hero media';
+    $('#heroManagerContext').textContent = 'The primary eligible item is shown first. If none is assigned, the built-in artwork is shown.';
+    $('#heroEnabledLabel').textContent = 'Use selected hero media';
 
     setFormValue('heroSourceMode', library.mode || 'auto_pexels_mixed');
     setChecked('heroMediaPhotos', mediaTypes.photos !== false);
     setChecked('heroMediaVideos', mediaTypes.videos === true);
-    setChecked('heroFallbackEnabled', fallback.enabled !== false);
-    setFormValue('heroFallbackMinimum', fallback.minimumItems || 6);
     setChecked('heroEnabled', collage.enabled !== false);
-    setFormValue('heroIntervalSeconds', collage.intervalSeconds || 2.5);
-    setFormValue('heroTransitionEffect', transition.effect || 'fade');
-    setFormValue('heroTransitionDuration', transition.duration || 1000);
     setChecked('heroAutoplay', hero.autoplay === true);
     setChecked('heroMuted', hero.muted !== false);
     setChecked('heroLoop', hero.loop !== false);
-    setFormValue('heroQuality', hero.quality || collage.heroVideo?.quality || 'hd');
-
-    const photoQueries = library.pexelsQueries || collage.pexelsQueries || {};
-    const videoQueries = library.pexelsVideoQueries || collage.pexelsVideoQueries || {};
-    setFormValue('queryPhotoVenues', photoQueries.venues || '');
-    setFormValue('queryPhotoCatering', photoQueries.catering || '');
-    setFormValue('queryPhotoEntertainment', photoQueries.entertainment || '');
-    setFormValue('queryPhotoPhotography', photoQueries.photography || '');
-    setFormValue('queryVideoVenues', videoQueries.venues || '');
-    setFormValue('queryVideoCatering', videoQueries.catering || '');
-    setFormValue('queryVideoEntertainment', videoQueries.entertainment || '');
-    setFormValue('queryVideoPhotography', videoQueries.photography || '');
 
     renderHeroQueue();
   }
@@ -332,6 +309,7 @@
     renderVersionCards();
     renderVersionTabs();
     fillHeroForm();
+    renderTileVisibility();
   }
 
   function readHeroSettingsPatch() {
@@ -341,106 +319,82 @@
       videos: $('#heroMediaVideos').checked,
     };
     const mode = $('#heroSourceMode').value;
-    const fallbackEnabled = $('#heroFallbackEnabled').checked;
-    const fallbackMinimum = Math.max(1, Math.min(24, Number($('#heroFallbackMinimum').value || 6)));
-    const intervalSeconds = Number($('#heroIntervalSeconds').value || 2.5);
-    const transitionDuration = Number($('#heroTransitionDuration').value || 1000);
-    const quality = $('#heroQuality').value;
-    const photoQueries = {
-      venues: $('#queryPhotoVenues').value.trim(),
-      catering: $('#queryPhotoCatering').value.trim(),
-      entertainment: $('#queryPhotoEntertainment').value.trim(),
-      photography: $('#queryPhotoPhotography').value.trim(),
-    };
-    const videoQueries = {
-      venues: $('#queryVideoVenues').value.trim(),
-      catering: $('#queryVideoCatering').value.trim(),
-      entertainment: $('#queryVideoEntertainment').value.trim(),
-      photography: $('#queryVideoPhotography').value.trim(),
-    };
-
     if (!mediaTypes.photos && !mediaTypes.videos) {
       throw new Error('Choose at least one media type.');
     }
-    if (intervalSeconds < 1 || intervalSeconds > 60) {
-      throw new Error('Seconds between items must be between 1 and 60.');
-    }
-    if (transitionDuration < 300 || transitionDuration > 3000) {
-      throw new Error('Transition duration must be between 300 and 3000ms.');
-    }
-
     const currentLibrary = settings.mediaLibrary || {};
     const currentCollage = settings.collageWidget || {};
     const nextLibrary = {
       ...currentLibrary,
       mode,
       mediaTypes,
-      fallback: {
-        ...(currentLibrary.fallback || {}),
-        enabled: fallbackEnabled,
-        source: 'pexels',
-        minimumItems: fallbackMinimum,
-      },
       hero: {
         ...(currentLibrary.hero || {}),
         autoplay: $('#heroAutoplay').checked,
         muted: $('#heroMuted').checked,
         loop: $('#heroLoop').checked,
-        quality,
       },
-      pexelsQueries: photoQueries,
-      pexelsVideoQueries: videoQueries,
     };
     const nextCollage = {
       ...currentCollage,
       enabled: $('#heroEnabled').checked,
       source: mode === 'uploads' ? 'uploads' : 'pexels',
       mediaTypes,
-      intervalSeconds,
-      fallbackToPexels: fallbackEnabled,
       heroVideo: {
         ...(currentCollage.heroVideo || {}),
         enabled: $('#heroEnabled').checked,
         autoplay: $('#heroAutoplay').checked,
         muted: $('#heroMuted').checked,
         loop: $('#heroLoop').checked,
-        quality,
       },
-      transition: {
-        ...(currentCollage.transition || {}),
-        effect: $('#heroTransitionEffect').value,
-        duration: transitionDuration,
-      },
-      pexelsQueries: photoQueries,
-      pexelsVideoQueries: videoQueries,
     };
 
     return {
       settings: {
-        ...settings,
         mediaLibrary: nextLibrary,
         collageWidget: nextCollage,
       },
     };
   }
 
+  function confirmSlot(data, version) {
+    if (data?.success !== true || data?.version?.id !== version ||
+        !data.version.settings?.mediaLibrary || data.manager?.versions?.[version]?.id !== version) {
+      throw new Error('The homepage save could not be confirmed. Your draft is still here.');
+    }
+    return data.version;
+  }
+
+  // Tile receipts belong to a different operation. A late hero response can
+  // contain older tile settings and must not roll back the newer checkbox.
+  function mergeHeroReceipt(version, saved) {
+    const slot = manager.versions[version];
+    slot.settings = { ...slot.settings, mediaLibrary: saved.settings.mediaLibrary, collageWidget: saved.settings.collageWidget };
+    mediaLibraries[version] = saved.settings.mediaLibrary;
+  }
+
   async function saveHeroSettings(event) {
     event.preventDefault();
+    const version = selectedVersion;
     try {
       const payload = readHeroSettingsPatch();
       const csrfToken = await fetchCsrfToken();
-      const data = await fetchJson(`/api/v1/admin/homepage/manager/version/${selectedVersion}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify(payload),
+      const data = await fetchJson(`/api/v1/admin/homepage/manager/version/${version}`, {
+        method:'PUT', headers: {'Content-Type':'application/json','X-CSRF-Token':csrfToken},
+        body:JSON.stringify(payload),
       });
-      manager = data.manager;
-      mediaLibraries[selectedVersion] = data.version.settings.mediaLibrary;
-      renderSelectedHomepage();
-      toast(`${versionName(selectedVersion)} hero settings saved.`, 'success');
+      const saved = confirmSlot(data, version);
+      // Input may have changed or the tab may have moved while awaiting the receipt.
+      let unchanged = false;
+      if (selectedVersion === version) {
+        try { unchanged = JSON.stringify(readHeroSettingsPatch()) === JSON.stringify(payload); } catch { /* new unfinished draft */ }
+      }
+      mergeHeroReceipt(version, saved);
+      if (unchanged) {
+        document.dispatchEvent(new Event('nowtrades:hero-save-confirmed'));
+        renderSelectedHomepage();
+      }
+      toast(`${versionName(version)} hero settings saved.`, 'success');
     } catch (error) {
       toast(error.message, 'error');
     }
@@ -464,6 +418,9 @@
         method: 'POST',
         headers: { 'X-CSRF-Token': csrfToken },
       });
+      if (data.success !== true || data.manager?.activeVersion !== version) {
+        throw new Error('The live homepage change could not be confirmed.');
+      }
       manager = data.manager;
       await loadMediaLibraries();
       selectedVersion = version;
@@ -487,18 +444,15 @@
   }
 
   async function saveVersionSettings(settings, successMessage) {
+    const version = selectedVersion;
     const csrfToken = await fetchCsrfToken();
-    const data = await fetchJson(`/api/v1/admin/homepage/manager/version/${selectedVersion}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
-      body: JSON.stringify({ settings }),
+    const data = await fetchJson(`/api/v1/admin/homepage/manager/version/${version}`, {
+      method:'PUT', headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
+      body: JSON.stringify({ settings: { mediaLibrary: settings.mediaLibrary, collageWidget: settings.collageWidget } }),
     });
-    manager = data.manager;
-    mediaLibraries[selectedVersion] = data.version.settings.mediaLibrary;
-    renderSelectedHomepage();
+    const saved = confirmSlot(data, version);
+    mergeHeroReceipt(version, saved);
+    if (selectedVersion === version && !document.body.classList.contains('is-dirty')) {renderSelectedHomepage();}
     toast(successMessage, 'success');
   }
 
@@ -658,10 +612,6 @@
           <h4>${escapeHtml(category.name)}</h4>
           <p>${escapeHtml(category.description || 'No description set.')}</p>
           <span class="homepage-pill">/${escapeHtml(category.slug || '')}</span>
-          <div class="homepage-visibility-row">
-            <span>Visible on homepage</span>
-            <input type="checkbox" aria-label="Show ${escapeHtml(category.name)} on the homepage" data-category-visible="${escapeHtml(category.id)}" ${category.visible !== false ? 'checked' : ''}>
-          </div>
           <div class="homepage-category-card__actions">
             <button class="ef-cta btn btn-secondary" type="button" data-edit-category="${escapeHtml(category.id)}">Edit</button>
             <button class="ef-cta btn danger" type="button" data-delete-category="${escapeHtml(category.id)}">Delete</button>
@@ -816,25 +766,38 @@
     }
   }
 
-  async function toggleCategoryVisibility(categoryId, visible) {
+  let savingTile = false;
+  function renderTileVisibility() {
+    const hidden = new Set(versionConfig(selectedVersion).settings?.hiddenCategorySlugs || []);
+    $('#tileVersionName').textContent = versionName(selectedVersion);
+    $('#popularTradeTiles').disabled = savingTile;
+    $$('[data-tile-slug]').forEach(input => { input.checked = !hidden.has(input.dataset.tileSlug); });
+  }
+
+  async function toggleTile(slug, visible) {
+    if (savingTile) {return;}
+    const version = selectedVersion;
+    savingTile = true;
+    $('#popularTradeTiles').disabled = true;
     try {
       const csrfToken = await fetchCsrfToken();
-      await fetchJson(`/api/v1/admin/categories/${categoryId}/visibility`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify({ visible }),
+      const receipt = await fetchJson(`/api/v1/admin/homepage/manager/version/${version}/category/${slug}`, {
+        method:'PUT', headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
+        body:JSON.stringify({visible}),
       });
-      const category = categories.find(item => item.id === categoryId);
-      if (category) {
-        category.visible = visible;
+      if (receipt.success !== true || receipt.version !== version || receipt.slug !== slug || receipt.visible !== visible) {
+        throw new Error('Tile visibility was not confirmed.');
       }
-      renderCategories();
+      const slot = manager.versions[version].settings;
+      const hidden = new Set(slot.hiddenCategorySlugs || []);
+      if (visible) {hidden.delete(slug);} else {hidden.add(slug);}
+      slot.hiddenCategorySlugs = [...hidden];
+      toast(`${versionName(version)} tiles saved.`, 'success');
     } catch (error) {
       toast(error.message, 'error');
-      renderCategories();
+    } finally {
+      savingTile = false;
+      renderTileVisibility();
     }
   }
 
@@ -982,10 +945,10 @@
     });
 
     document.addEventListener('change', event => {
-      const visibilityId = event.target.dataset.categoryVisible;
+      const visibilityId = event.target.dataset.tileSlug;
       const uploadId = event.target.dataset.heroUpload;
       if (visibilityId) {
-        toggleCategoryVisibility(visibilityId, event.target.checked);
+        toggleTile(visibilityId, event.target.checked);
       } else if (uploadId && event.target.files[0]) {
         uploadHeroImage(uploadId, event.target.files[0]).catch(error => toast(error.message, 'error'));
         event.target.value = '';

@@ -6,6 +6,7 @@
 'use strict';
 
 const express = require('express');
+const { isDeepStrictEqual } = require('node:util');
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const { authRequired, roleRequired } = require('../middleware/auth');
@@ -13,6 +14,7 @@ const { csrfProtection } = require('../middleware/csrf');
 const { auditLog } = require('../middleware/audit');
 const { adminHomepageLimiter } = require('../middleware/rateLimits');
 const {
+  POPULAR_TRADE_TILES,
   buildHomepageManager,
   buildHomepageToggle,
   duplicateHomepageVersion,
@@ -60,6 +62,38 @@ const inTurn = task => {
   toggleWriteQueue = run.catch(() => undefined);
   return run;
 };
+
+// Compare the actual stored version, not a manager reconstructed from defaults.
+// The PG settings lock also serialises category changes with media saves and publication.
+async function mutateManager(change) {
+  return inTurn(() =>
+    dbUnified.withTransaction(
+      async () => {
+        const strict = { requireCurrent: true, throwOnError: true };
+        const current = await dbUnified.read('settings', strict);
+        if (!current || typeof current !== 'object' || Array.isArray(current)) {
+          throw Object.assign(new Error('Homepage settings are unavailable.'), { status: 503 });
+        }
+        const next = change(current);
+        const expected = JSON.parse(JSON.stringify(next.homepageManager));
+        const receipt = await dbUnified.writeAndVerify('settings', next);
+        if (
+          receipt?.success !== true ||
+          receipt?.verified !== true ||
+          !receipt.data?.homepageManager ||
+          !isDeepStrictEqual(JSON.parse(JSON.stringify(receipt.data.homepageManager)), expected)
+        ) {
+          throw Object.assign(
+            new Error('The homepage save could not be confirmed. Review and retry.'),
+            { status: 503 }
+          );
+        }
+        return buildHomepageManager(receipt.data);
+      },
+      { requireRollback: true, lockCollections: ['settings'] }
+    )
+  );
+}
 
 TOGGLE_ROUTES.forEach(({ path, key, action, label }) => {
   router.get(path, authRequired, roleRequired('admin'), adminHomepageLimiter, async (req, res) => {
@@ -172,15 +206,9 @@ router.post(
   csrfProtection,
   async (req, res) => {
     try {
-      const settings = (await dbUnified.read('settings')) || {};
-      const nextSettings = assignPexelsMediaToVersion(
-        settings,
-        req.params.version,
-        req.body,
-        req.user
+      const manager = await mutateManager(settings =>
+        assignPexelsMediaToVersion(settings, req.params.version, req.body, req.user)
       );
-      const result = await dbUnified.writeAndVerify('settings', nextSettings);
-      const manager = buildHomepageManager(result.data);
       const mediaLibrary = manager.versions[req.params.version]?.settings.mediaLibrary;
       auditLog({
         adminId: req.user.id,
@@ -205,7 +233,7 @@ router.post(
       const modeAfterAssign = req.body?.modeAfterAssign || 'unchanged';
       const modeMessage =
         modeAfterAssign === 'selected_with_fallback'
-          ? `${versionLabel} is now set to use selected media with automatic fallback.`
+          ? `${versionLabel} is now set to use saved Pexels media and uploads.`
           : modeAfterAssign === 'selected_pexels'
             ? `${versionLabel} is now set to use selected Pexels media only.`
             : `${versionLabel} media source was not changed.`;
@@ -224,7 +252,9 @@ router.post(
       });
     } catch (error) {
       logger.error('Error assigning homepage media:', error);
-      res.status(400).json({ error: error.message || 'Could not assign media. Please try again.' });
+      res
+        .status(error.status || 400)
+        .json({ error: error.message || 'Could not assign media. Please try again.' });
     }
   }
 );
@@ -237,15 +267,9 @@ router.delete(
   csrfProtection,
   async (req, res) => {
     try {
-      const settings = (await dbUnified.read('settings')) || {};
-      const nextSettings = removePexelsMediaFromVersion(
-        settings,
-        req.params.version,
-        req.params.mediaId,
-        req.user
+      const manager = await mutateManager(settings =>
+        removePexelsMediaFromVersion(settings, req.params.version, req.params.mediaId, req.user)
       );
-      const result = await dbUnified.writeAndVerify('settings', nextSettings);
-      const manager = buildHomepageManager(result.data);
       res.json({
         success: true,
         version: req.params.version,
@@ -253,7 +277,9 @@ router.delete(
       });
     } catch (error) {
       logger.error('Error removing homepage media:', error);
-      res.status(400).json({ error: error.message || 'Could not remove selected media.' });
+      res
+        .status(error.status || 400)
+        .json({ error: error.message || 'Could not remove selected media.' });
     }
   }
 );
@@ -266,15 +292,9 @@ router.patch(
   csrfProtection,
   async (req, res) => {
     try {
-      const settings = (await dbUnified.read('settings')) || {};
-      const nextSettings = updateMediaLibraryForVersion(
-        settings,
-        req.params.version,
-        req.body || {},
-        req.user
+      const manager = await mutateManager(settings =>
+        updateMediaLibraryForVersion(settings, req.params.version, req.body || {}, req.user)
       );
-      const result = await dbUnified.writeAndVerify('settings', nextSettings);
-      const manager = buildHomepageManager(result.data);
       res.json({
         success: true,
         version: req.params.version,
@@ -282,7 +302,61 @@ router.patch(
       });
     } catch (error) {
       logger.error('Error updating homepage media library:', error);
-      res.status(400).json({ error: error.message || 'Could not update homepage media settings.' });
+      res
+        .status(error.status || 400)
+        .json({ error: error.message || 'Could not update homepage media settings.' });
+    }
+  }
+);
+
+router.put(
+  '/version/:version/category/:slug',
+  authRequired,
+  roleRequired('admin'),
+  adminHomepageLimiter,
+  csrfProtection,
+  async (req, res) => {
+    const { version, slug } = req.params;
+    if (!POPULAR_TRADE_TILES.includes(slug) || typeof req.body?.visible !== 'boolean') {
+      return res.status(400).json({ error: 'Choose a homepage tile and its visibility.' });
+    }
+    try {
+      const manager = await mutateManager(settings => {
+        const slot = buildHomepageManager(settings).versions[version];
+        if (!slot) {
+          throw new Error('Invalid homepage version.');
+        }
+        const hidden = new Set(slot.settings.hiddenCategorySlugs || []);
+        if (req.body.visible) {
+          hidden.delete(slug);
+        } else {
+          hidden.add(slug);
+        }
+        return updateHomepageVersion(
+          settings,
+          version,
+          { settings: { hiddenCategorySlugs: [...hidden].sort() } },
+          req.user
+        );
+      });
+      auditLog({
+        adminId: req.user.id,
+        adminEmail: req.user.email,
+        action: 'HOMEPAGE_CATEGORY_VISIBILITY_UPDATED',
+        targetType: 'homepage',
+        targetId: version,
+        details: { slug, visible: req.body.visible },
+      });
+      return res.json({
+        success: true,
+        version,
+        slug,
+        visible: !manager.versions[version].settings.hiddenCategorySlugs.includes(slug),
+      });
+    } catch (error) {
+      return res
+        .status(error.status || 400)
+        .json({ error: error.message || 'Unable to save homepage category.' });
     }
   }
 );
@@ -301,10 +375,9 @@ router.put(
         return;
       }
 
-      const settings = (await dbUnified.read('settings')) || {};
-      const nextSettings = updateHomepageVersion(settings, req.params.version, req.body, req.user);
-      const result = await dbUnified.writeAndVerify('settings', nextSettings);
-      const manager = buildHomepageManager(result.data);
+      const manager = await mutateManager(settings =>
+        updateHomepageVersion(settings, req.params.version, req.body, req.user)
+      );
 
       auditLog({
         adminId: req.user.id,
@@ -322,7 +395,9 @@ router.put(
       res.json({ success: true, manager, version: manager.versions[req.params.version] });
     } catch (error) {
       logger.error('Error updating homepage version:', error);
-      res.status(400).json({ error: error.message || 'Failed to update homepage version' });
+      res
+        .status(error.status || 400)
+        .json({ error: error.message || 'Failed to update homepage version' });
     }
   }
 );
@@ -335,10 +410,9 @@ router.post(
   csrfProtection,
   async (req, res) => {
     try {
-      const settings = (await dbUnified.read('settings')) || {};
-      const nextSettings = publishHomepageVersion(settings, req.params.version, req.user);
-      const result = await dbUnified.writeAndVerify('settings', nextSettings);
-      const manager = buildHomepageManager(result.data);
+      const manager = await mutateManager(settings =>
+        publishHomepageVersion(settings, req.params.version, req.user)
+      );
 
       auditLog({
         adminId: req.user.id,
@@ -352,7 +426,9 @@ router.post(
       res.json({ success: true, manager });
     } catch (error) {
       logger.error('Error publishing homepage version:', error);
-      res.status(400).json({ error: error.message || 'Failed to publish homepage version' });
+      res
+        .status(error.status || 400)
+        .json({ error: error.message || 'Failed to publish homepage version' });
     }
   }
 );
@@ -366,15 +442,9 @@ router.post(
   async (req, res) => {
     try {
       const { sourceVersion, targetVersion } = req.body || {};
-      const settings = (await dbUnified.read('settings')) || {};
-      const nextSettings = duplicateHomepageVersion(
-        settings,
-        sourceVersion,
-        targetVersion,
-        req.user
+      const manager = await mutateManager(settings =>
+        duplicateHomepageVersion(settings, sourceVersion, targetVersion, req.user)
       );
-      const result = await dbUnified.writeAndVerify('settings', nextSettings);
-      const manager = buildHomepageManager(result.data);
 
       auditLog({
         adminId: req.user.id,
@@ -388,7 +458,9 @@ router.post(
       res.json({ success: true, manager });
     } catch (error) {
       logger.error('Error duplicating homepage version:', error);
-      res.status(400).json({ error: error.message || 'Failed to duplicate homepage version' });
+      res
+        .status(error.status || 400)
+        .json({ error: error.message || 'Failed to duplicate homepage version' });
     }
   }
 );

@@ -13,10 +13,11 @@ const { getPlaceholders } = require('../config/content-config');
 const { renderPublicOperator } = require('../config/publicOperator');
 const {
   getActiveHomepageVersion,
-  getHomepageToggles,
   normaliseHomepageVersion,
 } = require('./homepage-manager');
 const { renderArticleDates } = require('../services/articleMetadata.service');
+
+const { readHomepageSnapshot, renderHomepagePresentation } = require('./homepage-presentation');
 
 const templateCache = new Map();
 const ANONYMOUS_SANITIZER_COMMENT = '<!-- eventflow-anonymous-sanitizer: active -->';
@@ -158,15 +159,6 @@ function applyHomepageToggles(content, toggles) {
       toggles[key] === false ? removeBodyClass(html, className) : addBodyClass(html, className),
     content
   );
-}
-
-async function readHomepageToggles() {
-  try {
-    return (await getHomepageToggles()) || {};
-  } catch (error) {
-    logger.warn('Failed to read homepage display settings, leaving them on:', error);
-    return {};
-  }
 }
 
 function injectHeadSnippet(content, snippet, marker) {
@@ -410,6 +402,10 @@ async function getHomepageVersionForRequest(requestPath) {
   }
 }
 
+function isHomepageV1PreviewPath(requestPath) {
+  return requestPath === '/home-v1-preview' || requestPath === '/home-v1-preview.html';
+}
+
 function isHomepageV2PreviewPath(requestPath) {
   return HOMEPAGE_V2_PREVIEW_PATHS.has(requestPath);
 }
@@ -424,6 +420,10 @@ function resolvePublicTemplatePath(requestPath, activeHomepageVersion) {
       return HOMEPAGE_V3_FILE;
     }
     return activeHomepageVersion === 'v2' ? HOMEPAGE_V2_FILE : HOMEPAGE_INDEX_FILE;
+  }
+
+  if (isHomepageV1PreviewPath(requestPath)) {
+    return HOMEPAGE_INDEX_FILE;
   }
 
   if (isHomepageV2PreviewPath(requestPath)) {
@@ -577,13 +577,17 @@ function templateMiddleware() {
     }
 
     const originalRequestPath = req.path;
-    const activeHomepageVersion = await getHomepageVersionForRequest(originalRequestPath);
+    const isHomepage = ['/', '/index', '/index.html'].includes(originalRequestPath) ||
+      isHomepageV1PreviewPath(originalRequestPath) || isHomepageV2PreviewPath(originalRequestPath) ||
+      isHomepageV3PreviewPath(originalRequestPath);
+    const snapshot = isHomepage ? await readHomepageSnapshot() : null;
+    const activeHomepageVersion = snapshot?.manager.activeVersion;
     const requestPath = resolvePublicTemplatePath(originalRequestPath, activeHomepageVersion);
     const isHomepageV2Preview = isHomepageV2PreviewPath(originalRequestPath);
     const isHomepageV3Preview = isHomepageV3PreviewPath(originalRequestPath);
     const isHomepageV2VariantRoot = originalRequestPath === '/' && activeHomepageVersion === 'v2';
     const isHomepageV3VariantRoot = originalRequestPath === '/' && activeHomepageVersion === 'v3';
-    const isHomepagePreview = isHomepageV2Preview || isHomepageV3Preview;
+    const isHomepagePreview = isHomepageV1PreviewPath(originalRequestPath) || isHomepageV2Preview || isHomepageV3Preview;
 
     if (!shouldProcessFile(requestPath)) {
       return next();
@@ -618,7 +622,9 @@ function templateMiddleware() {
       }
       responseContent = isHomepagePreview ? addPreviewRobotsMeta(responseContent) : responseContent;
       if ([HOMEPAGE_INDEX_FILE, HOMEPAGE_V2_FILE, HOMEPAGE_V3_FILE].includes(requestPath)) {
-        responseContent = applyHomepageToggles(responseContent, await readHomepageToggles());
+        const version = requestPath === HOMEPAGE_V3_FILE ? 'v3' : requestPath === HOMEPAGE_V2_FILE ? 'v2' : 'v1';
+        responseContent = applyHomepageToggles(responseContent, snapshot.toggles);
+        responseContent = renderHomepagePresentation(responseContent, snapshot.manager.versions[version].settings);
       }
 
       setHtmlNoStoreHeaders(res);

@@ -24,6 +24,7 @@ const {
   normaliseHomepageVersion,
   resolveHomepageMedia,
 } = require('../utils/homepage-manager');
+const { selectHero } = require('../utils/homepage-presentation');
 
 function isCollageDebugEnabled() {
   return process.env.NODE_ENV === 'development' || process.env.DEBUG_COLLAGE === 'true';
@@ -126,6 +127,7 @@ function inferHomepageVersionFromReferer(req) {
   const referer = req.get('referer') || req.get('referrer') || '';
   try {
     const pathname = new URL(referer).pathname.toLowerCase();
+    if (/^\/home-v1-preview(?:\.html)?$/.test(pathname)) return 'v1';
     if (pathname.includes('home-v3')) {
       return 'v3';
     }
@@ -133,6 +135,7 @@ function inferHomepageVersionFromReferer(req) {
       return 'v2';
     }
   } catch (_) {
+    if (/^\/home-v1-preview(?:\.html)?(?:[?#]|$)/i.test(referer)) return 'v1';
     if (/home-v3/i.test(referer)) {
       return 'v3';
     }
@@ -209,7 +212,7 @@ function buildPublicCollageWidget(settings = {}, requestedVersion) {
       },
       mediaLibrary: homepageMedia.mediaLibrary,
       selectedMedia: homepageMedia.selected,
-      heroSelectedMedia: homepageMedia.heroMedia,
+      heroSelectedMedia: selectHero(versionSettings),
       effectiveMediaSource: homepageMedia.source,
     },
     pexelsCollageEnabled: legacyPexelsEnabled,
