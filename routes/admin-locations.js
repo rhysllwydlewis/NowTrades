@@ -198,6 +198,7 @@ function describeCity(city, data) {
     indexable: model.indexable,
     publishedAt: page.publishedAt,
     lastReviewedAt: page.lastReviewedAt,
+    updatedAt: page.updatedAt,
     reviewedBy: page.reviewedBy,
     seo: page.seo,
     content: page.content,
@@ -465,6 +466,14 @@ router.get('/:slug/preview', apiLimiter, async (req, res) => {
   }
 });
 
+function locationEditConflict(res) {
+  return res.status(409).json({
+    success: false,
+    error:
+      'This location changed since you reviewed it. Your draft is still here. Copy your changes before refreshing and reviewing the latest page.',
+  });
+}
+
 /**
  * PATCH /api/v1/admin/locations/:slug
  * Update editorial content, publication state and the indexing request.
@@ -495,10 +504,26 @@ router.patch('/:slug', writeLimiter, csrfProtection, async (req, res) => {
       });
     }
 
-    const records = await locationPages.loadPageRecords(dbUnified);
-    const existing = records.get(city.slug) || null;
+    const collection = COLLECTIONS.locationPages;
+    const strict = { requireCurrent: true, throwOnError: true };
+    const existing = await dbUnified.findOne(collection, { locationSlug: city.slug }, strict);
     const current = locationPages.normalisePageRecord(city, existing);
-    const now = new Date().toISOString();
+    const reviewed = Object.hasOwn(body, 'expectedUpdatedAt');
+    if ((body.seo !== undefined || body.content !== undefined) && !reviewed) {
+      return res.status(428).json({
+        success: false,
+        error: 'Refresh this editor before saving. Copy any unsaved changes first.',
+      });
+    }
+    if (reviewed && body.expectedUpdatedAt !== current.updatedAt) {
+      return locationEditConflict(res);
+    }
+    // A successful edit always advances its revision, even if two saves occur
+    // during the same millisecond or the stored revision is slightly ahead.
+    const previousTime = Date.parse(current.updatedAt);
+    const now = new Date(
+      Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)
+    ).toISOString();
 
     const next = {
       locationSlug: city.slug,
@@ -576,12 +601,38 @@ router.patch('/:slug', writeLimiter, csrfProtection, async (req, res) => {
     }
 
     if (existing) {
-      await dbUnified.updateOne(COLLECTIONS.locationPages, { locationSlug: city.slug }, next);
+      const revision = Object.hasOwn(existing, 'updatedAt')
+        ? existing.updatedAt
+        : { $exists: false };
+      const changed = await dbUnified.updateOne(
+        collection,
+        { locationSlug: city.slug, updatedAt: revision },
+        next,
+        strict
+      );
+      if (!changed) {
+        return locationEditConflict(res);
+      }
     } else {
-      await dbUnified.insertOne(COLLECTIONS.locationPages, {
-        id: dbUnified.uid ? dbUnified.uid() : `locpage_${city.slug}`,
-        createdAt: now,
-        ...next,
+      const receipt = await dbUnified.insertIfAbsent(
+        collection,
+        { locationSlug: city.slug },
+        {
+          id: dbUnified.uid ? dbUnified.uid() : `locpage_${city.slug}`,
+          createdAt: now,
+          ...next,
+        }
+      );
+      if (receipt?.inserted !== true) {
+        return locationEditConflict(res);
+      }
+    }
+    const confirmed = await dbUnified.findOne(collection, { locationSlug: city.slug }, strict);
+    if (!confirmed || confirmed.updatedAt !== next.updatedAt) {
+      return res.status(409).json({
+        success: false,
+        error:
+          'The save could not be confirmed against the latest page. Your draft is still here. Copy it before refreshing.',
       });
     }
 
@@ -599,6 +650,7 @@ router.patch('/:slug', writeLimiter, csrfProtection, async (req, res) => {
     });
 
     const data = await loadGateInputs();
+    data.records.set(city.slug, confirmed);
     return res.json({ success: true, data: describeCity(city, data) });
   } catch (error) {
     logger.error('Could not update a location page:', error);
@@ -655,6 +707,16 @@ function describeCategory(city, category, data) {
     nearbyCities: nearby,
   });
 
+  const parentPage = locationPages.normalisePageRecord(city, data.records.get(city.slug));
+  const parentVisible = locationPages.isPubliclyVisible(parentPage);
+  const publicReachable = parentVisible && locationCategoryPages.isPubliclyVisible(page);
+  const gate = parentVisible
+    ? model.gate
+    : {
+        ...model.gate,
+        passes: false,
+        blockers: [...model.gate.blockers, 'Parent location page is not public'],
+      };
   return {
     citySlug: city.slug,
     categorySlug: category.slug,
@@ -663,16 +725,20 @@ function describeCategory(city, category, data) {
     managedBy: page.managedBy,
     needsReview: page.managedBy === 'automation' && !page.lastReviewedAt,
     indexingRequested: page.indexingRequested,
-    indexable: model.indexable,
+    indexable: parentVisible && model.indexable,
+    parentVisible,
+    publicReachable,
+    parentStatus: parentPage.status,
     publishedAt: page.publishedAt,
     lastReviewedAt: page.lastReviewedAt,
+    updatedAt: page.updatedAt,
     reviewedBy: page.reviewedBy,
     seo: page.seo,
     content: page.content,
     automaticIntro:
       !page.content.intro && model.page.content.intro ? model.page.content.intro : null,
     metadata: model.metadata,
-    gate: model.gate,
+    gate,
     supplierCount: model.rankedSuppliers.length,
     // How many of the counted suppliers are unclaimed Supplier Bot listings —
     // real businesses shown with a disclosure badge, not yet claimed. An
@@ -862,7 +928,8 @@ router.get('/:slug/categories/:categorySlug/preview', apiLimiter, async (req, re
     const banner = `<div class="efl-preview-banner" role="status">
       <strong>Admin preview</strong>
       <span>This page is currently <em>${locationRoutes.escapeHtml(categoryPage.status)}</em>. ${
-        locationCategoryPages.isPubliclyVisible(categoryPage)
+        locationCategoryPages.isPubliclyVisible(categoryPage) &&
+        locationPages.isPubliclyVisible(cityPage)
           ? 'It is publicly reachable.'
           : 'It is not reachable by the public — only admins can see this.'
       } Nothing here is indexable.</span>
@@ -914,10 +981,43 @@ router.patch('/:slug/categories/:categorySlug', writeLimiter, csrfProtection, as
     }
 
     const key = locationCategoryPages.categoryPageKey(city.slug, category.slug);
-    const records = await locationCategoryPages.loadCategoryPageRecords(dbUnified);
-    const existing = records.get(key) || null;
+    const collection = COLLECTIONS.locationCategoryPages;
+    const strict = { requireCurrent: true, throwOnError: true };
+    const filter = { locationSlug: city.slug, categorySlug: category.slug };
+    const existing = await dbUnified.findOne(collection, filter, strict);
     const current = locationCategoryPages.normaliseCategoryPageRecord(city, category, existing);
-    const now = new Date().toISOString();
+    const reviewed = Object.hasOwn(body, 'expectedUpdatedAt');
+    if ((body.seo !== undefined || body.content !== undefined) && !reviewed) {
+      return res.status(428).json({
+        success: false,
+        error: 'Refresh this trade-page editor before saving. Copy any unsaved changes first.',
+      });
+    }
+    if (reviewed && body.expectedUpdatedAt !== current.updatedAt) {
+      return locationEditConflict(res);
+    }
+    const promoting =
+      body.status === PUBLICATION_STATES.pilot || body.status === PUBLICATION_STATES.published;
+    if (promoting) {
+      const parent = await dbUnified.findOne(
+        COLLECTIONS.locationPages,
+        { locationSlug: city.slug },
+        strict
+      );
+      if (!locationPages.isPubliclyVisible(locationPages.normalisePageRecord(city, parent))) {
+        return res
+          .status(409)
+          .json({
+            success: false,
+            error:
+              'Make the parent location page public before publishing or piloting this trade page.',
+          });
+      }
+    }
+    const previousTime = Date.parse(current.updatedAt);
+    const now = new Date(
+      Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)
+    ).toISOString();
 
     const next = {
       locationSlug: city.slug,
@@ -970,17 +1070,36 @@ router.patch('/:slug/categories/:categorySlug', writeLimiter, csrfProtection, as
     }
 
     if (existing) {
-      await dbUnified.updateOne(
-        COLLECTIONS.locationCategoryPages,
-        { locationSlug: city.slug, categorySlug: category.slug },
-        next
+      const revision = Object.hasOwn(existing, 'updatedAt')
+        ? existing.updatedAt
+        : { $exists: false };
+      const changed = await dbUnified.updateOne(
+        collection,
+        { ...filter, updatedAt: revision },
+        next,
+        strict
       );
+      if (!changed) {
+        return locationEditConflict(res);
+      }
     } else {
-      await dbUnified.insertOne(COLLECTIONS.locationCategoryPages, {
+      const receipt = await dbUnified.insertIfAbsent(collection, filter, {
         id: dbUnified.uid ? dbUnified.uid() : `loccatpage_${key}`,
         createdAt: now,
         ...next,
       });
+      if (receipt?.inserted !== true) {
+        return locationEditConflict(res);
+      }
+    }
+    const confirmed = await dbUnified.findOne(collection, filter, strict);
+    if (!confirmed || confirmed.updatedAt !== next.updatedAt) {
+      return res
+        .status(409)
+        .json({
+          success: false,
+          error: 'The trade page save could not be confirmed. Your draft is still here.',
+        });
     }
 
     if (locationRoutes && typeof locationRoutes.resetLocationDataCache === 'function') {
@@ -1001,6 +1120,7 @@ router.patch('/:slug/categories/:categorySlug', writeLimiter, csrfProtection, as
     );
 
     const data = await loadCategoryGateInputs();
+    data.categoryRecords.set(key, confirmed);
     return res.json({ success: true, data: describeCategory(city, category, data) });
   } catch (error) {
     logger.error('Could not update a city category page:', error);
