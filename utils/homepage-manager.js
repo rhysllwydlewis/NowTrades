@@ -206,7 +206,7 @@ function normaliseSelectedMediaItem(item = {}) {
     quality: item.quality || null,
     assignedTargets: normaliseAssignedTargets(item.assignedTargets || item.target),
     categoryKey: item.categoryKey || null,
-    addedAt: item.addedAt || new Date().toISOString(),
+    addedAt: item.addedAt || null,
     addedBy: item.addedBy || null,
   };
 }
@@ -245,7 +245,7 @@ function normaliseSelectedUploadItem(item = {}, index = 0) {
     quality: upload.quality || null,
     assignedTargets: normaliseAssignedTargets(upload.assignedTargets || upload.target),
     categoryKey: upload.categoryKey || null,
-    addedAt: upload.addedAt || new Date().toISOString(),
+    addedAt: upload.addedAt || null,
     addedBy: upload.addedBy || null,
   };
 }
@@ -482,6 +482,7 @@ function assignPexelsMediaToVersion(settings = {}, version, payload = {}, user =
   const item = normaliseSelectedMediaItem({
     ...payload.media,
     target: payload.target || 'collage',
+    addedAt: new Date().toISOString(),
     addedBy: user.email || null,
   });
   const assignedMediaTypes = {

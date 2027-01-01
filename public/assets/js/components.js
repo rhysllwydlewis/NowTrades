@@ -491,7 +491,7 @@ function loadHomepageManagerAdminScript() {
   }
 
   const script = document.createElement('script');
-  script.src = '/assets/js/pages/admin-homepage-manager.js?v=18.7.0';
+  script.src = '/assets/js/pages/admin-homepage-manager.js?v=cac4c0c878f8';
   script.defer = true;
   document.head.appendChild(script);
 }

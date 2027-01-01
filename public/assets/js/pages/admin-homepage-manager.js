@@ -365,8 +365,10 @@
       return;
     }
 
+    const version = selectedVersion;
+    const reviewedSettings = manager.versions[version].settings;
     const csrfToken = await getCsrfToken();
-    const response = await fetch(`/api/v1/admin/homepage/manager/version/${selectedVersion}`, {
+    const response = await fetch(`/api/v1/admin/homepage/manager/version/${version}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -374,7 +376,7 @@
       },
       credentials: 'include',
       body: JSON.stringify({
-        status: selectedVersion === manager.activeVersion ? 'published' : 'preview',
+        reviewedSettings,
         settings: { collageWidget: widget },
       }),
     });
@@ -386,6 +388,9 @@
     }
 
     const data = await response.json();
+    if (selectedVersion !== version) {
+      return;
+    }
     manager = data.manager;
     renderManager();
     applySelectedSlotToForm();
