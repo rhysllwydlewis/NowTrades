@@ -66,14 +66,27 @@ async function fixture(page, overview = false) {
     if (p.endsWith('/stripe-analytics')) {
       if (state.provider === 'outage') return route.fulfill({ status: 503, json: {} });
       return route.fulfill({
-        json: state.provider === 'unknown' ? {} : { available: false, status: 'not_configured' },
+        json:
+          state.provider === 'connected'
+            ? {
+                available: true,
+                totalRevenue: 0,
+                monthRevenue: 12.5,
+                activeSubscriptions: 7,
+                availableBalance: 1,
+              }
+            : state.provider === 'unknown'
+              ? {}
+              : { available: false, status: 'not_configured' },
       });
     }
     if (p.endsWith('/metrics')) return route.fulfill({ json: { counts } });
     if (p.endsWith('/timeseries')) return route.fulfill({ json: { series: [] } });
     if (p.endsWith('/revenue'))
       return route.fulfill({
-        json: { revenue: { mrr: 20, activeSubscriptions: 2 }, churn: { churnRate: '0.00' } },
+        json: state.invalidReport
+          ? { revenue: { mrr: 20 }, churn: { churnRate: '' } }
+          : { revenue: { mrr: 20, activeSubscriptions: 2 }, churn: { churnRate: '0.00' } },
       });
     if (p.endsWith('/summary')) {
       const days = Number(url.searchParams.get('days'));
@@ -184,4 +197,26 @@ test('overview separates disabled, unavailable, unknown and recovered sources wi
   await expect(badge).toContainText('Current');
   await expect(provider).toHaveText('Not configured');
   await expect(page.locator('#an-activeSubs')).toHaveText('2');
+});
+
+test('confirmed Stripe amounts and independent subscription report retain their precedence', async ({
+  page,
+}) => {
+  const state = await fixture(page, true);
+  const refresh = page.locator('#analyticsRefreshBtn');
+  await expect(page.locator('#stripeStatusBadge')).toHaveText('Not configured');
+  state.provider = 'connected';
+  await refresh.click();
+  await expect(page.locator('#stripeStatusBadge')).toHaveText('Connected');
+  await expect(page.locator('#an-totalRevenue')).toHaveText('£0.00');
+  await expect(page.locator('#an-monthRevenue')).toHaveText('£12.50');
+  await expect(page.locator('#an-activeSubs')).toHaveText('7');
+  await expect(page.locator('#an-mrr')).toHaveText('£20.00');
+  await expect(page.locator('#an-churnRate')).toHaveText('0.0%');
+  state.invalidReport = true;
+  await refresh.click();
+  await expect(page.locator('#an-mrr')).toHaveText('N/A');
+  await expect(page.locator('#an-churnRate')).toHaveText('N/A');
+  await expect(page.locator('#an-activeSubs')).toHaveText('7');
+  await expect(page.locator('#an-totalRevenue')).toHaveText('£0.00');
 });

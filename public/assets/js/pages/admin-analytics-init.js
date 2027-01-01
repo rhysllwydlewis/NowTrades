@@ -85,7 +85,60 @@
     }
   }
 
-  async function loadRevenue() {
+  function hasStripeFigures(data) {
+    return (
+      data?.available === true &&
+      ['totalRevenue', 'monthRevenue', 'activeSubscriptions', 'availableBalance'].every(key =>
+        Number.isFinite(data[key])
+      )
+    );
+  }
+
+  function showStripeFigures(data, badge, message) {
+    if (badge) {
+      badge.textContent = 'Connected';
+      badge.style.background = '#dcfce7';
+      badge.style.color = '#16a34a';
+    }
+    if (message) {
+      message.textContent =
+        'Live Stripe data is displayed below. The revenue total covers the latest returned charges, not guaranteed lifetime revenue.';
+    }
+    setText('an-totalRevenue', formatGBP(data.totalRevenue));
+    setText('an-monthRevenue', formatGBP(data.monthRevenue));
+    setText('an-activeSubs', String(data.activeSubscriptions || 0));
+    setText('an-availableBalance', formatGBP(data.availableBalance));
+    setText('an-totalRevenueNote', 'From Stripe · latest 100 charges');
+  }
+
+  function showUnavailableStripe(provider, badge, message) {
+    if (badge) {
+      badge.textContent =
+        provider === 'disabled'
+          ? 'Not configured'
+          : provider === 'unavailable'
+            ? 'Unavailable'
+            : 'Unknown';
+      badge.style.background = '#fef9c3';
+      badge.style.color = '#92400e';
+    }
+    if (message) {
+      message.textContent =
+        provider === 'disabled'
+          ? 'Stripe is not configured.'
+          : 'Stripe figures could not be confirmed.';
+    }
+    setText('an-totalRevenue', 'N/A');
+    setText('an-monthRevenue', 'N/A');
+    setText('an-availableBalance', 'N/A');
+    setText('an-activeSubs', '—');
+    setText(
+      'an-totalRevenueNote',
+      provider === 'disabled' ? 'Stripe not configured' : 'Provider data unavailable'
+    );
+  }
+
+  async function loadStripeRevenue() {
     let provider = 'unknown';
     let stripeData = null;
     try {
@@ -102,83 +155,50 @@
     }
     updateRevenueLabel();
 
-    if (
-      stripeData?.available === true &&
-      ['totalRevenue', 'monthRevenue', 'activeSubscriptions', 'availableBalance'].every(key =>
-        Number.isFinite(stripeData[key])
-      )
-    ) {
-      provider = 'available';
-      if (badge) {
-        badge.textContent = 'Connected';
-        badge.style.background = '#dcfce7';
-        badge.style.color = '#16a34a';
-      }
-      if (message) {
-        message.textContent =
-          'Live Stripe data is displayed below. The revenue total covers the latest returned charges, not guaranteed lifetime revenue.';
-      }
-      setText('an-totalRevenue', formatGBP(stripeData.totalRevenue));
-      setText('an-monthRevenue', formatGBP(stripeData.monthRevenue));
-      setText('an-activeSubs', String(stripeData.activeSubscriptions || 0));
-      setText('an-availableBalance', formatGBP(stripeData.availableBalance));
-      setText('an-totalRevenueNote', 'From Stripe · latest 100 charges');
-    } else {
-      if (stripeData?.available === false && stripeData.status === 'not_configured') {
-        provider = 'disabled';
-      }
-      if (badge) {
-        badge.textContent =
-          provider === 'disabled'
-            ? 'Not configured'
-            : provider === 'unavailable'
-              ? 'Unavailable'
-              : 'Unknown';
-        badge.style.background = '#fef9c3';
-        badge.style.color = '#92400e';
-      }
-      if (message) {
-        message.textContent =
-          provider === 'disabled'
-            ? 'Stripe is not configured.'
-            : 'Stripe figures could not be confirmed.';
-      }
-      setText('an-totalRevenue', 'N/A');
-      setText('an-monthRevenue', 'N/A');
-      setText('an-availableBalance', 'N/A');
-      setText('an-activeSubs', '—');
-      setText(
-        'an-totalRevenueNote',
-        provider === 'disabled' ? 'Stripe not configured' : 'Provider data unavailable'
-      );
+    if (hasStripeFigures(stripeData)) {
+      showStripeFigures(stripeData, badge, message);
+      return 'available';
     }
+    if (stripeData?.available === false && stripeData.status === 'not_configured') {
+      provider = 'disabled';
+    }
+    showUnavailableStripe(provider, badge, message);
+    return provider;
+  }
 
+  function hasSubscriptionReport(data) {
+    return (
+      Number.isFinite(data?.revenue?.mrr) &&
+      Number.isFinite(data.revenue.activeSubscriptions) &&
+      ['number', 'string'].includes(typeof data?.churn?.churnRate) &&
+      String(data.churn.churnRate).trim() !== '' &&
+      Number.isFinite(Number(data.churn.churnRate))
+    );
+  }
+
+  async function loadSubscriptionRevenue(provider) {
     try {
       const data = await AdminShared.api('/api/v2/admin/revenue');
-      if (
-        !Number.isFinite(data?.revenue?.mrr) ||
-        !Number.isFinite(data.revenue.activeSubscriptions) ||
-        !['number', 'string'].includes(typeof data?.churn?.churnRate) ||
-        String(data.churn.churnRate).trim() === '' ||
-        !Number.isFinite(Number(data.churn.churnRate))
-      ) {
+      if (!hasSubscriptionReport(data)) {
         throw new Error('Incomplete subscription report');
       }
-      if (data && data.revenue) {
-        setText('an-mrr', formatGBP(data.revenue.mrr));
-        if (provider !== 'available') {
-          setText('an-activeSubs', String(data.revenue.activeSubscriptions || 0));
-        }
+      setText('an-mrr', formatGBP(data.revenue.mrr));
+      if (provider !== 'available') {
+        setText('an-activeSubs', String(data.revenue.activeSubscriptions || 0));
       }
-      if (data && data.churn) {
-        setText('an-churnRate', `${Number(data.churn.churnRate || 0).toFixed(1)}%`);
-      }
-      return [provider, 'available'];
+      setText('an-churnRate', `${Number(data.churn.churnRate || 0).toFixed(1)}%`);
+      return 'available';
     } catch {
       setText('an-mrr', 'N/A');
       setText('an-churnRate', 'N/A');
-      return [provider, 'unavailable'];
+      return 'unavailable';
     }
+  }
+
+  async function loadRevenue() {
+    const provider = await loadStripeRevenue();
+    const subscription = await loadSubscriptionRevenue(provider);
+    return [provider, subscription];
   }
 
   async function loadMetrics() {
