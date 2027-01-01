@@ -424,7 +424,10 @@
       e.preventDefault();
 
       const orderVal = modal.querySelector('#faqOrder').valueAsNumber;
-      if (!Number.isSafeInteger(orderVal) || orderVal < 0 || orderVal > 100000) return AdminShared.showToast('Enter a whole order between 0 and 100000.', 'error');
+      if (!Number.isSafeInteger(orderVal) || orderVal < 0 || orderVal > 100000) {
+        AdminShared.showToast('Enter a whole order between 0 and 100000.', 'error');
+        return;
+      }
       const data = {
         question: document.getElementById('faqQuestion').value,
         answer: document.getElementById('faqAnswer').value,

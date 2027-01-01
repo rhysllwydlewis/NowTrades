@@ -9,7 +9,7 @@
     return String(window.__EF_DASHBOARD_USER__?.id || '');
   }
   function prefix() {
-    return 'nt-content-edit:' + encodeURIComponent(owner()) + ':';
+    return `nt-content-edit:${encodeURIComponent(owner())}:`;
   }
   function label(kind) {
     return kind === 'faq' ? 'FAQ' : 'announcement';
@@ -49,7 +49,7 @@
   async function submit(kind, action, record, data) {
     if (!owner()) throw new Error('Wait until your staff account is confirmed before saving.');
     const target = record?.id || '';
-    const key = prefix() + kind + ':' + action + ':' + encodeURIComponent(target);
+    const key = `${prefix()}${kind}:${action}:${encodeURIComponent(target)}`;
     if (busy.has(key)) throw new Error('This edit is already being saved.');
     busy.add(key);
     try {
@@ -63,9 +63,9 @@
       ).join('');
       let pending = read(key);
       if (pending && pending.signature !== signature) {
-        let earlier;
+        let earlier = null;
         try {
-          earlier = await json(base + 'edit-receipts/' + pending.requestId);
+          earlier = await json(`${base}edit-receipts/${pending.requestId}`);
         } catch (error) {
           if (error.status !== 404) throw error;
         }
@@ -76,9 +76,13 @@
           );
         }
         if (
-          !window.confirm(
-            'Your previous edit has no confirmed receipt. It may still finish. Submit this different change?'
-          )
+          !(await AdminShared.showConfirmModal({
+            title: 'Submit a different change?',
+            message:
+              'Your previous edit has no confirmed receipt. It may still finish. Submit this different change?',
+            confirmText: 'Submit change',
+            cancelText: 'Keep draft',
+          }))
         ) {
           throw new Error('New change not submitted.');
         }
@@ -88,10 +92,10 @@
       sessionStorage.setItem(key, JSON.stringify(pending));
       const token = window.__CSRF_TOKEN__ || (await json('/api/v1/csrf-token')).csrfToken;
       if (!token) throw new Error('A secure edit token is unavailable; please retry.');
-      let result;
+      let result = null;
       try {
         result = await json(
-          base + pathFor[kind] + (target ? '/' + encodeURIComponent(target) : ''),
+          `${base}${pathFor[kind]}${target ? `/${encodeURIComponent(target)}` : ''}`,
           {
             method: { create: 'POST', update: 'PUT', delete: 'DELETE' }[action],
             headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
@@ -121,7 +125,7 @@
       try {
         const pending = read(key);
         if (!pending) continue;
-        const result = await json(base + 'edit-receipts/' + encodeURIComponent(pending.requestId));
+        const result = await json(`${base}edit-receipts/${encodeURIComponent(pending.requestId)}`);
         if (valid(result, pending)) {
           prune(key, pending.requestId);
           onConfirmed(pending.kind, `Earlier ${label(pending.kind)} edit confirmed.`);

@@ -7,7 +7,7 @@ const allowed = new Set([
   '/assets/js/pages/admin-content-receipts.js',
   '/assets/js/pages/admin-content-init.js',
 ]);
-async function fixture(page, kind) {
+async function fixture(page, kind, loseFirstBeforeSave = false) {
   const rows = [],
     receipts = new Map(),
     writes = [];
@@ -42,6 +42,10 @@ async function fixture(page, kind) {
           status: 409,
           json: { error: 'This item has changed. Your changes were not applied.' },
         });
+      if (loseFirst && loseFirstBeforeSave) {
+        loseFirst = false;
+        return route.abort('failed');
+      }
       const prior = receipts.get(body.requestId);
       if (prior) return route.fulfill({ json: { ...prior, replayed: true } });
       const row = {
@@ -145,3 +149,30 @@ for (const kind of ['faq', 'announcement']) {
     }
   );
 }
+
+test('a different unresolved draft requires explicit confirmation and cancellation preserves it', async ({
+  page,
+}) => {
+  const state = await fixture(page, 'faq', true);
+  const form = await start(page, 'faq');
+  const submit = form.locator('button[type=submit]');
+  await submit.click();
+  await expect.poll(() => state.writes.length).toBe(1);
+  await expect(submit).toBeEnabled();
+  const answer = page.locator('#faqAnswer');
+  await answer.fill('Revised draft');
+  await submit.click();
+  const confirm = page.getByRole('dialog', { name: 'Submit a different change?' });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: 'Keep draft' }).click();
+  await expect(confirm).toBeHidden();
+  await expect(answer).toHaveValue('Revised draft');
+  await expect(submit).toBeEnabled();
+  expect(state.writes).toHaveLength(1);
+  await submit.click();
+  await confirm.getByRole('button', { name: 'Submit change' }).click();
+  await expect(form).toBeHidden();
+  expect(state.writes).toHaveLength(2);
+  expect(state.writes[0].body.requestId).not.toBe(state.writes[1].body.requestId);
+  expect(state.writes[1].body.answer).toBe('Revised draft');
+});

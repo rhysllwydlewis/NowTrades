@@ -33,7 +33,7 @@ function revision(row, kind) {
           'publicationUnverified',
         ];
   const item = kind === 'faq' ? row : adminAnnouncement(row);
-  return 'legacy-' + digest([row.id, ...keys.map(key => item[key] ?? null)]);
+  return `legacy-${digest([row.id, ...keys.map(key => item[key] ?? null)])}`;
 }
 function view(row, kind) {
   return { ...(kind === 'faq' ? row : adminAnnouncement(row)), editRevision: revision(row, kind) };
@@ -54,7 +54,7 @@ async function list(kind) {
   return items(await readContent(), kind).map(row => view(row, kind));
 }
 async function detail(kind, id) {
-  const row = items(await readContent(), kind).find(row => row.id === id);
+  const row = items(await readContent(), kind).find(item => item.id === id);
   if (!row) throw err(404, 'Content item not found.');
   return view(row, kind);
 }
@@ -105,6 +105,123 @@ function checkRevision(current, expected, kind) {
       'This item has changed. Your changes were not applied. Review the current version before retrying.'
     );
 }
+function buildEditedRow({ kind, current, changes, body, user, targetId, newRevision, now }) {
+  if (
+    kind === 'announcement' &&
+    changes.active === true &&
+    current?.visibility === NOTIFICATION_ONLY
+  ) {
+    throw err(400, 'An in-app-only notice cannot become a public banner.');
+  }
+  const reviewed =
+    kind === 'announcement' &&
+    current &&
+    isUnverifiedLegacyNotice(current) &&
+    changes.active === true;
+  if (reviewed && (body.confirmPublicRepublish !== true || !changes.message)) {
+    throw err(409, 'Review the message and explicitly confirm public republishing.');
+  }
+  return {
+    ...(current ||
+      (kind === 'faq'
+        ? { category: 'General' }
+        : { type: 'info', active: false, visibility: PUBLIC_BANNER })),
+    ...changes,
+    ...(reviewed ? { visibility: PUBLIC_BANNER } : {}),
+    ...(current?.visibility === NOTIFICATION_ONLY ? { active: false } : {}),
+    id: targetId,
+    editRevision: newRevision,
+    ...(current
+      ? { updatedAt: now, updatedBy: user.email }
+      : { createdAt: now, createdBy: user.email }),
+  };
+}
+
+async function persistEditedRow({ kind, action, id, body, user, changes }) {
+  const content = await readContent();
+  const rows = items(content, kind);
+  const index = action === 'create' ? -1 : rows.findIndex(item => item.id === id);
+  const current = rows[index];
+  if (action !== 'create' && !current) {
+    throw err(404, 'Content item not found.');
+  }
+  if (current) {
+    checkRevision(current, body.expectedRevision, kind);
+  }
+  const now = new Date().toISOString();
+  const targetId = current?.id || `${kind}_${randomUUID()}`;
+  const newRevision = randomUUID();
+  const row =
+    action === 'delete'
+      ? null
+      : buildEditedRow({ kind, current, changes, body, user, targetId, newRevision, now });
+  const next = [...rows];
+  if (action === 'delete') {
+    next.splice(index, 1);
+  } else if (current) {
+    next[index] = row;
+  } else {
+    next.push(row);
+  }
+  if (!(await db.write('content', { ...content, [LIST[kind]]: next }))) {
+    throw err(503, 'Content save was not confirmed.');
+  }
+  const stored = items(await readContent(), kind).find(item => item.id === targetId);
+  if (
+    action === 'delete'
+      ? stored !== undefined
+      : !stored || !isDeepStrictEqual(comparable(stored), comparable(row))
+  ) {
+    throw err(503, 'Content readback did not match; the edit was not confirmed.');
+  }
+  return { stored, targetId, newRevision, now };
+}
+
+async function recordEditReceipt({
+  kind,
+  action,
+  user,
+  actorId,
+  signature,
+  requestId,
+  targetId,
+  newRevision,
+  now,
+}) {
+  const suffix = { create: 'CREATED', update: 'UPDATED', delete: 'DELETED' }[action];
+  const audit = await auditLog({
+    adminId: actorId,
+    adminEmail: user.email,
+    action: `${kind.toUpperCase()}_${suffix}`,
+    targetType: kind,
+    targetId,
+    details: { requestId, revision: newRevision },
+  });
+  if (!audit?.id) {
+    throw err(503, 'The edit audit could not be saved.');
+  }
+  // Replay only the immutable receipt, never an old body or private notice after deletion.
+  const receipt = {
+    success: true,
+    requestId,
+    kind,
+    action,
+    id: targetId,
+    editRevision: newRevision,
+  };
+  if (
+    !(await db.insertOne(
+      JOURNAL,
+      { id: requestId, actorId, signature, receipt, createdAt: now },
+      STRICT
+    )) ||
+    !isDeepStrictEqual(comparable((await findReceipt(requestId, actorId)) || null), receipt)
+  ) {
+    throw err(503, 'The edit receipt could not be saved.');
+  }
+  return receipt;
+}
+
 async function commit({ kind, action, id, body, user }) {
   if (!Object.hasOwn(LIST, kind) || !['create', 'update', 'delete'].includes(action))
     throw err(400, 'Invalid content edit.');
@@ -122,106 +239,45 @@ async function commit({ kind, action, id, body, user }) {
     changes,
     body.confirmPublicRepublish === true,
   ]);
-  return db.withTransaction(
+  const result = await db.withTransaction(
     async () => {
       const previous = await db.findOne(JOURNAL, { id: requestId }, STRICT);
       if (previous) {
-        if (previous.actorId !== actorId || previous.signature !== signature)
+        if (previous.actorId !== actorId || previous.signature !== signature) {
           throw err(409, 'This edit request was used for a different change.');
+        }
         return { ...previous.receipt, replayed: true };
       }
-      const content = await readContent();
-      const rows = items(content, kind);
-      const index = action === 'create' ? -1 : rows.findIndex(row => row.id === id);
-      const current = rows[index];
-      if (action !== 'create' && !current) throw err(404, 'Content item not found.');
-      if (current) checkRevision(current, body.expectedRevision, kind);
-      const now = new Date().toISOString();
-      const targetId = current?.id || kind + '_' + randomUUID();
-      const newRevision = randomUUID();
-      let row;
-      if (action !== 'delete') {
-        if (
-          kind === 'announcement' &&
-          changes.active === true &&
-          current?.visibility === NOTIFICATION_ONLY
-        )
-          throw err(400, 'An in-app-only notice cannot become a public banner.');
-        const reviewed =
-          kind === 'announcement' &&
-          current &&
-          isUnverifiedLegacyNotice(current) &&
-          changes.active === true;
-        if (reviewed && (body.confirmPublicRepublish !== true || !changes.message))
-          throw err(409, 'Review the message and explicitly confirm public republishing.');
-        row = {
-          ...(current ||
-            (kind === 'faq'
-              ? { category: 'General' }
-              : { type: 'info', active: false, visibility: PUBLIC_BANNER })),
-          ...changes,
-          ...(reviewed ? { visibility: PUBLIC_BANNER } : {}),
-          ...(current?.visibility === NOTIFICATION_ONLY ? { active: false } : {}),
-          id: targetId,
-          editRevision: newRevision,
-          ...(current
-            ? { updatedAt: now, updatedBy: user.email }
-            : { createdAt: now, createdBy: user.email }),
-        };
-      }
-      const next = [...rows];
-      if (action === 'delete') next.splice(index, 1);
-      else if (current) next[index] = row;
-      else next.push(row);
-      if (!(await db.write('content', { ...content, [LIST[kind]]: next })))
-        throw err(503, 'Content save was not confirmed.');
-      const stored = items(await readContent(), kind).find(item => item.id === targetId);
-      if (
-        action === 'delete'
-          ? stored !== undefined
-          : !stored || !isDeepStrictEqual(comparable(stored), comparable(row))
-      )
-        throw err(503, 'Content readback did not match; the edit was not confirmed.');
-      const audit = await auditLog({
-        adminId: actorId,
-        adminEmail: user.email,
-        action:
-          kind.toUpperCase() +
-          '_' +
-          { create: 'CREATED', update: 'UPDATED', delete: 'DELETED' }[action],
-        targetType: kind,
-        targetId,
-        details: { requestId, revision: newRevision },
-      });
-      if (!audit?.id) throw err(503, 'The edit audit could not be saved.');
-      // Replay only the immutable receipt, never an old body or private notice after deletion.
-      const receipt = {
-        success: true,
-        requestId,
+      const { stored, targetId, newRevision, now } = await persistEditedRow({
         kind,
         action,
-        id: targetId,
-        editRevision: newRevision,
-      };
-      if (
-        !(await db.insertOne(
-          JOURNAL,
-          { id: requestId, actorId, signature, receipt, createdAt: now },
-          STRICT
-        )) ||
-        !isDeepStrictEqual(comparable((await findReceipt(requestId, actorId)) || null), receipt)
-      )
-        throw err(503, 'The edit receipt could not be saved.');
+        id,
+        body,
+        user,
+        changes,
+      });
+      const receipt = await recordEditReceipt({
+        kind,
+        action,
+        user,
+        actorId,
+        signature,
+        requestId,
+        targetId,
+        newRevision,
+        now,
+      });
       return { ...receipt, ...(stored ? { [kind]: view(stored, kind) } : {}) };
     },
     { requireRollback: true, lockCollections: ['content', JOURNAL, 'audit_logs'] }
   );
+  return result;
 }
 // Notification bookkeeping shares this singleton with the editors. Never write
 // the pre-dispatch snapshot back after awaited delivery. Keep network sends
 // outside the transaction and touch only the selected notice under the same lock.
 async function mutateNotice(id, change) {
-  return db.withTransaction(
+  const result = await db.withTransaction(
     async () => {
       const content = await readContent();
       const rows = items(content, 'announcement');
@@ -240,6 +296,7 @@ async function mutateNotice(id, change) {
     },
     { requireRollback: true, lockCollections: ['content'] }
   );
+  return result;
 }
 
 module.exports = { commit, detail, list, findReceipt, readContent, mutateNotice };
