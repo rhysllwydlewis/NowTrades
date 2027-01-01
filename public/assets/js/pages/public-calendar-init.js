@@ -94,6 +94,7 @@
     }
     document.getElementById('pc-request-form')?.reset();
     closePublisherRequestModal();
+    document.getElementById('pc-rejection-dialog')?.close();
     closeModal();
     closeCalendarWidget();
     const list = document.getElementById('pc-events-list');
@@ -525,15 +526,38 @@
     </article>`;
   }
 
+  function requestRejectionReason() {
+    const dialog = document.getElementById('pc-rejection-dialog');
+    const reason = document.getElementById('pc-rejection-reason');
+    if (dialog.open) {
+      return Promise.resolve(null);
+    }
+    dialog.returnValue = '';
+    reason.value = '';
+    return new Promise(resolve => {
+      dialog.addEventListener(
+        'close',
+        () => resolve(dialog.returnValue === 'reject' ? reason.value : null),
+        { once: true }
+      );
+      dialog.showModal();
+    });
+  }
+
   async function handleAdminRequestAction(btn) {
     const action = btn.dataset.adminRequestAction;
     const requestId = btn.dataset.requestId;
-    const reason =
-      action === 'reject'
-        ? window.prompt('Optional rejection reason for the supplier:') || ''
-        : 'Approved for shared calendar publishing';
     btn.disabled = true;
     try {
+      const reason =
+        action === 'reject'
+          ? await requestRejectionReason()
+          : 'Approved for shared calendar publishing';
+      if (reason === null || accountChanged || !btn.isConnected) {
+        btn.disabled = false;
+        btn.focus();
+        return;
+      }
       await apiFetch(
         `/api/v1/public-calendar/publisher-requests/${encodeURIComponent(requestId)}/${action}`,
         {
@@ -577,7 +601,7 @@
             <span class="pc-empty__icon">📅</span>
             <p class="pc-empty__title">No events found</p>
             <p class="pc-empty__text">Try adjusting your filters, or check back soon for upcoming events.</p>
-            ${isAdmin || isPublisher ? `<button class="ef-cta pc-btn pc-btn-primary" id="pc-empty-add-btn" style="margin-top:1rem;" type="button">+ Add the first event</button>` : ''}
+            ${isAdmin || isPublisher ? '<button class="ef-cta pc-btn pc-btn-primary" id="pc-empty-add-btn" style="margin-top:1rem;" type="button">+ Add the first event</button>' : ''}
           </div>
         </div>`;
       document.getElementById('pc-empty-add-btn')?.addEventListener('click', openAddModal);
@@ -634,9 +658,32 @@
       ? `<a href="${esc(bookingUrl)}" target="_blank" rel="noopener noreferrer" class="pc-btn pc-btn-sm pc-btn-ghost">Book/info ↗</a>`
       : '';
     const detailLink = `<a href="/events/${encodeURIComponent(ev.slug || ev.id)}" class="pc-btn pc-btn-sm pc-btn-ghost">View details</a>`;
-    const icsLink = `<a href="/api/v1/public-calendar/events/${encodeURIComponent(ev.id)}/ics" class="pc-btn pc-btn-sm pc-btn-ghost">Download event</a>`;
+    const icsLink = `<a href="/api/v1/public-calendar/events/${encodeURIComponent(ev.id)}/ics" class="pc-btn pc-btn-sm pc-btn-ghost">Download .ics</a>`;
 
     return saveBtn + detailLink + icsLink + externalLink + editBtns;
+  }
+
+  function eventPriceBadge(ev) {
+    if (ev.priceType === 'free') {
+      return '<span class="pc-event-card__badge pc-event-card__badge--free">Free</span>';
+    }
+    if (
+      !['paid', 'donation'].includes(ev.priceType) ||
+      ev.ticketPrice === null ||
+      ev.ticketPrice === undefined ||
+      String(ev.ticketPrice).trim() === '' ||
+      !['string', 'number'].includes(typeof ev.ticketPrice)
+    ) {
+      return '';
+    }
+    const price = Number(ev.ticketPrice);
+    if (!Number.isFinite(price) || price < 0) {
+      return '';
+    }
+    const label = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(
+      price
+    );
+    return `<span class="pc-event-card__badge">${ev.priceType === 'donation' ? 'Donation ' : ''}${esc(label)}</span>`;
   }
 
   function eventBadges(ev) {
@@ -644,12 +691,7 @@
       ev.eventType || ev.category
         ? `<span class="pc-event-card__category">${esc(ev.eventType || ev.category)}</span>`
         : '';
-    const priceBadge =
-      ev.priceType === 'free'
-        ? '<span class="pc-event-card__badge pc-event-card__badge--free">Free</span>'
-        : ev.priceType === 'paid' && ev.ticketPrice
-          ? `<span class="pc-event-card__badge">£${esc(ev.ticketPrice)}</span>`
-          : '';
+    const priceBadge = eventPriceBadge(ev);
     const bookingBadge = ev.bookingRequired
       ? '<span class="pc-event-card__badge pc-event-card__badge--book">Booking required</span>'
       : '';
@@ -663,8 +705,10 @@
       : `<div class="pc-event-card__img-placeholder">${getCategoryEmoji(ev.eventType || ev.category)}</div>`;
 
     const locationText =
+      [ev.venueName, ev.addressLine1, ev.addressLine2, ev.townCity, ev.county, ev.postcode]
+        .filter(Boolean)
+        .join(', ') ||
       ev.location ||
-      [ev.venueName, ev.townCity, ev.county, ev.postcode].filter(Boolean).join(', ') ||
       (ev.isOnline ? 'Online event' : '');
 
     const dateStr = formatDate(ev.startDate);
@@ -675,7 +719,7 @@
         ${imgSection}
         <div class="pc-event-card__body">
           <div class="pc-event-card__badges">${eventBadges(ev)}</div>
-          ${ev.status === 'cancelled' ? '<div class="pc-event-card__cancelled">Cancelled</div>' : ''}
+          ${ev.status === 'cancelled' ? '<div class="pc-event-card__cancelled">Cancelled. Previously imported calendar entries need updating separately.</div>' : ''}
           <h3 class="pc-event-card__title">${esc(ev.title)}</h3>
           <div class="pc-event-card__meta">
             <span class="pc-event-card__meta-row">

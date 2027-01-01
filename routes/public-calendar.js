@@ -184,11 +184,37 @@ function bookingUrlFor(event) {
   return event?.externalBookingUrl || event?.externalUrl || '';
 }
 
+const LOCATION_FIELDS = [
+  'venueName',
+  'addressLine1',
+  'addressLine2',
+  'townCity',
+  'county',
+  'postcode',
+];
+
+function structuredLocation(event) {
+  return LOCATION_FIELDS.map(field => String(event?.[field] || '').trim())
+    .filter(Boolean)
+    .join(', ');
+}
+
 function locationSummary(event) {
-  const parts = [event?.venueName, event?.townCity, event?.county, event?.postcode].filter(Boolean);
-  return parts.length
-    ? parts.join(', ')
-    : event?.location || (event?.isOnline ? 'Online event' : '');
+  return structuredLocation(event) || event?.location || (event?.isOnline ? 'Online event' : '');
+}
+
+function visibleTicketPrice(event, priceType) {
+  if (
+    !['paid', 'donation'].includes(priceType) ||
+    event.ticketPrice === null ||
+    event.ticketPrice === undefined ||
+    String(event.ticketPrice).trim() === '' ||
+    !['string', 'number'].includes(typeof event.ticketPrice)
+  ) {
+    return null;
+  }
+  const price = Number(event.ticketPrice);
+  return Number.isFinite(price) && price >= 0 && price <= 1000000 ? price : null;
 }
 
 function isDeletedPublicCalendarEvent(event) {
@@ -265,14 +291,16 @@ function normalizeEvent(event) {
   if (!event) {
     return event;
   }
+  const priceType = PRICE_TYPES.includes(event.priceType) ? event.priceType : 'unknown';
   const normalized = {
     ...event,
     status: eventStatus(event),
     eventType: eventTypeFor(event),
     featuredImageUrl: imageFor(event),
     externalBookingUrl: bookingUrlFor(event),
-    location: event.location || locationSummary(event),
-    priceType: PRICE_TYPES.includes(event.priceType) ? event.priceType : 'unknown',
+    location: locationSummary(event),
+    priceType,
+    ticketPrice: visibleTicketPrice(event, priceType),
     bookingRequired: event.bookingRequired === true,
   };
   if (!normalized.slug) {
@@ -319,7 +347,11 @@ function getSupplierForUser(user) {
     return null;
   }
   // A failed lookup must surface (callers answer 500), not read as "no supplier profile".
-  return dbUnified.findOne('suppliers', { ownerUserId: user.id }, { throwOnError: true, requireCurrent: true });
+  return dbUnified.findOne(
+    'suppliers',
+    { ownerUserId: user.id },
+    { throwOnError: true, requireCurrent: true }
+  );
 }
 
 async function requirePublisher(req, res, next) {
@@ -480,6 +512,31 @@ function validateEventText(body, data, errors) {
   }
 }
 
+function validateEventLocation(body, data, existing) {
+  const previousStructured = structuredLocation(existing);
+  const structuredEdited = LOCATION_FIELDS.some(field => body[field] !== undefined);
+  if (structuredEdited) {
+    const currentStructured = structuredLocation({ ...existing, ...data });
+    if (currentStructured) {
+      data.location = currentStructured.slice(0, MAX_LOCATION_LENGTH);
+    } else if (previousStructured && body.location === undefined) {
+      data.location = '';
+    }
+    return;
+  }
+  if (
+    body.location !== undefined &&
+    previousStructured &&
+    String(body.location || '').trim() !== previousStructured
+  ) {
+    // A free-text-only editor deliberately replacing the location must not leave
+    // the earlier structured address overriding the new value.
+    LOCATION_FIELDS.forEach(field => {
+      data[field] = '';
+    });
+  }
+}
+
 function validateEventStatus(body, data, errors, existing, user) {
   if (body.status !== undefined) {
     const status = sanitiseText(body.status, 40);
@@ -548,14 +605,39 @@ function validateEventDetails(body, data, errors) {
       data.capacity = n;
     }
   }
-  if (body.ticketPrice !== undefined && body.ticketPrice !== '') {
-    const n = Number(body.ticketPrice);
-    if (!Number.isFinite(n) || n < 0 || n > 1000000) {
-      errors.push('ticketPrice must be a positive number');
-    } else {
-      data.ticketPrice = Math.round(n * 100) / 100;
+}
+
+function validateTicketPrice(body, data, errors, existing) {
+  const type = data.priceType || existing?.priceType || 'unknown';
+  if (!['paid', 'donation'].includes(type)) {
+    if (body.priceType !== undefined || body.ticketPrice !== undefined) {
+      data.ticketPrice = null;
     }
+    return;
   }
+  if (body.ticketPrice === undefined) {
+    // A legacy non-priced event can still contain an obsolete stored amount.
+    // Entering a priced type without an amount must not resurrect that value.
+    if (existing && !['paid', 'donation'].includes(existing.priceType)) {
+      data.ticketPrice = null;
+    }
+    return;
+  }
+  if (body.ticketPrice === null || String(body.ticketPrice).trim() === '') {
+    data.ticketPrice = null;
+    return;
+  }
+  const price = Number(body.ticketPrice);
+  if (
+    !['string', 'number'].includes(typeof body.ticketPrice) ||
+    !Number.isFinite(price) ||
+    price < 0 ||
+    price > 1000000
+  ) {
+    errors.push('ticketPrice must be a positive number');
+    return;
+  }
+  data.ticketPrice = Math.round(price * 100) / 100;
 }
 
 function validateEventBody(body, { partial = false, existing = null, user = null } = {}) {
@@ -565,9 +647,11 @@ function validateEventBody(body, { partial = false, existing = null, user = null
   validateEventTitle(body, source, data, errors, partial);
   validateEventDates(body, source, data, errors, partial);
   validateEventText(body, data, errors);
+  validateEventLocation(body, data, existing);
   validateEventStatus(body, data, errors, existing, user);
   validateEventLinks(body, data, errors);
   validateEventDetails(body, data, errors);
+  validateTicketPrice(body, data, errors, existing);
   return { data, errors };
 }
 
@@ -584,6 +668,21 @@ function icsDate(iso) {
     .toISOString()
     .replace(/[-:]/g, '')
     .replace(/\.\d{3}Z$/, 'Z');
+}
+
+const MAX_CALENDAR_SEQUENCE = 2147483647;
+
+function calendarSequence(event) {
+  const value = event.calendarSequence;
+  return Number.isInteger(value) && value >= 0 && value <= MAX_CALENDAR_SEQUENCE ? value : 0;
+}
+
+function calendarRevisionTime(event) {
+  return (
+    [event.updatedAt, event.createdAt, event.startDate].find(
+      value => typeof value === 'string' && Number.isFinite(Date.parse(value))
+    ) || new Date().toISOString()
+  );
 }
 
 function absoluteEventUrl(req, event) {
@@ -754,9 +853,11 @@ router.get('/events/:id/ics', apiLimiter, userExtractionMiddleware, async (req, 
     if (!event || !canSeeEvent(req.user, event)) {
       return res.status(404).json({ error: 'Event not found' });
     }
-    if (eventStatus(event) === 'cancelled') {
-      event.title = `CANCELLED: ${event.title}`;
-    }
+    const status = eventStatus(event);
+    const calendarStatus =
+      status === 'cancelled' ? 'CANCELLED' : status === 'published' ? 'CONFIRMED' : 'TENTATIVE';
+    const title = status === 'cancelled' ? `CANCELLED: ${event.title}` : event.title;
+    const revision = icsDate(calendarRevisionTime(event));
     const end = event.endDate || event.startDate;
     const lines = [
       'BEGIN:VCALENDAR',
@@ -765,12 +866,15 @@ router.get('/events/:id/ics', apiLimiter, userExtractionMiddleware, async (req, 
       'CALSCALE:GREGORIAN',
       'METHOD:PUBLISH',
       'BEGIN:VEVENT',
-      // Keep delivered UIDs stable so existing calendar subscriptions update instead of duplicating.
+      // Preserve existing import identity. This one-off file is not a scheduling message.
       `UID:${escapeIcs(event.id)}@event-flow.co.uk`,
-      `DTSTAMP:${icsDate(new Date().toISOString())}`,
+      `DTSTAMP:${revision}`,
+      `LAST-MODIFIED:${revision}`,
+      `SEQUENCE:${calendarSequence(event)}`,
+      `STATUS:${calendarStatus}`,
       `DTSTART:${icsDate(event.startDate)}`,
       `DTEND:${icsDate(end)}`,
-      `SUMMARY:${escapeIcs(event.title)}`,
+      `SUMMARY:${escapeIcs(title)}`,
       `DESCRIPTION:${escapeIcs(event.description || '')}`,
       `LOCATION:${escapeIcs(locationSummary(event))}`,
       `URL:${escapeIcs(absoluteEventUrl(req, event))}`,
@@ -782,7 +886,7 @@ router.get('/events/:id/ics', apiLimiter, userExtractionMiddleware, async (req, 
     }
     lines.push('END:VEVENT', 'END:VCALENDAR');
     res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${makeSlug(event.title)}.ics"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${makeSlug(title)}.ics"`);
     return res.send(`${lines.join('\r\n')}\r\n`);
   } catch (err) {
     logger.error('GET /public-calendar/events/:id/ics error:', err);
@@ -853,6 +957,7 @@ router.post(
         organiserName: data.organiserName || req.supplierDoc?.name || '',
         createdAt: now,
         updatedAt: now,
+        calendarSequence: 0,
       });
       const eventSaved = await dbUnified.insertOne('public_calendar_events', event);
       if (!eventSaved) {
@@ -940,9 +1045,14 @@ router.put(
         }
       }
       const previousTime = Date.parse(rawEvent.updatedAt);
+      const sequence = calendarSequence(rawEvent);
+      if (sequence === MAX_CALENDAR_SEQUENCE) {
+        return res.status(409).json({ error: 'Calendar revision limit reached.' });
+      }
       const updatedEvent = normalizeEvent({
         ...existing,
         ...data,
+        calendarSequence: sequence + 1,
         updatedAt: new Date(
           Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)
         ).toISOString(),
@@ -953,7 +1063,12 @@ router.put(
       }
       // A fetched record includes the adapter's immutable _id. Only write
       // edited fields; never replay the entire previously read document.
-      const changes = { ...data, updatedAt: updatedEvent.updatedAt, updatedByUserId: req.user.id };
+      const changes = {
+        ...data,
+        calendarSequence: updatedEvent.calendarSequence,
+        updatedAt: updatedEvent.updatedAt,
+        updatedByUserId: req.user.id,
+      };
       if (updatedEvent.slug !== rawEvent.slug) {
         changes.slug = updatedEvent.slug;
       }
