@@ -135,6 +135,9 @@ describe('background job trigger attribution', () => {
     expect(job.telemetry).toBe('full');
     expect(job.health).toBe('unknown');
     expect(job.lastAttempt).toBeNull();
+    expect(job.lastSuccess).toBeNull();
+    expect(job.lastFailure).toBeNull();
+    expect(job.evidenceSource).toBe(COLLECTION);
     expect(job.history).toEqual(
       expect.arrayContaining([expect.objectContaining({ trigger: 'manual' })])
     );

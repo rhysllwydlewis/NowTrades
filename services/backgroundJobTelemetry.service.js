@@ -1,6 +1,8 @@
 'use strict';
 
 const crypto = require('crypto');
+const cronParser = require('cron-parser');
+const { boundedCronExpression } = require('../utils/actionPromptCron');
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 
@@ -215,8 +217,10 @@ function getDefinitions(now = new Date()) {
       legacyFreshnessReliable: false,
     },
     {
-      key: JOB_KEYS.COMMUNITY_DIGEST,
-      name: 'Community digest emails',
+      key: `${JOB_KEYS.COMMUNITY_DIGEST}-daily`,
+      jobKey: JOB_KEYS.COMMUNITY_DIGEST,
+      cadence: 'daily',
+      name: 'Community digest · daily',
       description:
         'Sends new-discussion digest emails to members opted into daily or weekly notifications.',
       source: 'services/communityDigest.service.js',
@@ -225,6 +229,21 @@ function getDefinitions(now = new Date()) {
       enabled: envEnabled('COMMUNITY_DIGEST_ENABLED', production),
       expectedIntervalMs: 24 * 60 * 60 * 1000,
       staleAfterMs: 36 * 60 * 60 * 1000,
+      legacyTelemetry: null,
+      legacyFreshnessReliable: false,
+    },
+    {
+      key: `${JOB_KEYS.COMMUNITY_DIGEST}-weekly`,
+      jobKey: JOB_KEYS.COMMUNITY_DIGEST,
+      cadence: 'weekly',
+      name: 'Community digest · weekly',
+      description: 'Sends weekly discussion digests to opted-in members.',
+      source: 'services/communityDigest.service.js',
+      schedule: process.env.COMMUNITY_DIGEST_WEEKLY_CRON || '0 8 * * 1',
+      scheduleSource: process.env.COMMUNITY_DIGEST_WEEKLY_CRON ? 'environment' : 'default',
+      enabled: envEnabled('COMMUNITY_DIGEST_ENABLED', production),
+      expectedIntervalMs: 7 * 24 * 60 * 60 * 1000,
+      staleAfterMs: 8 * 24 * 60 * 60 * 1000,
       legacyTelemetry: null,
       legacyFreshnessReliable: false,
     },
@@ -295,46 +314,44 @@ function getDefinitions(now = new Date()) {
       legacyTelemetry: null,
       legacyFreshnessReliable: false,
     },
-  ].map(definition => ({ ...definition, registeredAt: toIso(now) }));
+  ].map(definition => ({ ...definition, timezone: 'Etc/UTC', registeredAt: toIso(now) }));
 }
 
-function estimateNextRun(definition, latestSuccess, now = new Date()) {
-  const current = safeDate(now) || new Date();
-  const latest = safeDate(latestSuccess && latestSuccess.finishedAt);
-
-  if (definition.key === JOB_KEYS.BADGE_EVALUATION && latest) {
-    return new Date(latest.getTime() + definition.expectedIntervalMs).toISOString();
-  }
-
-  const [minuteRaw, hourRaw, dayRaw, monthRaw, weekdayRaw] = String(definition.schedule).split(
-    /\s+/
-  );
-  const simple = [minuteRaw, hourRaw, dayRaw, monthRaw, weekdayRaw].every(
-    part => part === '*' || /^\d+$/.test(part)
-  );
-  if (!simple) {
+function scheduledOccurrence(definition, now, direction) {
+  const fields =
+    typeof definition.schedule === 'string' ? definition.schedule.trim().split(/\s+/) : [];
+  if (!(
+    boundedCronExpression(definition.schedule) ||
+    (fields.length === 6 &&
+      boundedCronExpression(fields.slice(1).join(' ')) &&
+      boundedCronExpression([fields[0], '*', '*', '*', '*'].join(' ')))
+  )) {
     return null;
   }
-
-  const candidate = new Date(current.getTime());
-  candidate.setUTCSeconds(0, 0);
-  candidate.setUTCMinutes(candidate.getUTCMinutes() + 1);
-  const maxMinutes = 45 * 24 * 60;
-
-  for (let i = 0; i < maxMinutes; i += 1) {
-    const matches =
-      (minuteRaw === '*' || candidate.getUTCMinutes() === Number(minuteRaw)) &&
-      (hourRaw === '*' || candidate.getUTCHours() === Number(hourRaw)) &&
-      (dayRaw === '*' || candidate.getUTCDate() === Number(dayRaw)) &&
-      (monthRaw === '*' || candidate.getUTCMonth() + 1 === Number(monthRaw)) &&
-      (weekdayRaw === '*' || candidate.getUTCDay() === Number(weekdayRaw));
-    if (matches) {
-      return candidate.toISOString();
-    }
-    candidate.setUTCMinutes(candidate.getUTCMinutes() + 1);
+  try {
+    const expression = cronParser.parseExpression(definition.schedule, {
+      currentDate: safeDate(now) || new Date(),
+      tz: definition.timezone || 'Etc/UTC',
+    });
+    return expression[direction]().toDate();
+  } catch {
+    return null;
   }
+}
 
-  return null;
+function estimateNextRun(definition, latestAttempt, now = new Date()) {
+  if (!definition.enabled) {
+    return null;
+  }
+  const current = safeDate(now) || new Date();
+  const latest = safeDate(latestAttempt && (latestAttempt.startedAt || latestAttempt.finishedAt));
+  if (definition.key === JOB_KEYS.BADGE_EVALUATION) {
+    if (!latest) {
+      return null;
+    } // Timer phase is not known before the first scheduled observation.
+    return new Date(latest.getTime() + definition.expectedIntervalMs).toISOString();
+  }
+  return toIso(scheduledOccurrence(definition, current, 'next'));
 }
 
 function normaliseTelemetryRun(run, source = 'background_job_runs') {
@@ -455,7 +472,18 @@ function classifyHealth(definition, history, now = new Date()) {
   if (!hasReliableFreshness) {
     return latest.status === 'warning' || latest.status === 'skipped' ? 'warning' : 'unknown';
   }
-  if (successAt && now.getTime() - successAt.getTime() > definition.staleAfterMs) {
+  if (definition.schedule && definition.key !== JOB_KEYS.BADGE_EVALUATION) {
+    // Derive the last due tick from the real recurrence, not a daily constant.
+    // Allow five minutes for start-up/queue delay; this isn't proof of an exact tick.
+    const due = scheduledOccurrence(definition, new Date(now.getTime() - 5 * 60000), 'prev');
+    const attemptAt = safeDate(latest.startedAt || latest.finishedAt);
+    if (!due || !attemptAt) {
+      return 'unknown';
+    }
+    if (attemptAt.getTime() < due.getTime()) {
+      return 'overdue';
+    }
+  } else if (successAt && now.getTime() - successAt.getTime() > definition.staleAfterMs) {
     return 'overdue';
   }
   if (latest.status === 'warning' || latest.status === 'skipped') {
@@ -474,49 +502,74 @@ function getVisibility(definition, history) {
   return 'configuration-only';
 }
 
-function buildJob(definition, history, now, runtime = null) {
+function isScheduledEvidence(run) {
+  return run.trigger !== 'manual' && run.trigger !== 'dry-run';
+}
+
+function buildJob(
+  definition,
+  history,
+  now,
+  runtime = null,
+  evidence = history,
+  readState = 'available'
+) {
   const ordered = [...history].sort((a, b) => {
     const aDate = safeDate(a.finishedAt || a.startedAt);
     const bDate = safeDate(b.finishedAt || b.startedAt);
     return (bDate ? bDate.getTime() : 0) - (aDate ? aDate.getTime() : 0);
   });
-  const hasSharedTelemetry = ordered.some(run => run.source === COLLECTION);
-  const authoritativeHistory = hasSharedTelemetry
-    ? ordered.filter(run => run.source === COLLECTION)
-    : ordered;
-  const schedulerHistory = authoritativeHistory.filter(
-    run => run.trigger !== 'manual' && run.trigger !== 'dry-run'
+  const allEvidence = [...evidence].sort(
+    (a, b) =>
+      new Date(b.finishedAt || b.startedAt || 0) - new Date(a.finishedAt || a.startedAt || 0)
   );
-  const latest = authoritativeHistory[0] || null;
+  const hasSharedTelemetry = allEvidence.some(run => run.source === COLLECTION);
+  // Manual and dry-run telemetry cannot retire an older reliable scheduled record.
+  // Activity-only legacy evidence cannot establish scheduler execution once real
+  // trigger-aware telemetry is present, even if that telemetry was manual only.
+  const authoritativeHistory = allEvidence.filter(
+    run => !hasSharedTelemetry || definition.legacyFreshnessReliable || run.source === COLLECTION
+  );
+  const schedulerHistory = authoritativeHistory.filter(isScheduledEvidence);
   const latestScheduled = schedulerHistory[0] || null;
-  const latestSuccess =
-    schedulerHistory.find(run => run.status === 'success' || run.status === 'warning') || null;
+  const latest = latestScheduled || authoritativeHistory[0] || null;
+  const latestSuccess = schedulerHistory.find(run => run.status === 'success') || null;
   const latestFailure = schedulerHistory.find(run => run.status === 'failed') || null;
+  const effective = {
+    ...definition,
+    enabled:
+      runtime && typeof runtime.scheduled === 'boolean' ? runtime.scheduled : definition.enabled,
+    schedule: runtime?.cronExpr || runtime?.rule || definition.schedule,
+  };
   const nextRun =
-    (runtime && toIso(runtime.nextRun)) || estimateNextRun(definition, latestSuccess, now);
+    effective.enabled && readState !== 'unavailable'
+      ? toIso(runtime?.nextRun) || estimateNextRun(effective, latestScheduled, now)
+      : null;
 
   return {
     key: definition.key,
     name: definition.name,
     description: definition.description,
     source: definition.source,
-    enabled:
-      runtime && typeof runtime.scheduled === 'boolean' ? runtime.scheduled : definition.enabled,
-    schedule: (runtime && (runtime.cronExpr || runtime.rule)) || definition.schedule,
+    enabled: effective.enabled,
+    schedule: effective.schedule,
     scheduleSource: definition.scheduleSource,
+    timezone: effective.timezone,
+    cadence: definition.cadence || null,
     nextRun,
-    health: classifyHealth(
-      {
-        ...definition,
-        enabled:
-          runtime && typeof runtime.scheduled === 'boolean'
-            ? runtime.scheduled
-            : definition.enabled,
-      },
-      schedulerHistory,
-      now
-    ),
-    telemetry: getVisibility(definition, ordered),
+    health:
+      readState === 'unavailable'
+        ? 'unavailable'
+        : classifyHealth(effective, schedulerHistory, now),
+    telemetry: getVisibility(definition, allEvidence),
+    evidenceState:
+      readState === 'unavailable'
+        ? 'unavailable'
+        : allEvidence.length
+          ? 'recorded'
+          : 'not-recorded',
+    evidenceConfirmedAt: readState === 'unavailable' ? null : toIso(now),
+    evidenceSource: readState === 'unavailable' ? null : latest?.source || null,
     legacyTelemetry: definition.legacyTelemetry,
     lastAttempt: latestScheduled ? latestScheduled.finishedAt || latestScheduled.startedAt : null,
     lastSuccess: latestSuccess ? latestSuccess.finishedAt || latestSuccess.startedAt : null,
@@ -541,70 +594,173 @@ async function getDashboardData({
   );
   const definitions = getDefinitions(now);
 
-  const [telemetryRuns, systemRuns, settings, dateAudits, reviewActivity] = await Promise.all([
+  const failures = new Set();
+  const checked = (label, operation, fallback) =>
     safeQuery(
-      'background job runs',
+      label,
+      async () => {
+        try {
+          const value = await operation();
+          if (Array.isArray(fallback) && !Array.isArray(value)) {
+            throw new Error('Invalid history response');
+          }
+          return value;
+        } catch (error) {
+          failures.add(label);
+          throw error;
+        }
+      },
+      fallback,
+      log
+    );
+  const strict = { throwOnError: true, requireCurrent: true };
+  const latestOptions = { sort: { finishedAt: -1, id: -1, startedAt: -1 }, limit: 1, ...strict };
+  const pageOptions = { ...latestOptions, limit: safeLimit };
+  const scheduled = { trigger: { $nin: ['manual', 'dry-run'] } };
+  const telemetryByJob = new Map();
+  // Query each job independently. The history page does not define its health,
+  // latest failure or last success, even on the compact health endpoint.
+  await Promise.all(
+    definitions.map(async ({ key, jobKey = key, cadence }) => {
+      const label = `run history for ${key}`;
+      await checked(
+        label,
+        async () => {
+          const base = { jobKey, ...(cadence ? { 'metrics.cadence': cadence } : {}) };
+          const filters = [
+            base,
+            { ...base, ...scheduled },
+            { ...base, ...scheduled, status: 'success' },
+            { ...base, ...scheduled, status: 'failed' },
+          ];
+          const result = await Promise.all(
+            filters.map((filter, i) =>
+              db.findWithOptions(COLLECTION, filter, i === 0 ? pageOptions : latestOptions)
+            )
+          );
+          if (!result.every(Array.isArray)) {
+            throw new Error('Invalid job history response');
+          }
+          const matches = rows =>
+            rows
+              .filter(
+                row => row?.jobKey === jobKey && (!cadence || row.metrics?.cadence === cadence)
+              )
+              .map(row => normaliseTelemetryRun(row));
+          const page = matches(result[0]).slice(0, safeLimit);
+          const evidence = [...page, ...result.slice(1).flatMap(matches)];
+          const seen = new Set();
+          telemetryByJob.set(key, {
+            page,
+            evidence: evidence.filter(row => {
+              const id = row.id || JSON.stringify(row);
+              if (seen.has(id)) {
+                return false;
+              }
+              seen.add(id);
+              return true;
+            }),
+          });
+        },
+        null
+      );
+    })
+  );
+  const [unattributedDigest, systemRuns, settings, dateAudits, reviewActivity] = await Promise.all([
+    checked(
+      'unattributed digest history',
       () =>
         db.findWithOptions(
           COLLECTION,
-          {},
-          { sort: { startedAt: -1 }, limit: safeLimit * definitions.length }
+          { jobKey: JOB_KEYS.COMMUNITY_DIGEST, 'metrics.cadence': { $nin: ['daily', 'weekly'] } },
+          pageOptions
         ),
-      [],
-      log
+      []
     ),
-    safeQuery(
+    checked(
       'system-check history',
-      () => db.findWithOptions('system_checks', {}, { sort: { startedAt: -1 }, limit: safeLimit }),
-      [],
-      log
+      async () => {
+        const scheduledOnly = {
+          $or: [{ triggeredBy: { $exists: false } }, { triggeredBy: null }, { triggeredBy: '' }],
+        };
+        const options = { ...strict, sort: { startedAt: -1 } };
+        const sets = await Promise.all([
+          db.findWithOptions('system_checks', {}, { ...options, limit: MAX_HISTORY_LIMIT }),
+          db.findWithOptions('system_checks', scheduledOnly, { ...options, limit: 1 }),
+          db.findWithOptions(
+            'system_checks',
+            { ...scheduledOnly, status: 'pass' },
+            { ...options, limit: 1 }
+          ),
+          db.findWithOptions(
+            'system_checks',
+            { ...scheduledOnly, status: { $ne: 'pass' } },
+            { ...options, limit: 1 }
+          ),
+        ]);
+        if (!sets.every(Array.isArray)) {
+          throw new Error('Invalid system check history');
+        }
+        const seen = new Set();
+        return sets.flat().filter(row => {
+          const id = row.id || row._id || JSON.stringify(row);
+          if (seen.has(id)) {
+            return false;
+          }
+          seen.add(id);
+          return true;
+        });
+      },
+      []
     ),
-    safeQuery('action-prompt history', () => db.read('settings'), {}, log),
-    safeQuery(
+    checked(
+      'action-prompt history',
+      async () => {
+        const current = await db.read('settings', strict);
+        if (!current || typeof current !== 'object' || Array.isArray(current)) {
+          throw new Error('Invalid settings receipt');
+        }
+        return current;
+      },
+      {}
+    ),
+    checked(
       'date-management audit history',
       () =>
         db.findWithOptions(
           'audit_logs',
           { action: 'AUTO_DATE_UPDATE' },
-          { sort: { timestamp: -1 }, limit: safeLimit }
+          { ...strict, sort: { timestamp: -1 }, limit: MAX_HISTORY_LIMIT }
         ),
-      [],
-      log
+      []
     ),
-    safeQuery(
+    checked(
       'review-request expiry activity',
       () =>
         db.findWithOptions(
           'reviewRequests',
           { status: 'expired' },
-          { sort: { expiredAt: -1 }, limit: safeLimit }
+          { ...strict, sort: { expiredAt: -1 }, limit: MAX_HISTORY_LIMIT }
         ),
-      [],
-      log
+      []
     ),
   ]);
-
-  const telemetryByJob = new Map();
-  for (const run of Array.isArray(telemetryRuns) ? telemetryRuns : []) {
-    if (!run || !run.jobKey) {
-      continue;
-    }
-    const current = telemetryByJob.get(run.jobKey) || [];
-    current.push(normaliseTelemetryRun(run));
-    telemetryByJob.set(run.jobKey, current);
-  }
 
   const actionPromptSettings =
     settings && settings.emailAutomation && settings.emailAutomation.actionPrompts
       ? settings.emailAutomation.actionPrompts
       : {};
-  const actionHistory = actionPromptSettings.runHistory || [];
+  const actionHistory = Array.isArray(actionPromptSettings.runHistory)
+    ? actionPromptSettings.runHistory
+    : [];
   const effectiveDefinitions = definitions.map(definition => {
-    if (
-      definition.key !== JOB_KEYS.ACTION_PROMPTS ||
-      process.env.ACTION_PROMPTS_CRON ||
-      !actionPromptSettings.cron
-    ) {
+    if (definition.key !== JOB_KEYS.ACTION_PROMPTS || process.env.ACTION_PROMPTS_CRON) {
+      return definition;
+    }
+    if (failures.has('action-prompt history')) {
+      return { ...definition, schedule: null, scheduleSource: 'unavailable' };
+    }
+    if (!actionPromptSettings.cron) {
       return definition;
     }
     return {
@@ -627,14 +783,15 @@ async function getDashboardData({
     try {
       dateRuntime = dateService.getStatus();
     } catch (error) {
+      failures.add('date schedule');
       safeWarn(log, '[background-jobs] Could not read date service runtime status:', error.message);
     }
   }
 
   const jobs = effectiveDefinitions.map(definition => {
-    const persisted = telemetryByJob.get(definition.key) || [];
+    const persisted = telemetryByJob.get(definition.key) || { page: [], evidence: [] };
     const legacy = legacyByJob.get(definition.key) || [];
-    const combined = [...persisted, ...legacy]
+    const combined = [...persisted.page, ...legacy]
       .sort(
         (a, b) =>
           new Date(b.finishedAt || b.startedAt || 0) - new Date(a.finishedAt || a.startedAt || 0)
@@ -644,11 +801,28 @@ async function getDashboardData({
       definition,
       combined,
       safeDate(now) || new Date(),
-      definition.key === JOB_KEYS.DATE_MANAGEMENT ? dateRuntime : null
+      definition.key === JOB_KEYS.DATE_MANAGEMENT ? dateRuntime : null,
+      [...persisted.evidence, ...legacy],
+      failures.has(`run history for ${definition.key}`) ||
+        (definition.key === JOB_KEYS.ACTION_PROMPTS &&
+          !process.env.ACTION_PROMPTS_CRON &&
+          failures.has('action-prompt history')) ||
+        (definition.key === JOB_KEYS.DATE_MANAGEMENT && failures.has('date schedule')) ||
+        (!persisted.evidence.some(isScheduledEvidence) &&
+          failures.has(
+            {
+              [JOB_KEYS.SYSTEM_CHECKS]: 'system-check history',
+              [JOB_KEYS.ACTION_PROMPTS]: 'action-prompt history',
+              [JOB_KEYS.DATE_MANAGEMENT]: 'date-management audit history',
+              [JOB_KEYS.REVIEW_REQUEST_MAINTENANCE]: 'review-request expiry activity',
+            }[definition.key]
+          ))
+        ? 'unavailable'
+        : 'available'
     );
   });
 
-  const attentionStates = new Set(['failed', 'overdue', 'warning']);
+  const attentionStates = new Set(['failed', 'overdue', 'warning', 'unknown', 'unavailable']);
   const summary = {
     total: jobs.length,
     healthy: jobs.filter(job => job.health === 'healthy').length,
@@ -657,12 +831,21 @@ async function getDashboardData({
     overdue: jobs.filter(job => job.health === 'overdue').length,
     disabled: jobs.filter(job => job.health === 'disabled').length,
     unknown: jobs.filter(job => job.health === 'unknown').length,
+    unavailable: jobs.filter(job => job.health === 'unavailable').length,
     limitedTelemetry: jobs.filter(job => job.telemetry !== 'full').length,
   };
 
   return {
     generatedAt: (safeDate(now) || new Date()).toISOString(),
     summary,
+    evidenceState: failures.size ? 'partial' : 'available',
+    unattributedDigest: (Array.isArray(unattributedDigest) ? unattributedDigest : [])
+      .filter(
+        run =>
+          run.jobKey === JOB_KEYS.COMMUNITY_DIGEST &&
+          !['daily', 'weekly'].includes(run.metrics?.cadence)
+      )
+      .map(run => normaliseTelemetryRun(run)),
     jobs,
   };
 }

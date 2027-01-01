@@ -243,6 +243,7 @@ function scheduleCommunityDigest({ db = dbUnified, log = logger, scheduleModule 
             startedAt,
             finishedAt: new Date(),
             error: error.message,
+            metrics: { cadence },
           },
           { db, log }
         );

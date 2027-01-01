@@ -1275,6 +1275,11 @@ function matchesFilter(item, filter) {
             return (itemValue !== undefined) === Boolean(operatorValue);
           case '$in':
             return Array.isArray(operatorValue) && operatorValue.includes(itemValue);
+          case '$nin':
+            return (
+              Array.isArray(operatorValue) &&
+              ![itemValue].flat().some(value => operatorValue.includes(value))
+            );
           case '$regex': {
             const options = filterValue.$options || '';
             const regex = new RegExp(sanitizeRegExp(operatorValue), options);
@@ -1461,7 +1466,7 @@ async function findWithOptions(collectionName, filter = {}, options = {}) {
       }
       return await query.skip(skip).limit(limit).toArray();
     } else {
-      let all = store.read(collectionName);
+      let all = store.read(collectionName, { requireCurrent: options.requireCurrent });
       if (Object.keys(filter).length > 0) {
         all = all.filter(item => matchesFilter(item, filter));
       }
@@ -1487,7 +1492,7 @@ async function findWithOptions(collectionName, filter = {}, options = {}) {
     }
   } catch (error) {
     logger.error(`Error finding in ${collectionName}:`, error.message);
-    if (options.throwOnError) {
+    if (options.throwOnError || options.requireCurrent) {
       throw error;
     }
     return [];

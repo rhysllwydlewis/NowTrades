@@ -1,6 +1,6 @@
 /**
  * Admin Debug — Background Jobs tab
- * Read-only operational visibility for scheduled EventFlow processes.
+ * Read-only operational visibility for scheduled NowTrades processes.
  */
 'use strict';
 (function () {
@@ -10,7 +10,8 @@
     warning: ['Warning', '⚠︎'],
     failed: ['Failed', '✗'],
     overdue: ['Overdue', ''],
-    unknown: ['No run recorded', ''],
+    unknown: ['Unconfirmed', ''],
+    unavailable: ['Telemetry unavailable', ''],
     disabled: ['Disabled', ''],
   };
 
@@ -21,6 +22,8 @@
   let activeFilter = 'all';
   let currentData = null;
   let loaded = false;
+  let refreshing = false;
+  let refreshFailed = false;
 
   function escapeHtml(value) {
     return String(value === null || value === undefined ? '' : value)
@@ -122,9 +125,17 @@
     if (!listEl || !currentData) {
       return;
     }
+    let persistent = refreshFailed
+      ? '<div class="sc-info-banner sc-info-banner--error" role="alert">Refresh failed. Showing last confirmed response, not current job status.</div>'
+      : currentData.evidenceState === 'partial'
+        ? '<div class="sc-info-banner sc-info-banner--error" role="alert">Some telemetry sources are unavailable.</div>'
+        : '';
+    if (currentData.unattributedDigest?.length) {
+      persistent += `<div class="sc-info-banner sc-info-banner--error" role="alert">Historical community digest runs lack a daily/weekly label. They are not used to claim either cadence is healthy.${historyMarkup(currentData.unattributedDigest)}</div>`;
+    }
     const jobs = (currentData.jobs || []).filter(job => {
       if (activeFilter === 'attention') {
-        return ['failed', 'overdue', 'warning', 'unknown'].includes(job.health);
+        return ['failed', 'overdue', 'warning', 'unknown', 'unavailable'].includes(job.health);
       }
       if (activeFilter === 'disabled') {
         return job.health === 'disabled';
@@ -136,20 +147,22 @@
     });
 
     if (!jobs.length) {
-      listEl.innerHTML = '<div class="sc-empty"><p>No jobs match this filter.</p></div>';
+      listEl.innerHTML = `${persistent}<div class="sc-empty"><p>No jobs match this filter.</p></div>`;
       return;
     }
 
-    listEl.innerHTML = jobs
-      .map(job => {
-        const [label, icon] = HEALTH_LABELS[job.health] || [job.health, '•'];
-        const telemetryLabel =
-          job.telemetry === 'full'
-            ? 'Full telemetry'
-            : job.telemetry === 'partial'
-              ? 'Partial telemetry'
-              : 'Configuration only';
-        return `
+    listEl.innerHTML =
+      persistent +
+      jobs
+        .map(job => {
+          const [label, icon] = HEALTH_LABELS[job.health] || [job.health, '•'];
+          const telemetryLabel =
+            job.telemetry === 'full'
+              ? 'Full telemetry'
+              : job.telemetry === 'partial'
+                ? 'Partial telemetry'
+                : 'Configuration only';
+          return `
           <article class="bj-job-card bj-job-card--${escapeHtml(job.health)}">
             <div class="bj-job-header">
               <div>
@@ -163,7 +176,7 @@
               <span class="bj-enabled">${job.enabled ? 'Enabled' : 'Disabled'}</span>
             </div>
             <div class="bj-job-grid">
-              <div><span>Schedule</span><strong>${escapeHtml(job.schedule || '—')}</strong><small>${escapeHtml(job.scheduleSource || '')}</small></div>
+              <div><span>Schedule</span><strong>${escapeHtml(job.schedule || '—')}</strong><small>${escapeHtml([job.scheduleSource, job.timezone].filter(Boolean).join(' · '))}</small></div>
               <div><span>Next expected run</span><strong>${escapeHtml(formatDate(job.nextRun))}</strong></div>
               <div><span>Last attempt</span><strong>${escapeHtml(formatDate(job.lastAttempt))}</strong></div>
               <div><span>Last success</span><strong>${escapeHtml(formatDate(job.lastSuccess))}</strong></div>
@@ -172,39 +185,58 @@
             </div>
             <div class="bj-metrics">${metricRows(job.latestMetrics)}</div>
             ${job.latestError ? `<div class="bj-error" role="alert">${escapeHtml(job.latestError)}</div>` : ''}
+            ${job.evidenceState === 'unavailable' ? '<div class="bj-limited-note">Telemetry could not be read. Retry to confirm current status.</div>' : job.evidenceState === 'not-recorded' ? '<div class="bj-limited-note">No execution recorded yet.</div>' : ''}
             ${job.telemetry !== 'full' ? `<div class="bj-limited-note">This legacy job does not yet persist every execution. The status uses the best available operational evidence${job.legacyTelemetry ? ` (${escapeHtml(job.legacyTelemetry)})` : ''}.</div>` : ''}
             <details class="bj-history">
               <summary>Recent execution evidence</summary>
               ${historyMarkup(job.history)}
             </details>
-            <div class="bj-source">Source: <code>${escapeHtml(job.source)}</code></div>
+            <div class="bj-source">Source: <code>${escapeHtml(job.evidenceSource || job.source)}</code> · Checked ${escapeHtml(formatDate(job.evidenceConfirmedAt))}</div>
           </article>`;
-      })
-      .join('');
+        })
+        .join('');
   }
 
   async function loadBackgroundJobs(force) {
-    if (loaded && !force) {
+    if (refreshing || (loaded && !force)) {
       return;
     }
     if (!listEl) {
       return;
     }
-    listEl.innerHTML = '<div class="sc-empty"><p>Loading background jobs…</p></div>';
+    refreshing = true;
+    if (!currentData) {
+      listEl.innerHTML = '<div class="sc-empty"><p>Loading background jobs…</p></div>';
+    }
     if (refreshBtn) {
       refreshBtn.disabled = true;
     }
     try {
-      currentData = await AdminShared.api(API_URL);
+      const incoming = await AdminShared.api(API_URL);
+      if (!Array.isArray(incoming?.jobs) || !incoming.summary || !incoming.generatedAt) {
+        throw new Error('Invalid telemetry response');
+      }
+      currentData = incoming;
+      refreshFailed = false;
       loaded = true;
       renderStats(currentData.summary || {});
       renderJobs();
       if (generatedEl) {
         generatedEl.textContent = `Updated ${formatDate(currentData.generatedAt)}`;
       }
-    } catch (error) {
-      listEl.innerHTML = `<div class="sc-info-banner sc-info-banner--error" role="alert">Could not load background jobs: ${escapeHtml(error.message || 'Unknown error')}</div>`;
+    } catch {
+      refreshFailed = true;
+      if (currentData) {
+        renderJobs();
+        if (generatedEl) {
+          generatedEl.textContent = `Stale · Last response ${formatDate(currentData.generatedAt)}`;
+        }
+      } else {
+        listEl.innerHTML =
+          '<div class="sc-info-banner sc-info-banner--error" role="alert">Could not load job telemetry. Retry using Refresh.</div>';
+      }
     } finally {
+      refreshing = false;
       if (refreshBtn) {
         refreshBtn.disabled = false;
       }
