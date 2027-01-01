@@ -429,6 +429,7 @@
   </style>
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=9e22e880ae39">
   <link rel="stylesheet" href="/assets/css/admin-cashout-requests.css?v=4fc8cfe1086f">
+  <link rel="stylesheet" href="/assets/css/admin-partner-workbench.css?v=df080b157558">
   <link rel="stylesheet" href="/assets/css/admin-partner-campaign-report.css?v=18.7.0">
 </head>
 <body class="has-admin-navbar admin">
@@ -462,6 +463,7 @@
     <button class="ef-cta admin-tab admin-tab--active" id="tab-partners" role="tab" aria-selected="true" aria-controls="panel-partners" data-tab="partners">Partners</button>
     <button class="ef-cta admin-tab" id="tab-cashouts" role="tab" aria-selected="false" aria-controls="panel-cashouts" data-tab="cashouts">Cashout requests</button>
     <button class="ef-cta admin-tab" id="tab-report" role="tab" aria-selected="false" aria-controls="panel-report" data-tab="report">Campaign report</button>
+    <button class="ef-cta admin-tab" id="tab-review" role="tab" aria-selected="false" aria-controls="panel-review" data-tab="review">Review cases</button>
   </div>
 
   <div id="panel-partners" role="tabpanel" aria-labelledby="tab-partners">
@@ -931,6 +933,33 @@
     </div>
   </div>
 
+  <section id="panel-review" role="tabpanel" aria-labelledby="tab-review" class="pcr-section partner-review-panel" hidden>
+    <h2 class="pcr-title">Partner review cases</h2>
+    <div class="partner-review-toolbar">
+      <label>Queue <select id="prw-kind"><option value="appeals">Appeals</option><option value="events">Registration event references</option><option value="overrides">Recorded overrides</option></select></label>
+      <label id="prw-status-wrap">Status <select id="prw-status-filter"><option value="open">Open</option><option value="">All</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option><option value="resolved">Resolved</option></select></label>
+      <button class="ef-cta pcr-btn" id="prw-refresh" type="button">Refresh</button>
+    </div>
+    <p class="small">Review appeal evidence and record a decision. For access changes, hand the event or override reference to the authorised owner. No access changes are made here.</p>
+    <div class="pcr-table-wrap">
+      <table class="pcr-table"><thead><tr><th>Reference</th><th>Status</th><th>Recorded</th><th>Case</th></tr></thead><tbody id="prw-rows"><tr><td colspan="4">Loading…</td></tr></tbody></table>
+    </div>
+    <nav class="partner-review-paging" aria-label="Partner review pages"><button class="ef-cta pcr-btn" id="prw-previous" type="button" disabled>Previous</button><span id="prw-queue-status" role="status" aria-live="polite">Loading…</span><button class="ef-cta pcr-btn" id="prw-next" type="button" disabled>Next</button></nav>
+    <section id="prw-selected" class="pcr-section partner-review-case" aria-labelledby="prw-case-heading" hidden>
+      <header class="pcr-section-head"><h3 id="prw-case-heading" tabindex="-1">Selected appeal</h3><button type="button" class="ef-cta pcr-btn" id="prw-close">Close case</button></header>
+      <p id="prw-applicant"></p><p id="prw-message" class="partner-review-message"></p><p id="prw-history" class="small"></p>
+      <div id="prw-related"></div>
+      <form id="prw-form" hidden>
+        <label for="prw-decision">Review decision</label>
+        <select id="prw-decision"><option value="open">Open</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option><option value="resolved">Resolved</option></select>
+        <label for="prw-note">Review note</label>
+        <textarea id="prw-note" minlength="20" maxlength="1000" required></textarea>
+        <div class="partner-review-actions"><button class="ef-cta pcr-btn pcr-btn--primary" id="prw-save" type="submit">Record review</button></div>
+      </form>
+      <p id="prw-review-status" role="status" aria-live="polite"></p>
+    </section>
+  </section>
+
 </main>
 
 <!-- ── Detail side panel ─────────────────────────────────────────────────── -->
@@ -1052,7 +1081,8 @@
 <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
 <script src="/assets/js/pages/admin-cashout-requests-init.js?v=cfb9ddc6f05d" defer></script>
 <script src="/assets/js/pages/admin-partner-campaign-report-init.js?v=1a8d625819f3" defer></script>
-<script src="/assets/js/pages/admin-partners-init.js?v=3bbe36cb44d4" defer></script>
+<script src="/assets/js/pages/admin-partner-workbench-init.js?v=1b0abe1b4440" defer></script>
+<script src="/assets/js/pages/admin-partners-init.js?v=7866fcbaf2cf" defer></script>
 </body>
 </html>
 

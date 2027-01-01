@@ -44,11 +44,11 @@
         <p class="small">Send an in-app notification only. It will not appear on the public site.</p>
         <form id="quickNotifyForm" action="#">
           <div class="form-row">
-            <label>Message</label>
+            <label for="qnMessage">Message</label>
             <textarea id="qnMessage" rows="3" required placeholder="Enter your notification message..."></textarea>
           </div>
           <div class="form-row">
-            <label>Type</label>
+            <label for="qnType">Type</label>
             <select id="qnType">
               <option value="info">Info</option>
               <option value="warning">⚠︎ Warning</option>
@@ -58,7 +58,7 @@
             </select>
           </div>
           <div class="form-row">
-            <label>Target Audience</label>
+            <label for="qnTarget">Target Audience</label>
             <select id="qnTarget" required>
               <option value="" selected disabled>Select audience</option>
               <option value="all">All Users</option>

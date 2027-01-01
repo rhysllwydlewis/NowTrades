@@ -28,7 +28,7 @@ router.post('/abuse-appeals', registrationLimiter, csrfProtection, async (req, r
       type: 'system',
       title: 'Partner anti-abuse appeal received',
       message: `A registration appeal was submitted (${appeal.id}).`,
-      actionUrl: '/admin-partners',
+      actionUrl: `/admin-partners?tab=review&appeal=${encodeURIComponent(appeal.id)}`,
       actionText: 'Review appeal',
       priority: 'high',
       metadata: { appealId: appeal.id },

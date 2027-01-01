@@ -115,6 +115,7 @@ const { apiCacheControlMiddleware, staticCachingMiddleware } = require('./middle
 const { emailAssetsCrossOrigin } = require('./middleware/emailAssets');
 const { noindexMiddleware } = require('./middleware/seo');
 const { adminPageProtectionMiddleware } = require('./middleware/adminPages');
+const { canonicalAdminTabPath } = require('./utils/adminLegacyRedirect');
 const { apiLimiter, apiDocsLimiter } = require('./middleware/rateLimits');
 const { legacyApiDeprecation } = require('./middleware/legacyApiDeprecation');
 
@@ -644,30 +645,21 @@ app.get('/package/:slug', apiLimiter, (req, res) => {
 
 ['/admin-campaigns', '/admin-campaigns.html'].forEach(deprecated => {
   app.get(deprecated, (req, res) => {
-    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-    // The campaign builder is now the Campaigns tab of the Email Centre.
-    const base = qs ? `${qs}&tab=campaigns` : '?tab=campaigns';
-    res.redirect(302, `/admin-emails${base}`);
+    res.redirect(302, canonicalAdminTabPath(req.url, '/admin-emails', 'campaigns'));
   });
 });
 
 ['/admin-email-previews', '/admin-email-previews.html', '/admin/email-previews'].forEach(
   deprecated => {
     app.get(deprecated, (req, res) => {
-      const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-      // Template previews are now the Templates tab of the Email Centre.
-      const base = qs ? `${qs}&tab=templates` : '?tab=templates';
-      res.redirect(302, `/admin-emails${base}`);
+      res.redirect(302, canonicalAdminTabPath(req.url, '/admin-emails', 'templates'));
     });
   }
 );
 
 ['/admin-external-contacts', '/admin-external-contacts.html'].forEach(deprecated => {
   app.get(deprecated, (req, res) => {
-    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-    // External enquiries are now the External tab of Enquiries; keep ?id= and any filters.
-    const base = qs ? `${qs}&tab=external` : '?tab=external';
-    res.redirect(302, `/admin-tickets${base}`);
+    res.redirect(302, canonicalAdminTabPath(req.url, '/admin-tickets', 'external'));
   });
 });
 
@@ -677,10 +669,7 @@ app.get('/package/:slug', apiLimiter, (req, res) => {
 ].forEach(([route, tab]) => {
   [route, `${route}.html`].forEach(deprecated => {
     app.get(deprecated, (req, res) => {
-      const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-      // Cashouts and the campaign report are now tabs of the Partner Programme page; keep ?request=.
-      const base = qs ? `${qs}&tab=${tab}` : `?tab=${tab}`;
-      res.redirect(302, `/admin-partners${base}`);
+      res.redirect(302, canonicalAdminTabPath(req.url, '/admin-partners', tab));
     });
   });
 });
@@ -692,29 +681,20 @@ app.get('/package/:slug', apiLimiter, (req, res) => {
 ].forEach(([route, tab]) => {
   [route, `${route}.html`].forEach(deprecated => {
     app.get(deprecated, (req, res) => {
-      const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-      // Reviews, Photos and Reports are now tabs of Moderation; keep ?supplierId= and any filters.
-      const base = qs ? `${qs}&tab=${tab}` : `?tab=${tab}`;
-      res.redirect(302, `/admin-moderation${base}`);
+      res.redirect(302, canonicalAdminTabPath(req.url, '/admin-moderation', tab));
     });
   });
 });
 
 ['/admin-payments', '/admin-payments.html'].forEach(deprecated => {
   app.get(deprecated, (req, res) => {
-    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-    // Payments is now the Payments tab of Analytics.
-    const base = qs ? `${qs}&tab=payments` : '?tab=payments';
-    res.redirect(302, `/admin-analytics${base}`);
+    res.redirect(302, canonicalAdminTabPath(req.url, '/admin-analytics', 'payments'));
   });
 });
 
 ['/admin-content-dates', '/admin-content-dates.html'].forEach(deprecated => {
   app.get(deprecated, (req, res) => {
-    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-    // Merge any existing query params with the canonical tab param.
-    const base = qs ? `${qs}&tab=legalDates` : '?tab=legalDates';
-    res.redirect(302, `/admin-content${base}`);
+    res.redirect(302, canonicalAdminTabPath(req.url, '/admin-content', 'legalDates'));
   });
 });
 

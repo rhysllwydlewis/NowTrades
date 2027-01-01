@@ -293,6 +293,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-dashboard-hierarchy.spec.js e2e/admin-exchange-priority-display.spec.js --project=chromium
       - name: Verify campaign receipt evidence in Email Centre
         run: npx --no-install playwright test e2e/admin-campaign-receipt-evidence.spec.js e2e/admin-email-preview-workspace.spec.js --project=chromium
+      - name: Verify retained admin bookmarks select the canonical tab
+        run: npx --no-install playwright test e2e/admin-legacy-tab-bookmarks.spec.js --project=chromium
       - name: Verify Email Centre provider event timeline and receipt times
         run: npx --no-install playwright test e2e/admin-email-timeline-evidence.spec.js --project=chromium
       - name: Verify directory search results on phone, tablet and desktop
@@ -328,6 +330,10 @@ jobs:
         run: npx --no-install playwright test e2e/admin-trade-verification-batch.spec.js --project=chromium
       - name: Verify trade detail status and current trust snapshot
         run: npx --no-install playwright test e2e/admin-trade-status-consistency.spec.js --project=chromium
+      - name: Verify partner review workbench redaction and receipts
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/partner-abuse-admin-routes.test.js tests/unit/partner-abuse-appeals-route.test.js
+      - name: Verify partner review case selection and decisions
+        run: npx --no-install playwright test e2e/admin-partner-workbench.spec.js --project=chromium
       - name: Verify partner state receipts and legacy row in admin UI
         run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js e2e/admin-partner-report-paging.spec.js --project=chromium
       - name: Verify marketplace and debug task headers across screen sizes
@@ -344,6 +350,12 @@ jobs:
         run: >-
           npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js e2e/admin-export-scope.spec.js
           --project=chromium --output=test-results/admin-confirmation-layout
+      - name: Verify persisted closure billing review receipts
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/account-closure-billing.test.js
+      - name: Verify owner closure billing queue and read-only rechecks
+        run: npx --no-install playwright test e2e/closure-billing-owner.spec.js --project=chromium
+      - name: Verify staff conversation message time and history recovery
+        run: npx --no-install playwright test e2e/admin-messenger-conversation-facts.spec.js e2e/admin-messenger-history-retry.spec.js --project=chromium
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
       - name: Verify confirmed reporting period, CSV and analytics freshness
@@ -365,7 +377,7 @@ jobs:
       - name: Verify report summaries and selected case details
         run: npx --no-install playwright test e2e/admin-report-case-evidence.spec.js --project=chromium
       - name: Verify separated public announcement and private notification controls
-        run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js e2e/admin-quick-notify-labels.spec.js --project=chromium
       - name: Verify ordered public FAQ topics and structured content
         run: npx --no-install playwright test e2e/public-faq-cms.spec.js --project=chromium
       - name: Verify FAQ and announcement receipts, conflicts and recovery
@@ -514,9 +526,11 @@ jobs:
       - name: Verify atomic partner credits and exact retry receipts on isolated PostgreSQL
         env:
           ADMIN_PARTNER_CREDIT_TEST_POSTGRES: '1'
+          ADMIN_PARTNER_APPEAL_TEST_POSTGRES: '1'
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-partner-credit-postgres.test.js
+          tests/integration/admin-partner-appeal-workbench-postgres.test.js
       - name: Verify enquiry revision conflicts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-enquiry-state-acceptance.test.cjs
       - name: Verify durable campaign recipient claims on isolated PostgreSQL

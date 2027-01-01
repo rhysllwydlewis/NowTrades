@@ -10,11 +10,22 @@ const collections = {
 };
 
 function matches(item, query) {
-  return Object.entries(query).every(([key, value]) => item[key] === value);
+  return Object.entries(query).every(([key, value]) =>
+    value && typeof value === 'object' && '$exists' in value
+      ? Object.hasOwn(item, key) === value.$exists
+      : item[key] === value
+  );
 }
 
 const mockDb = {
   read: jest.fn(async collection => collections[collection] || []),
+  findOne: jest.fn(
+    async (collection, query) =>
+      (collections[collection] || []).find(row => matches(row, query)) || null
+  ),
+  find: jest.fn(async (collection, query) =>
+    (collections[collection] || []).filter(row => matches(row, query))
+  ),
   updateOne: jest.fn(async (collection, query, update) => {
     const item = (collections[collection] || []).find(candidate => matches(candidate, query));
     if (!item) return false;
@@ -72,6 +83,13 @@ beforeEach(() => {
   Object.values(collections).forEach(items => items.splice(0, items.length));
   jest.clearAllMocks();
   mockDb.read.mockImplementation(async collection => collections[collection] || []);
+  mockDb.findOne.mockImplementation(
+    async (collection, query) =>
+      (collections[collection] || []).find(row => matches(row, query)) || null
+  );
+  mockDb.find.mockImplementation(async (collection, query) =>
+    (collections[collection] || []).filter(row => matches(row, query))
+  );
   mockDb.updateOne.mockImplementation(async (collection, query, update) => {
     const item = (collections[collection] || []).find(candidate => matches(candidate, query));
     if (!item) return false;
@@ -194,4 +212,124 @@ test('returns not found for missing appeal and override updates', async () => {
     .patch('/api/admin/partner-abuse/overrides/missing/revoke')
     .send({ reason: 'Checked the record and confirmed this override no longer exists.' });
   expect(override.status).toBe(404);
+});
+
+test('workbench pages reference-only summaries and keeps appeal evidence selected', async () => {
+  const revision = '2027-01-01T00:00:00.000Z';
+  for (let n = 26; n >= 0; n--) {
+    collections.partner_abuse_appeals.push({
+      id: `fixture-${String(n).padStart(2, '0')}`,
+      status: 'open',
+      createdAt: revision,
+      updatedAt: revision,
+      email: 'private-appeal@example.invalid',
+      message: 'Private selected submission',
+      emailIdentityHash: n === 26 ? 'fixture-link' : 'unrelated',
+    });
+  }
+  collections.partner_abuse_events.push(
+    {
+      id: 'matched-reference',
+      canonicalEmailHash: 'fixture-link',
+      outcome: 'reviewed',
+      createdAt: revision,
+      signals: ['private-fixture-evidence'],
+    },
+    {
+      id: 'unrelated-reference',
+      canonicalEmailHash: 'unrelated',
+      outcome: 'reviewed',
+      createdAt: revision,
+    }
+  );
+  collections.partner_abuse_overrides.push({
+    id: 'override-fixture',
+    subjectHash: 'private-key',
+    reason: 'private-note',
+    createdAt: revision,
+    expiresAt: '2027-01-02T00:00:00.000Z',
+  });
+  const first = await request(app())
+    .get('/api/admin/partner-abuse/workbench?kind=appeals&status=open')
+    .expect(200);
+  expect(first.body).toMatchObject({ total: 27, page: 1, totalPages: 2 });
+  expect(first.body.items).toHaveLength(25);
+  expect(first.body.items[0].id).toBe('fixture-00');
+  expect(first.text).not.toContain('private-appeal');
+  expect(first.text).not.toContain('Private selected submission');
+  expect(first.headers['cache-control']).toContain('no-store');
+  const next = await request(app())
+    .get('/api/admin/partner-abuse/workbench?kind=appeals&page=2')
+    .expect(200);
+  expect(next.body.items.map(item => item.id)).toEqual(['fixture-25', 'fixture-26']);
+  const detail = await request(app())
+    .get('/api/admin/partner-abuse/workbench/appeals/fixture-26')
+    .expect(200);
+  expect(detail.body.appeal).toMatchObject({
+    id: 'fixture-26',
+    message: 'Private selected submission',
+  });
+  expect(detail.body.relatedEvents.map(item => item.id)).toEqual(['matched-reference']);
+  expect(detail.text).not.toContain('private-fixture-evidence');
+  expect(detail.text).not.toContain('fixture-link');
+  const events = await request(app())
+    .get('/api/admin/partner-abuse/workbench?kind=events')
+    .expect(200);
+  expect(events.body.items).toHaveLength(2);
+  expect(events.text).not.toContain('private-fixture-evidence');
+  const overrides = await request(app())
+    .get('/api/admin/partner-abuse/workbench?kind=overrides')
+    .expect(200);
+  expect(overrides.body.items[0]).toMatchObject({ id: 'override-fixture' });
+  expect(overrides.text).not.toContain('private-key');
+  expect(overrides.text).not.toContain('private-note');
+  mockDb.read.mockRejectedValueOnce(new Error('Offline'));
+  await request(app()).get('/api/admin/partner-abuse/workbench').expect(503);
+});
+
+test('selected appeal reviews require matching revision, confirmed readback and do not alter access', async () => {
+  const revision = '2027-01-01T00:00:00.000Z';
+  collections.partner_abuse_appeals.push({
+    id: 'selected',
+    status: 'open',
+    updatedAt: revision,
+    createdAt: revision,
+  });
+  const endpoint = '/api/admin/partner-abuse/workbench/appeals/selected';
+  const body = {
+    status: 'resolved',
+    expectedStatus: 'open',
+    expectedUpdatedAt: revision,
+    internalNote: 'Manually reviewed the submitted context.',
+  };
+  await request(app())
+    .patch(endpoint)
+    .send({ ...body, expectedUpdatedAt: null })
+    .expect(409);
+  expect(mockDb.updateOne).not.toHaveBeenCalled();
+  mockDb.updateOne.mockResolvedValueOnce(false);
+  await request(app()).patch(endpoint).send(body).expect(409);
+  expect(collections.partner_abuse_appeals[0].status).toBe('open');
+  const result = await request(app()).patch(endpoint).send(body).expect(200);
+  expect(result.body).toMatchObject({
+    ok: true,
+    appeal: {
+      id: 'selected',
+      status: 'resolved',
+      reviewedBy: 'admin_1',
+      internalNote: body.internalNote,
+    },
+  });
+  expect(result.body.appeal.updatedAt).not.toBe(revision);
+  await request(app()).patch(endpoint).send(body).expect(409);
+  expect(mockCreateOverride).not.toHaveBeenCalled();
+  expect(collections.partner_abuse_overrides).toHaveLength(0);
+  const reopen = {
+    ...body,
+    status: 'open',
+    expectedStatus: 'resolved',
+    expectedUpdatedAt: result.body.appeal.updatedAt,
+  };
+  mockDb.updateOne.mockResolvedValueOnce(true); // Claim without persisted fields.
+  await request(app()).patch(endpoint).send(reopen).expect(503);
 });
