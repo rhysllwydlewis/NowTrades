@@ -42,7 +42,12 @@
   const PERCENT_METRICS = new Set(['answeredPercentage', 'helpfulAnswerRate']);
   const HOUR_METRICS = new Set(['medianHoursToFirstReply', 'medianHoursToReportResolution']);
 
-  let active = window.location.hash.replace('#', '') || 'dashboard';
+  function tabFromHash() {
+    const key = window.location.hash.slice(1);
+    return TABS.some(tab => tab.key === key) ? key : 'dashboard';
+  }
+
+  let active = tabFromHash();
 
   /**
    * Render the tab strip and the active panel container.
@@ -54,22 +59,61 @@
       <div class="efc-tabs" role="tablist" aria-label="Community admin sections">
         ${TABS.map(
           tab =>
-            `<button type="button" class="efc-tab" role="tab" aria-selected="${
+            `<button type="button" class="efc-tab" role="tab" id="efc-tab-${tab.key}" aria-controls="efc-admin-panel" aria-selected="${
               tab.key === active
-            }" data-admin-tab="${tab.key}">${EFC.esc(tab.label)}</button>`
+            }" tabindex="${tab.key === active ? '0' : '-1'}" data-admin-tab="${tab.key}">${EFC.esc(tab.label)}</button>`
         ).join('')}
       </div>
-      <div id="efc-admin-panel" role="tabpanel">${EFC.skeleton(3)}</div>`;
+      <div id="efc-admin-panel" role="tabpanel" aria-labelledby="efc-tab-${active}" tabindex="0">${EFC.skeleton(3)}</div>`;
 
-    root.querySelectorAll('[data-admin-tab]').forEach(button => {
-      button.addEventListener('click', () => {
-        active = button.dataset.adminTab;
-        window.location.hash = active;
-        shell();
-        load();
+    root.querySelectorAll('[data-admin-tab]').forEach((button, index) => {
+      button.addEventListener('click', () => selectTab(button.dataset.adminTab, true));
+      button.addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+          return;
+        }
+        event.preventDefault();
+        selectTab(TABS[tabIndex(event.key, index)].key, true);
       });
     });
   }
+
+  function tabIndex(key, index) {
+    if (key === 'Home') {
+      return 0;
+    }
+    if (key === 'End') {
+      return TABS.length - 1;
+    }
+    const step = key === 'ArrowRight' ? 1 : -1;
+    return (index + step + TABS.length) % TABS.length;
+  }
+
+  function revealSelectedTab(focus) {
+    const selected = document.getElementById(`efc-tab-${active}`);
+    if (focus) {
+      selected?.focus({ preventScroll: true });
+    }
+    selected?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+
+  function selectTab(key, focus, updateAddress = true) {
+    active = key;
+    if (updateAddress && window.location.hash !== `#${active}`) {
+      window.location.hash = active;
+    }
+    // Preserve the previous detached-panel boundary for outstanding queue reads.
+    shell();
+    revealSelectedTab(focus);
+    load();
+  }
+
+  window.addEventListener('hashchange', () => {
+    const key = tabFromHash();
+    if (key !== active) {
+      selectTab(key, root.contains(document.activeElement), false);
+    }
+  });
 
   /**
    * Render a definition list of metrics.
@@ -272,7 +316,7 @@
    * @returns {string} HTML, empty when there is nothing to page
    */
   function listPagerHtml(tab, pagination, noun) {
-    const total = (pagination && pagination.total) || 0;
+    const total = pagination?.total || 0;
     if (!total) {
       return '';
     }
@@ -321,6 +365,9 @@
     try {
       if (active === 'dashboard') {
         const data = await EFC.api(`${ADMIN}/dashboard`);
+        if (!current()) {
+          return;
+        }
         panel.innerHTML = `<div class="efc-grid">
           ${metricGroup('Content', data.content)}
           ${metricGroup('Responsiveness', data.responsiveness)}
@@ -352,7 +399,7 @@
                   <p class="efc-meta"><span class="efc-badge">${EFC.esc(report.priority)}</span>
                     ${EFC.esc(report.reasonLabel)} · ${EFC.esc(REPORT_STATUS_LABELS[report.status])} · ${EFC.esc(EFC.timeAgo(report.createdAt))}</p>
                   <p class="efc-discussion__excerpt">${EFC.esc(
-                    (report.snapshot && report.snapshot.body) || ''
+                    report.snapshot?.body || ''
                   )}</p>
                   ${report.detail ? `<p class="efc-meta">Reporter said: ${EFC.esc(report.detail)}</p>` : ''}
                   <div class="efc-post__actions">
@@ -433,6 +480,9 @@
 
       if (active === 'categories') {
         const data = await EFC.api(`${ADMIN}/categories`);
+        if (!current()) {
+          return;
+        }
         panel.innerHTML = `<ul class="efc-list">${data.categories
           .map(
             category => `<li class="efc-discussion efc-discussion--stacked">
@@ -451,6 +501,9 @@
         const data = await EFC.api(
           `${ADMIN}/appeals?page=${listPage.appeals}&limit=${LIST_PAGE_SIZE}`
         );
+        if (!current()) {
+          return;
+        }
         panel.innerHTML = data.appeals.length
           ? `<ul class="efc-list">${data.appeals
               .map(
@@ -473,6 +526,9 @@
 
       if (active === 'audit') {
         const data = await EFC.api(`${ADMIN}/audit?page=${listPage.audit}&limit=${LIST_PAGE_SIZE}`);
+        if (!current()) {
+          return;
+        }
         panel.innerHTML = data.actions.length
           ? `<ul class="efc-list">${data.actions
               .map(
@@ -491,6 +547,9 @@
       }
 
       const data = await EFC.api(`${ADMIN}/settings`);
+      if (!current()) {
+        return;
+      }
       panel.innerHTML = `<form class="efc-card" id="efc-admin-settings">
         <div class="efc-field">
           <label for="efc-setting-blocked">Blocked domains (one per line)</label>
@@ -693,5 +752,6 @@
   // the real admin UI once this script took over.
   EFC.hideFallback();
   shell();
+  revealSelectedTab(false);
   load();
 })();

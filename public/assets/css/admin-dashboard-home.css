@@ -1053,3 +1053,39 @@ body.adh-page.has-admin-navbar.admin {
     animation: none !important;
   }
 }
+
+/* Dashboard hierarchy: work queues first, routine tools on demand. */
+.adh-page .adh-col--side .adh-health {
+  grid-template-columns: minmax(0, 1fr);
+}
+.adh-page .adh-disclosure > summary,
+.adh-page .adh-exports > summary {
+  cursor: pointer;
+  min-height: 44px;
+  color: var(--adh-ink);
+  font-weight: 600;
+  line-height: 44px;
+}
+.adh-page .adh-disclosure > summary h2 {
+  display: inline;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.adh-page .adh-disclosure:not([open]) {
+  padding-block: 8px;
+}
+.adh-page .adh-disclosure[open] > summary {
+  margin-bottom: 12px;
+}
+.adh-page .adh-exports {
+  margin-top: 12px;
+  border-top: 1px solid var(--adh-line-soft);
+}
+.adh-page .adh-exports .adh-card__actions {
+  padding-bottom: 8px;
+}
+.adh-page .adh-disclosure > summary:focus-visible,
+.adh-page .adh-exports > summary:focus-visible {
+  outline: 2px solid var(--adh-accent);
+  outline-offset: 2px;
+}

@@ -2,7 +2,7 @@
 (function () {
   const SUMMARY_ENDPOINT = '/api/v1/analytics/behaviour/admin/summary';
   const STATUS_ENDPOINT = '/api/v1/analytics/behaviour/admin/status';
-  const STYLE_PATH = '/assets/css/admin-behaviour-analytics.css?v=a0d6b446930f';
+  const STYLE_PATH = '/assets/css/admin-behaviour-analytics.css?v=db7cdf7b1a02';
 
   const EVENT_LABELS = {
     page_view: 'Page views',
@@ -137,21 +137,8 @@
     section.innerHTML = `
       <div class="behaviour-overview">
         <div class="behaviour-overview__main">
-          <div>
-            <span class="behaviour-overview__eyebrow">Behaviour analytics</span>
-            <h2 id="behaviourAnalyticsTitle">See how visitors actually use NowTrades</h2>
-            <p>Active time, page quality, marketplace journeys and conversion signals in one clear view.</p>
-            <div class="behaviour-overview__trust" aria-label="Analytics privacy controls">
-              <span>Consent gated</span>
-              <span>Active time only</span>
-              <span>Admin traffic excluded</span>
-            </div>
-          </div>
+          <h2 id="behaviourAnalyticsTitle">Behaviour analytics</h2>
           <div class="behaviour-overview__controls">
-            <span id="behaviourAnalyticsStatus" class="analytics-provider-status" data-state="loading">
-              <span class="analytics-provider-status__dot" aria-hidden="true"></span>
-              <span>Checking analytics…</span>
-            </span>
             <label class="behaviour-range-control">
               <span>Reporting period</span>
               <select id="behaviourAnalyticsRange" aria-label="Behaviour analytics reporting period">
@@ -160,14 +147,17 @@
                 <option value="90">Last 90 days</option>
               </select>
             </label>
+            <span id="behaviourAnalyticsStatus" class="analytics-provider-status" data-state="loading">
+              <span class="analytics-provider-status__dot" aria-hidden="true"></span>
+              <span>Checking analytics…</span>
+            </span>
             <a id="behaviourPosthogLink" class="btn-secondary behaviour-posthog-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Open PostHog ↗</a>
           </div>
         </div>
-        <div class="behaviour-coverage" aria-label="Analytics data coverage">
-          <span><strong>Latest event</strong><span id="baLatestEvent">Checking…</span></span>
+        <div class="behaviour-coverage" role="group" aria-label="Analytics data coverage">
           <span><strong>Retention</strong><span id="baRetention">—</span></span>
-          <span><strong>Measurement</strong><span id="baHeartbeat">—</span></span>
-          <span><strong>Last refreshed</strong><span id="baLastRefreshed">—</span></span>
+          <span><strong>Latest event</strong><span id="baLatestEvent">Checking…</span></span>
+          <span><strong>Report through</strong><span id="baLastRefreshed">—</span></span>
         </div>
       </div>
 
@@ -179,6 +169,12 @@
         ${buildKpi('★', 'amber', 'Conversions', 'baConversions', 'Completed key actions')}
         ${buildKpi('!', 'red', 'Browser errors', 'baErrors', 'Client-side error signals')}
       </div>
+
+      <details class="behaviour-coverage-help">
+        <summary>How metrics are counted</summary>
+        <p>Only consented visitor traffic is counted. Active time requires a visible, focused browser; admin traffic is excluded.</p>
+        <p><strong>Measurement:</strong> <span id="baHeartbeat">—</span></p>
+      </details>
 
       <div class="behaviour-analytics-grid behaviour-analytics-grid--lead">
         <article class="behaviour-analytics-card behaviour-analytics-card--trend">

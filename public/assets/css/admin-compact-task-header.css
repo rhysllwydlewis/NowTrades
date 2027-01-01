@@ -1,0 +1,104 @@
+/* Consistent task-first headers for Marketplace and Debug. */
+body.has-admin-navbar.admin main.admin-compact-task-page {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 16px clamp(12px, 2.5vw, 28px) 40px;
+}
+
+body.has-admin-navbar.admin .admin-compact-task-page > .container {
+  width: 100%;
+  max-width: none !important;
+  padding-inline: 0;
+  margin-inline: 0;
+}
+
+body.has-admin-navbar.admin .admin-compact-task-page .admin-compact-task-header {
+  background: #fff;
+  color: var(--nt-brand-ink, #10283a);
+  border: 1px solid #e8e5de;
+  border-radius: 12px;
+  box-shadow: none;
+  margin: 0 0 12px;
+  padding: 14px 16px;
+}
+
+.admin-compact-task-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.admin-compact-task-header h1 {
+  color: var(--nt-brand-ink, #10283a);
+  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  line-height: 1.2;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-compact-task-heading > div { min-width: 0; }
+.admin-compact-task-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+body.has-admin-navbar.admin .admin-compact-task-actions .ef-cta {
+  width: auto;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  padding: 8px 14px;
+  border-radius: 8px;
+}
+
+body.has-admin-navbar.admin .admin-compact-task-actions .btn-primary,
+body.has-admin-navbar.admin .admin-compact-task-actions .sc-run-btn {
+  color: var(--nt-brand-ink, #10283a);
+  background: var(--nt-brand-amber, #ffb020);
+  border: 1px solid var(--nt-brand-amber, #ffb020);
+}
+
+body.has-admin-navbar.admin .admin-compact-task-actions .btn-secondary {
+  color: var(--nt-brand-ink, #10283a);
+  background: #fff;
+  border: 1px solid #cfdcdc;
+}
+
+body.has-admin-navbar.admin .admin-compact-task-actions .ef-cta:focus-visible {
+  outline: 3px solid var(--nt-brand-focus, #b56a08);
+  outline-offset: 2px;
+}
+
+.admin-compact-task-page .hero-metrics {
+  margin-top: 12px;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+
+.admin-compact-task-page .hero-metric { padding: 10px; }
+
+body.has-admin-navbar.admin .admin-compact-task-page .sc-tabs {
+  margin-top: 0;
+  margin-bottom: 12px;
+  gap: 6px;
+}
+
+body.has-admin-navbar.admin .admin-compact-task-page .sc-tab-btn[aria-selected='true'] {
+  color: var(--nt-brand-ink, #10283a);
+  background: var(--nt-brand-cream, #fff6e6);
+  border-color: var(--nt-brand-link, #934900);
+}
+
+@media (max-width: 760px) {
+  .admin-compact-task-heading { align-items: flex-start; }
+  .admin-compact-task-actions { width: 100%; }
+}
