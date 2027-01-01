@@ -85,8 +85,8 @@
       <!-- Full JSON -->
       <div class="admin-card export-card export-card--warning" id="cardFullExport">
         <div class="export-card-body">
-          <h2 class="export-card-title">Full Platform Export <span class="badge badge-warning">Large</span></h2>
-          <p class="export-card-desc">JSON snapshot of the core collections: users, trade businesses, packages, plans, notes, events, threads, and message records. Passwords, tokens, 2FA codes and private text (message bodies, plan notes) are not included.</p>
+          <h2 class="export-card-title">Selected data JSON</h2>
+          <p class="export-card-desc">Eight collections: users, trade businesses, services, plans, notes, events, threads and message records. Credentials and specified private text are excluded. This is not a restorable platform backup.</p>
           <p class="export-card-meta export-card-meta--warning" id="fullExportMeta">⚠︎ This export can be large and may take a moment to generate.</p>
         </div>
         <div class="export-card-actions">
@@ -98,16 +98,18 @@
 
     </div><!-- /.admin-export-grid -->
 
-    <!-- Recent exports log (placeholder) -->
+    <!-- Recorded export events -->
     <div class="data-section" style="margin-top: 2rem;">
       <div class="admin-toolbar">
-        <h3 style="margin:0;font-size:1rem;font-weight:600;">Export History</h3>
+        <h3 style="margin:0;font-size:1rem;font-weight:600;">Recorded exports</h3>
+        <button type="button" class="ef-cta btn btn-secondary" id="refreshExportHistory">Refresh</button>
       </div>
-      <div id="exportHistoryContainer">
+      <div id="exportHistoryContainer" role="status" aria-live="polite">
         <p class="small" style="padding: 1rem 0; color: var(--color-text-muted);">
-          Export history is not persisted — each download is generated on demand.
+          Loading recent audit records…
         </p>
       </div>
+      <p class="small">Shows recorded export requests, not evidence that files were downloaded or retained. Settings files and local snapshots are managed separately.</p>
     </div>
 
   </div><!-- /.container -->
@@ -128,7 +130,7 @@
 </footer>
 
 <script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
-<script src="/assets/js/pages/admin-exports-init.js?v=18.7.0" defer></script>
+<script src="/assets/js/pages/admin-exports-init.js?v=f1e58cbd1dfd" defer></script>
 
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
