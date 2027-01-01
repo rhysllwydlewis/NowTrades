@@ -78,8 +78,8 @@
 
   function updateRevenueLabel() {
     const value = document.getElementById('an-totalRevenue');
-    const card = value && value.closest('.stat-card');
-    const label = card && card.querySelector('.stat-label');
+    const card = value?.closest('.stat-card');
+    const label = card?.querySelector('.stat-label');
     if (label) {
       label.textContent = 'Stripe Revenue (Latest Charges)';
     }
@@ -201,6 +201,50 @@
     return [provider, subscription];
   }
 
+  function renderMetricCounts(counts) {
+    setText('an-usersTotal', String(counts.usersTotal));
+    setText('an-signups7d', String(counts.signupsLast7Days));
+    setText('an-signups30d', String(counts.signupsLast30Days));
+    setText('an-suppliersTotal', String(counts.suppliersTotal));
+    const planKnown = [counts.proSuppliers, counts.proPlusSuppliers].every(
+      value => Number.isSafeInteger(value) && value >= 0
+    );
+    setText('an-suppliersProTotal', planKnown ? String(counts.proSuppliers) : '—');
+    setText('an-suppliersProPlus', `Pro+ access: ${planKnown ? counts.proPlusSuppliers : '—'}`);
+    setText('an-packagesTotal', String(counts.packagesTotal));
+    setText('an-packagesFeatured', String(counts.featuredPackages));
+    setText('an-plansTotal', String(counts.plansTotal));
+    const messagesKnown = Number.isSafeInteger(counts.messagesTotal) && counts.messagesTotal >= 0;
+    setText('an-messagesTotal', messagesKnown ? String(counts.messagesTotal) : '—');
+
+    return messagesKnown && planKnown ? 'available' : 'partial';
+  }
+
+  function renderPendingCount(id, count) {
+    const target = document.getElementById(id);
+    if (target) {
+      target.textContent = count > 0 ? `${count} pending approval` : 'No pending approvals';
+      target.style.color =
+        count > 0 ? 'var(--color-warning,#b45309)' : 'var(--color-success,#15803d)';
+    }
+  }
+
+  function renderRoleBreakdown(counts) {
+    const roleBreakdown = document.getElementById('an-roleBreakdown');
+    if (roleBreakdown) {
+      const byRole = counts.usersByRole || {};
+      const roles = Object.keys(byRole);
+      roleBreakdown.innerHTML = roles.length
+        ? roles
+            .map(
+              role =>
+                `<span style="background:var(--color-surface-2,#f0eee9);padding:5px 14px;border-radius:999px;font-size:.875rem;border:1px solid #e8e5de"><strong>${capitalise(role)}</strong>: ${byRole[role]}</span>`
+            )
+            .join('')
+        : '<span style="color:#566176;font-size:.875rem">No role data</span>';
+    }
+  }
+
   async function loadMetrics() {
     try {
       const data = await AdminShared.api('/api/admin/metrics');
@@ -220,50 +264,11 @@
       ) {
         throw new Error('Incomplete platform metrics');
       }
-      setText('an-usersTotal', String(counts.usersTotal || 0));
-      setText('an-signups7d', String(counts.signupsLast7Days || 0));
-      setText('an-signups30d', String(counts.signupsLast30Days || 0));
-      setText('an-suppliersTotal', String(counts.suppliersTotal || 0));
-      const planKnown = [counts.proSuppliers, counts.proPlusSuppliers].every(value => Number.isSafeInteger(value) && value >= 0);
-      setText('an-suppliersProTotal', planKnown ? String(counts.proSuppliers) : '—');
-      setText('an-suppliersProPlus', `Pro+ access: ${planKnown ? counts.proPlusSuppliers : '—'}`);
-      setText('an-packagesTotal', String(counts.packagesTotal || 0));
-      setText('an-packagesFeatured', String(counts.featuredPackages || 0));
-      setText('an-plansTotal', String(counts.plansTotal || 0));
-      const messagesKnown = Number.isSafeInteger(counts.messagesTotal) && counts.messagesTotal >= 0;
-      setText('an-messagesTotal', messagesKnown ? String(counts.messagesTotal) : '—');
-
-      const pendingSuppliers = counts.pendingSuppliers || 0;
-      const pendingPackages = counts.pendingPackages || 0;
-      const supplierPending = document.getElementById('an-suppliersPending');
-      const packagePending = document.getElementById('an-packagesPending');
-      if (supplierPending) {
-        supplierPending.textContent =
-          pendingSuppliers > 0 ? `${pendingSuppliers} pending approval` : 'No pending approvals';
-        supplierPending.style.color =
-          pendingSuppliers > 0 ? 'var(--color-warning,#b45309)' : 'var(--color-success,#15803d)';
-      }
-      if (packagePending) {
-        packagePending.textContent =
-          pendingPackages > 0 ? `${pendingPackages} pending approval` : 'No pending approvals';
-        packagePending.style.color =
-          pendingPackages > 0 ? 'var(--color-warning,#b45309)' : 'var(--color-success,#15803d)';
-      }
-
-      const roleBreakdown = document.getElementById('an-roleBreakdown');
-      if (roleBreakdown) {
-        const byRole = counts.usersByRole || {};
-        const roles = Object.keys(byRole);
-        roleBreakdown.innerHTML = roles.length
-          ? roles
-              .map(
-                role =>
-                  `<span style="background:var(--color-surface-2,#f0eee9);padding:5px 14px;border-radius:999px;font-size:.875rem;border:1px solid #e8e5de"><strong>${capitalise(role)}</strong>: ${byRole[role]}</span>`
-              )
-              .join('')
-          : '<span style="color:#566176;font-size:.875rem">No role data</span>';
-      }
-      return messagesKnown && planKnown ? 'available' : 'partial';
+      const availability = renderMetricCounts(counts);
+      renderPendingCount('an-suppliersPending', counts.pendingSuppliers);
+      renderPendingCount('an-packagesPending', counts.pendingPackages);
+      renderRoleBreakdown(counts);
+      return availability;
     } catch {
       [
         'usersTotal',

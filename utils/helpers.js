@@ -174,7 +174,6 @@ function ensureDir(dir) {
  * @returns {string|null} Processed HTML or null if not found
  */
 function loadEmailTemplate(templateName, data) {
-  const logger = require('./logger');
   try {
     const templatePath = path.join(__dirname, '..', 'email-templates', `${templateName}.html`);
     if (!fs.existsSync(templatePath)) {
@@ -208,11 +207,11 @@ function loadEmailTemplate(templateName, data) {
  * @returns {string} Formatted date
  */
 function formatDate(date) {
-  const d = new Date(date);
-  if (isNaN(d.getTime())) {
+  const parsedDate = new Date(date);
+  if (isNaN(parsedDate.getTime())) {
     return 'Invalid Date';
   }
-  return d.toLocaleDateString('en-GB', {
+  return parsedDate.toLocaleDateString('en-GB', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -229,7 +228,7 @@ function formatDate(date) {
 function formatCurrency(amount, currency = 'GBP') {
   const formatter = new Intl.NumberFormat('en-GB', {
     style: 'currency',
-    currency: currency,
+    currency,
   });
   return formatter.format(amount / 100);
 }
