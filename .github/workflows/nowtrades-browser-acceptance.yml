@@ -186,6 +186,7 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-ticket-conflict.test.js
+          tests/unit/admin-ticket-triage.test.js
           tests/unit/partner-routes-integration.test.js
           tests/integration/tickets-routes.test.js
       - name: Verify general report evidence and authorised case boundaries
@@ -288,6 +289,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-ticket-reply-receipt.spec.js --project=chromium
       - name: Verify ticket decision reload and draft retention
         run: npx --no-install playwright test e2e/admin-ticket-decision-revisions.spec.js --project=chromium
+      - name: Verify triage ordering and waiting age
+        run: npx --no-install playwright test e2e/admin-ticket-triage.spec.js --project=chromium
       - name: Verify report summaries and selected case details
         run: npx --no-install playwright test e2e/admin-report-case-evidence.spec.js --project=chromium
       - name: Verify separated public announcement and private notification controls

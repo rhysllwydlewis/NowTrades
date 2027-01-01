@@ -1,6 +1,8 @@
 'use strict';
 (function () {
   let allTickets = [];
+  let ticketsAvailable = false;
+  let ticketLoadVersion = 0;
   // 213 tickets used to be drawn at once; now 50 a page, with Previous / Next under the table
   const TICKET_PAGE_SIZE = 50;
   let ticketPage = 1;
@@ -26,7 +28,7 @@
     free: 'Free',
   };
 
-  // Tickets waiting more than this many hours without admin reply are considered stale.
+  // The server derives the outstanding customer turn; metadata never resets it.
   const STALE_HOURS = 48;
   const MS_PER_HOUR = 3_600_000;
 
@@ -54,24 +56,20 @@
     return ticket.status === 'open' || ticket.status === 'in_progress';
   }
 
+  function isWaitingUnknown(ticket) {
+    return (
+      isActiveTicket(ticket) &&
+      ticket.waitingState !== 'cleared' &&
+      (ticket.waitingState !== 'waiting' || !Number.isFinite(Date.parse(ticket.waitingSince)))
+    );
+  }
+
   function isStale(ticket) {
-    if (!isActiveTicket(ticket)) {
+    if (!isActiveTicket(ticket) || ticket.waitingState !== 'waiting') {
       return false;
     }
-    const responses = getTicketResponses(ticket);
-    // Stale if the last reply was from a non-admin (or there are no replies at all) and
-    // it's been more than STALE_HOURS hours since the last update.
-    const lastAdminReply = responses.reduce((latest, r) => {
-      if (r.userRole === 'admin') {
-        const replyTime = new Date(r.createdAt || 0).getTime();
-        return replyTime > latest ? replyTime : latest;
-      }
-      return latest;
-    }, 0);
-    const lastUpdate = new Date(ticket.updatedAt || ticket.createdAt || 0).getTime();
-    const compareTime = lastAdminReply > 0 ? lastAdminReply : lastUpdate;
-    const hoursAgo = (Date.now() - compareTime) / MS_PER_HOUR;
-    return hoursAgo > STALE_HOURS;
+    const since = Date.parse(ticket.waitingSince);
+    return Number.isFinite(since) && (Date.now() - since) / MS_PER_HOUR > STALE_HOURS;
   }
 
   function getTierBadgeHtml(tier) {
@@ -82,17 +80,45 @@
 
   async function loadTickets() {
     const container = document.getElementById('ticketsContainer');
+    const summary = document.getElementById('ticketSummaryCards');
+    const version = ++ticketLoadVersion;
+    ticketsAvailable = false;
+    const pager = container.nextElementSibling;
+    if (pager?.classList.contains('admin-pager')) {
+      pager.hidden = true;
+    }
     try {
       container.innerHTML = '<p class="small">Loading tickets...</p>';
+      if (summary) {
+        summary.textContent = 'Loading summary…';
+      }
       const data = await AdminShared.api('/api/admin/tickets');
-      allTickets = data.items || [];
+      if (version !== ticketLoadVersion) {
+        return ticketsAvailable;
+      }
+      if (!Array.isArray(data?.items)) {
+        throw new Error('Ticket queue could not be confirmed.');
+      }
+      allTickets = data.items;
+      ticketsAvailable = true;
       renderSummary();
       renderTickets();
+      if (pager?.classList.contains('admin-pager')) {
+        pager.hidden = false;
+      }
       openLinkedTicket();
+      return true;
     } catch (error) {
+      if (version !== ticketLoadVersion) {
+        return ticketsAvailable;
+      }
       console.error('Error loading tickets:', error);
       container.innerHTML =
         '<div class="data-section"><p class="small text-error">Failed to load tickets. Please try again.</p></div>';
+      if (summary) {
+        summary.textContent = 'Ticket summary unavailable.';
+      }
+      return false;
     }
   }
 
@@ -128,6 +154,7 @@
       ticket => isActiveTicket(ticket) && !ticket.assignedTo
     ).length;
     const stale = allTickets.filter(isStale).length;
+    const waitingUnknown = allTickets.filter(isWaitingUnknown).length;
     const proPlusCount = allTickets.filter(t => t.accountTier === 'pro_plus').length;
     const proCount = allTickets.filter(t => t.accountTier === 'pro').length;
 
@@ -160,7 +187,10 @@
       { label: 'Resolved', value: resolved, mod: 'resolved' },
       { label: 'Urgent', value: urgent, mod: 'urgent' },
       { label: 'Unassigned (active)', value: unassigned, mod: 'warning' },
-      { label: `Stale (>${STALE_HOURS}h)`, value: stale, mod: 'stale' },
+      { label: `Waiting (>${STALE_HOURS}h)`, value: stale, mod: 'stale' },
+      ...(waitingUnknown
+        ? [{ label: 'Waiting time unknown', value: waitingUnknown, mod: 'warning' }]
+        : []),
       { label: 'Pro Plus tickets', value: proPlusCount, mod: 'pro_plus' },
       { label: 'Pro tickets', value: proCount, mod: 'pro' },
     ];
@@ -178,7 +208,7 @@
 
   function renderTickets() {
     const container = document.getElementById('ticketsContainer');
-    if (!container) {
+    if (!container || !ticketsAvailable) {
       return;
     }
     ticketPager =
@@ -196,7 +226,7 @@
     const priorityFilter = document.getElementById('priorityFilter')?.value || '';
     const assignedFilter = document.getElementById('assignedFilter')?.value || '';
     const tierFilter = document.getElementById('tierFilter')?.value || '';
-    const sortOrder = document.getElementById('sortOrder')?.value || 'newest';
+    const sortOrder = document.getElementById('sortOrder')?.value || 'triage';
 
     const PRIORITY_SORT_RANK = { urgent: 4, high: 3, medium: 2, low: 1 };
 
@@ -250,29 +280,30 @@
       return;
     }
 
-    // Sort
-    filtered.sort((a, b) => {
-      if (sortOrder === 'priority') {
-        const rankA = PRIORITY_SORT_RANK[a.priority] || 2;
-        const rankB = PRIORITY_SORT_RANK[b.priority] || 2;
-        if (rankB !== rankA) {
-          return rankB - rankA;
+    // The API returns canonical triage order. Filtering and pagination keep
+    // that order; only an explicit alternative changes it.
+    const byDate = (a, b, field, ascending = false) => {
+      const left = Date.parse(a[field]);
+      const right = Date.parse(b[field]);
+      if (!Number.isFinite(left) || !Number.isFinite(right)) {
+        return Number(Number.isFinite(right)) - Number(Number.isFinite(left));
+      }
+      return ascending ? left - right : right - left;
+    };
+    if (sortOrder !== 'triage') {
+      filtered.sort((a, b) => {
+        if (sortOrder === 'priority') {
+          return (PRIORITY_SORT_RANK[b.priority] || 2) - (PRIORITY_SORT_RANK[a.priority] || 2);
         }
-        // secondary: newest first
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      }
-      if (sortOrder === 'oldest') {
-        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-      }
-      if (sortOrder === 'updated') {
-        return (
-          new Date(b.updatedAt || b.createdAt).getTime() -
-          new Date(a.updatedAt || a.createdAt).getTime()
-        );
-      }
-      // newest (default)
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-    });
+        if (sortOrder === 'oldest') {
+          return byDate(a, b, 'createdAt', true);
+        }
+        if (sortOrder === 'updated') {
+          return byDate(a, b, 'updatedAt');
+        }
+        return byDate(a, b, 'createdAt');
+      });
+    }
 
     let html =
       '<div class="table-wrapper"><table><thead><tr><th>Subject</th><th>From / Tier</th><th>Status</th><th>Priority</th><th>Created</th><th>Assigned</th><th>Actions</th></tr></thead><tbody>';
@@ -286,8 +317,10 @@
       const replyCount = getTicketResponses(ticket).length;
       const tierBadge = getTierBadgeHtml(ticket.accountTier || 'free');
       const staleIndicator = isStale(ticket)
-        ? ' <span class="stale-indicator" title="No admin reply in over 48 hours">⚠ stale</span>'
-        : '';
+        ? ' <span class="stale-indicator" title="Customer waiting more than 48 hours for a staff reply">⚠ waiting &gt;48h</span>'
+        : isWaitingUnknown(ticket)
+          ? ' <span class="small">Waiting time unknown</span>'
+          : '';
 
       html += `
         <tr>
@@ -541,21 +574,21 @@
     reloadButton.hidden = !stale;
     setPending(false);
 
-    function rememberTicket(current) {
-      allTickets = allTickets.map(item => (item.id === current.id ? current : item));
-      renderSummary();
-      renderTickets();
-    }
-
-    function reopen(current, changes, replyDraft, message, requiresReview = false) {
-      rememberTicket(current);
+    async function reopen(current, changes, replyDraft, message, requiresReview = false) {
+      // The current record may have moved between triage buckets. Refresh
+      // the authoritative ordered queue rather than replacing one row in place.
+      // Keep the modal pending until the refresh settles; even an unavailable
+      // queue must never discard the confirmed record or the unsent drafts.
+      const queueAvailable = await loadTickets();
       pending = false;
       close();
       openTicketModal(current.id, {
         ticket: current,
         draft: changes,
         reply: replyDraft,
-        feedback: message,
+        feedback: queueAvailable
+          ? message
+          : `${message} Queue refresh unavailable. Use Refresh to retry.`,
         requiresReview,
       });
     }
@@ -580,7 +613,7 @@
         const current = Object.keys(changes)
           .map(key => `${labels[key]}: ${data.ticket[key] || 'Unassigned'}`)
           .join('; ');
-        reopen(
+        await reopen(
           data.ticket,
           changes,
           replyDraft,
@@ -626,7 +659,7 @@
         const message = data.changed === false ? 'No changes to save.' : 'Ticket updated.';
         AdminShared.showToast(message, 'success');
         if (replyDraft || Object.keys(remaining).length) {
-          reopen(data.ticket, remaining, replyDraft, message);
+          await reopen(data.ticket, remaining, replyDraft, message);
         } else {
           pending = false;
           close();
@@ -698,7 +731,7 @@
           saved,
           result.emailStatus === 'accepted' && !requiresReview ? 'success' : 'info'
         );
-        reopen(result.ticket, changes, '', saved, requiresReview);
+        await reopen(result.ticket, changes, '', saved, requiresReview);
       } catch (error) {
         stale = /reload/i.test(error.message || '');
         reloadButton.hidden = !stale;

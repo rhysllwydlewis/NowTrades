@@ -395,3 +395,41 @@ test('audit failure before reservation prevents provider dispatch; later receipt
   });
   expect(postmark.sendMail).toHaveBeenCalledTimes(1);
 });
+
+test('admin queue and selected detail expose the current waiting turn and deterministic triage order', async () => {
+  const rows = [
+    {
+      ...base,
+      id: 'closed',
+      status: 'closed',
+      priority: 'urgent',
+      createdAt: '2026-01-01T00:00:00Z',
+    },
+    { ...base, id: 'unknown', priority: 'urgent' },
+    {
+      ...base,
+      id: 'newer',
+      priority: 'urgent',
+      createdAt: '2026-01-02T00:00:00Z',
+      responses: [{ userRole: 'admin', createdAt: '2026-01-03T00:00:00Z' }],
+    },
+    { ...base, id: 'older', priority: 'urgent', createdAt: '2026-01-01T00:00:00Z' },
+  ];
+  db.read.mockResolvedValue(rows);
+  db.findOne.mockImplementation(
+    async (_collection, filter) => rows.find(r => r.id === filter.id) || null
+  );
+  const list = await request(app()).get('/api/admin/tickets').expect(200);
+  expect(list.body.items.map(row => row.id)).toEqual(['older', 'newer', 'unknown', 'closed']);
+  expect(list.body.items[0]).toMatchObject({
+    waitingState: 'waiting',
+    waitingSince: '2026-01-01T00:00:00.000Z',
+  });
+  expect(list.body.items[1]).toMatchObject({ waitingState: 'cleared', waitingSince: null });
+  expect(list.body.items[2]).toMatchObject({ waitingState: 'unknown', createdAt: null });
+  const detail = await request(app()).get('/api/admin/tickets/older').expect(200);
+  expect(detail.body.ticket).toMatchObject({
+    waitingState: 'waiting',
+    waitingSince: list.body.items[0].waitingSince,
+  });
+});

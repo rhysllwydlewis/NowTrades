@@ -104,8 +104,9 @@
               <option value="free">Free</option>
             </select>
             <select id="sortOrder" class="filter-select" aria-label="Sort tickets">
+              <option value="triage" title="Active, priority, unassigned, oldest">Triage order</option>
               <option value="newest">Newest first</option>
-              <option value="priority">Priority (high → low)</option>
+              <option value="priority">Priority only (high → low)</option>
               <option value="updated">Last updated</option>
               <option value="oldest">Oldest first</option>
             </select>
@@ -253,7 +254,7 @@
     <script src="/assets/js/utils/admin-pager.js?v=18.5.13" defer></script>
     <script src="/assets/js/utils/admin-tabs.js?v=1" defer></script>
     <script src="/assets/js/pages/admin-external-contacts-init.js?v=a946eec4f6a2" defer></script>
-    <script src="/assets/js/pages/admin-tickets-init.js?v=e74d9d1221ab" defer></script>
+    <script src="/assets/js/pages/admin-tickets-init.js?v=e50dad3f76c9" defer></script>
 
     <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
