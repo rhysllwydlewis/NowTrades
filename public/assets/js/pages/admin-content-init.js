@@ -917,7 +917,7 @@
     async function loadReviewQueue() {
       const el = document.getElementById('reviewQueueContent');
       const queueStatus = document.getElementById('reviewQueueStatus');
-      let data;
+      let data = null;
       const token = ++reviewQueueReadToken;
       const digestGeneration = reviewDigestGeneration;
       try {
@@ -1130,7 +1130,7 @@
           if (button.disabled || reviewPendingWrites.has(id)) {
             return;
           }
-          let body;
+          let body = null;
           try {
             body = reviewMutationBody(button, card);
           } catch (error) {

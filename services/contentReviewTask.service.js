@@ -281,28 +281,7 @@ async function saveTask(task, next) {
   return projectTask(stored);
 }
 
-async function updateTask(id, updates, actor) {
-  const task = await dbUnified.findOne(TASK_COLLECTION, { id }, STRICT);
-  if (!task) {
-    return null;
-  }
-  if (
-    Object.hasOwn(updates, 'expectedUpdatedAt') &&
-    updates.expectedUpdatedAt !== (task.updatedAt ?? null)
-  ) {
-    throw new Error('Review task changed. Refresh and retry.');
-  }
-  const now = taskRevision(task);
-  const actorId = actor?.id || actor?.email || 'admin';
-  if (updates.followUp !== undefined) {
-    if (actor?.id === 'ops-bot') {
-      throw new Error('An administrator must record follow-up work.');
-    }
-    return saveTask(task, {
-      followUp: applyFollowUp(task, updates.followUp, actorId, now),
-      updatedAt: now,
-    });
-  }
+function reviewOutcomeDraft(task, updates) {
   const status = updates.status || task.status;
   const outcome = updates.outcome === undefined ? task.outcome : updates.outcome;
   if (!ALLOWED_STATUSES.has(status)) {
@@ -316,6 +295,11 @@ async function updateTask(id, updates, actor) {
   }
   const note =
     typeof updates.note === 'string' ? updates.note.trim().slice(0, 4000) : task.note || '';
+  return { status, outcome, note };
+}
+
+async function recordReviewOutcome(task, updates, actorId, now) {
+  const { status, outcome, note } = reviewOutcomeDraft(task, updates);
   if (task.status === 'completed') {
     if (status === task.status && outcome === task.outcome && note === (task.note || '')) {
       return projectTask(task);
@@ -338,6 +322,31 @@ async function updateTask(id, updates, actor) {
     next.followUp = openFollowUp({ ...task, ...next }, actorId, now);
   }
   return saveTask(task, next);
+}
+
+async function updateTask(id, updates, actor) {
+  const task = await dbUnified.findOne(TASK_COLLECTION, { id }, STRICT);
+  if (!task) {
+    return null;
+  }
+  if (
+    Object.hasOwn(updates, 'expectedUpdatedAt') &&
+    updates.expectedUpdatedAt !== (task.updatedAt ?? null)
+  ) {
+    throw new Error('Review task changed. Refresh and retry.');
+  }
+  const now = taskRevision(task);
+  const actorId = actor?.id || actor?.email || 'admin';
+  if (updates.followUp !== undefined) {
+    if (actor?.id === 'ops-bot') {
+      throw new Error('An administrator must record follow-up work.');
+    }
+    return saveTask(task, {
+      followUp: applyFollowUp(task, updates.followUp, actorId, now),
+      updatedAt: now,
+    });
+  }
+  return recordReviewOutcome(task, updates, actorId, now);
 }
 
 async function createProductChangeTask({ headSha, baseSha, files }) {
