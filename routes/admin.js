@@ -48,6 +48,7 @@ const {
   buildSupplierProRevokeUpdate,
 } = require('../utils/supplierProGrant');
 const { PLACEHOLDER_PACKAGE_IMAGE } = require('../utils/constants');
+const { getSupplierImageUploadPolicy } = require('../utils/uploadValidation');
 const { validatePackageImageUrl } = require('../utils/packageImageUrl');
 const { deleteTrade, bulkDeleteTrades } = require('../services/adminTradeDeletion.service');
 const postmark = require('../utils/postmark');
@@ -1391,6 +1392,16 @@ router.get('/packages', authRequired, roleRequired('admin'), async (req, res) =>
     logger.error('Error reading packages:', error);
     res.status(500).json({ error: 'Failed to load packages' });
   }
+});
+
+// The editor consumes the same MIME set and effective byte limit used by the
+// upload handlers. Server-side detection and validation remain authoritative.
+router.get('/packages/image-upload-policy', authRequired, roleRequired('admin'), (_req, res) => {
+  const policy = getSupplierImageUploadPolicy();
+  if (!Number.isSafeInteger(policy.maxBytes) || policy.maxBytes <= 0) {
+    return res.status(503).json({ error: 'Service image upload policy unavailable.' });
+  }
+  return res.json({ policy });
 });
 
 /**

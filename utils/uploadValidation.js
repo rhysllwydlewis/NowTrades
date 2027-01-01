@@ -33,6 +33,9 @@ const MAX_FILE_SIZE_SUPPLIER =
   parseInt(process.env.MAX_FILE_SIZE_SUPPLIER_MB || '10', 10) * 1024 * 1024;
 const MAX_FILE_SIZE_AVATAR = parseInt(process.env.MAX_FILE_SIZE_AVATAR_MB || '5', 10) * 1024 * 1024;
 
+// Processor-wide byte ceiling, also consumed by the service editor policy.
+const MAX_PROCESS_IMAGE_BYTES = 5 * 1024 * 1024;
+
 // Maximum pixel count to prevent decompression bombs (25 megapixels)
 const MAX_PIXEL_COUNT = parseInt(process.env.MAX_PIXEL_COUNT || '25000000', 10);
 
@@ -425,6 +428,16 @@ function getUploadLimits() {
   };
 }
 
+// The effective supplier image limit is bounded by both the configured
+// supplier context and the shared processing ceiling.
+function getSupplierImageUploadPolicy() {
+  return {
+    allowedTypes: [...ALLOWED_IMAGE_TYPES],
+    allowedFormats: [...ALLOWED_FORMAT_NAMES],
+    maxBytes: Math.min(MAX_FILE_SIZE_SUPPLIER, MAX_PROCESS_IMAGE_BYTES),
+  };
+}
+
 /**
  * Format a user-friendly error response for validation errors
  * Extracts detailed error information and creates clear error messages
@@ -476,6 +489,8 @@ module.exports = {
   validateUpload,
   processWithMetadataStripping,
   getUploadLimits,
+  getSupplierImageUploadPolicy,
+  MAX_PROCESS_IMAGE_BYTES,
   formatValidationErrorResponse,
   // Export constants for testing
   MAX_FILE_SIZE_MARKETPLACE,

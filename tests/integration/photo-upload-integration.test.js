@@ -85,6 +85,7 @@ jest.mock('../../utils/uploadValidation', () => ({
   // module's defaults (utils/uploadValidation.js) so the mock behaves the
   // same as production for the parts photo-upload.js actually reads.
   MAX_FILE_SIZE_SUPPLIER: 10 * 1024 * 1024,
+  MAX_PROCESS_IMAGE_BYTES: 5 * 1024 * 1024,
   MAX_FILE_SIZE_MARKETPLACE: 10 * 1024 * 1024,
   MAX_FILE_SIZE_AVATAR: 5 * 1024 * 1024,
   ALLOWED_IMAGE_TYPES: [
@@ -129,6 +130,7 @@ describe('Photo Upload — Input Validation (unit)', () => {
     jest.mock('../../utils/uploadValidation', () => ({
       validateUpload: jest.fn().mockResolvedValue({ valid: true, errors: [] }),
       MAX_FILE_SIZE_SUPPLIER: 10 * 1024 * 1024,
+      MAX_PROCESS_IMAGE_BYTES: 5 * 1024 * 1024,
       MAX_FILE_SIZE_MARKETPLACE: 10 * 1024 * 1024,
       MAX_FILE_SIZE_AVATAR: 5 * 1024 * 1024,
       ALLOWED_IMAGE_TYPES: [
