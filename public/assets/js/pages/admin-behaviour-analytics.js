@@ -298,7 +298,7 @@
       return;
     }
     const main = document.getElementById('main-content');
-    const header = main && main.querySelector('.dashboard-header');
+    const header = main?.querySelector('.dashboard-header');
     if (!main) {
       return;
     }
