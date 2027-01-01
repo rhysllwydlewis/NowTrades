@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=64a662c65c12">
   <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=ed6e7ed2c0fb">
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c">
-  <link rel="stylesheet" href="/assets/css/admin-emails.css?v=f5835f5294fb">
+  <link rel="stylesheet" href="/assets/css/admin-emails.css?v=history-4">
   <link rel="stylesheet" href="/assets/css/email-previews.css?v=18.7.0">
     <link rel="icon" href="/assets/nowtrades/tab-8d1881db107c.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/assets/nowtrades/tab-9acd1b59e0b0.svg">
@@ -57,8 +57,8 @@
       <label><span>Status</span><select id="emailFilterStatus"><option value="">All statuses</option><option value="sent">Accepted</option><option>queued</option><option>outbox</option><option>unknown</option><option>failed</option><option>delivered</option><option>bounced</option><option>opened</option><option>clicked</option><option>attempted</option><option>complained</option><option>suppressed</option></select></label>
       <label><span>Stream</span><input id="emailFilterMessageStream" type="search" placeholder="outbound"></label>
       <label><span>Tag</span><input id="emailFilterTag" type="search" placeholder="marketing"></label>
-      <label><span>Date from</span><input id="emailFilterFromDate" type="date"></label>
-      <label><span>Date to</span><input id="emailFilterToDate" type="date"></label>
+      <label><span>Date from (UK)</span><input id="emailFilterFromDate" type="date"></label>
+      <label><span>Date to (UK)</span><input id="emailFilterToDate" type="date"></label>
       <div class="email-centre-filter-actions">
         <button id="emailFiltersClear" class="btn btn-secondary" type="button">Clear filters</button>
         <button id="emailLogsRefresh" class="btn btn-primary" type="button">Refresh</button>
@@ -72,9 +72,9 @@
         <p id="emailLogPagination">Newest email activity first.</p>
       </div>
       <div class="email-log-table-wrap">
-        <table class="email-log-table">
-          <thead><tr><th>Date/time</th><th>Recipient</th><th>Subject</th><th>Template</th><th>Stream</th><th>Status</th><th>Last event</th><th>Actions</th></tr></thead>
-          <tbody id="emailLogRows"></tbody>
+        <table class="email-log-table" role="table">
+          <thead role="rowgroup"><tr role="row"><th role="columnheader">Date/time</th><th role="columnheader">Recipient</th><th role="columnheader">Subject</th><th role="columnheader">Template</th><th role="columnheader">Stream</th><th role="columnheader">Status</th><th role="columnheader">Last event</th><th role="columnheader">Actions</th></tr></thead>
+          <tbody id="emailLogRows" role="rowgroup"></tbody>
         </table>
       </div>
     </section>
@@ -380,9 +380,9 @@
         <p id="reviewRequestPagination">Newest requests first.</p>
       </div>
       <div class="email-log-table-wrap">
-        <table class="email-log-table review-request-admin-table">
-          <thead><tr><th>Created</th><th>Trade business</th><th>Recipient</th><th>Request</th><th>Delivery</th><th>Outcome</th><th>Email</th></tr></thead>
-          <tbody id="reviewRequestRows"></tbody>
+        <table class="email-log-table review-request-admin-table" role="table">
+          <thead role="rowgroup"><tr role="row"><th role="columnheader">Created</th><th role="columnheader">Trade business</th><th role="columnheader">Recipient</th><th role="columnheader">Request</th><th role="columnheader">Delivery</th><th role="columnheader">Outcome</th><th role="columnheader">Email</th></tr></thead>
+          <tbody id="reviewRequestRows" role="rowgroup"></tbody>
         </table>
       </div>
     </section>
@@ -427,6 +427,6 @@
 <script src="/assets/js/pages/admin-campaigns-init.js?v=f4aa64c2e85f" defer></script>
 <script src="/assets/js/pages/admin-campaigns-automation-init.js?v=2cb239ac1f10" defer></script>
 <script src="/assets/js/pages/admin-email-previews-init.js?v=18.5.15" defer></script>
-<script src="/assets/js/pages/admin-emails-init.js?v=fce9c2798b03" defer></script>
+<script src="/assets/js/pages/admin-emails-init.js?v=review-history-3" defer></script>
 </body>
 </html>

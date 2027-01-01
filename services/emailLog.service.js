@@ -2,6 +2,7 @@
 
 const dbUnified = require('../db-unified');
 const { createHash } = require('node:crypto');
+const { emailDateFilter } = require('../utils/emailReportingDates');
 const STRICT = { throwOnError: true, requireCurrent: true };
 
 const COLLECTION = 'email_logs';
@@ -249,13 +250,7 @@ function buildFilter(query = {}) {
   } else if (status && STATUS_VALUES.has(status)) {
     filter.status = status;
   }
-  const dateFilter = {};
-  if (query.fromDate && !Number.isNaN(Date.parse(query.fromDate))) {
-    dateFilter.$gte = new Date(query.fromDate).toISOString();
-  }
-  if (query.toDate && !Number.isNaN(Date.parse(query.toDate))) {
-    dateFilter.$lte = new Date(query.toDate).toISOString();
-  }
+  const dateFilter = emailDateFilter(query);
   if (Object.keys(dateFilter).length > 0) {
     filter.createdAt = dateFilter;
   }

@@ -11,6 +11,22 @@
     },
   });
   let currentReviewRequestPage = 1;
+  const REVIEW_REQUEST_PAGE_SIZE = 50;
+  let reviewRequestSequence = 0;
+  let confirmedReviewFilters = '';
+  const reviewPager = AdminPager.mount({
+    after: document.getElementById('reviewRequestRows').closest('.email-log-table-wrap'),
+    onChange(page) {
+      const filters = buildReviewRequestQuery();
+      filters.delete('page');
+      currentReviewRequestPage = filters.toString() === confirmedReviewFilters ? page : 1;
+      loadReviewRequests();
+    },
+  });
+
+  function reportReviewError(error) {
+    document.getElementById('reviewRequestCentreStatus').textContent = error.message;
+  }
 
   function escapeHtml(value) {
     return String(value ?? '').replace(
@@ -24,7 +40,7 @@
       return '—';
     }
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('en-GB');
+    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('en-GB', { timeZone: 'Europe/London', timeZoneName: 'short' });
   }
 
   function formatEventTime(value, source) {
@@ -149,15 +165,15 @@
           const lastEvent = item.lastEventAt
             ? `${item.lastEventType || 'Provider event'} · ${formatEventTime(item.lastEventAt, item.lastEventTimeSource)}`
             : '—';
-          return `<tr>
-            <td>${escapeHtml(formatDate(item.createdAt || item.attemptedAt))}</td>
-            <td>${escapeHtml(item.to || (item.recipients || []).join(', '))}</td>
-            <td>${escapeHtml(item.subject)}</td>
-            <td>${escapeHtml(item.template || '—')}</td>
-            <td>${escapeHtml(item.messageStream || 'outbound')}</td>
-            <td><span class="email-status email-status--${escapeHtml(item.status)}">${escapeHtml(item.status === 'sent' ? 'accepted' : item.status)}</span></td>
-            <td>${escapeHtml(lastEvent)}${item.lastEventReceiptAt ? `<br><span class="small">Event received ${escapeHtml(formatDate(item.lastEventReceiptAt))}</span>` : ''}</td>
-            <td><button class="btn btn-secondary btn-sm" type="button" data-log-id="${escapeHtml(item.id)}">View details</button></td>
+          return `<tr role="row">
+            <td role="cell" data-label="Date/time">${escapeHtml(formatDate(item.createdAt || item.attemptedAt))}</td>
+            <td role="cell" data-label="Recipient">${escapeHtml(item.to || (item.recipients || []).join(', '))}</td>
+            <td role="cell" data-label="Subject">${escapeHtml(item.subject)}</td>
+            <td role="cell" data-label="Template">${escapeHtml(item.template || '—')}</td>
+            <td role="cell" data-label="Stream">${escapeHtml(item.messageStream || 'outbound')}</td>
+            <td role="cell" data-label="Status"><span class="email-status email-status--${escapeHtml(item.status)}">${escapeHtml(item.status === 'sent' ? 'accepted' : item.status)}</span></td>
+            <td role="cell" data-label="Last event">${escapeHtml(lastEvent)}${item.lastEventReceiptAt ? `<br><span class="small">Event received ${escapeHtml(formatDate(item.lastEventReceiptAt))}</span>` : ''}</td>
+            <td role="cell" data-label="Actions"><button class="btn btn-secondary btn-sm" type="button" data-log-id="${escapeHtml(item.id)}">View details</button></td>
           </tr>`;
         })
         .join('');
@@ -187,7 +203,7 @@
   function buildReviewRequestQuery() {
     const params = new URLSearchParams({
       page: String(currentReviewRequestPage),
-      limit: '50',
+      limit: String(REVIEW_REQUEST_PAGE_SIZE),
     });
     [
       ['supplier', 'reviewRequestFilterSupplier'],
@@ -250,36 +266,56 @@
           const error = item.lastError
             ? `<span class="review-request-admin-error">${escapeHtml(item.lastError)}</span>`
             : '';
-          return `<tr>
-            <td>${escapeHtml(formatDate(item.createdAt))}</td>
-            <td><strong>${escapeHtml(item.supplierName || 'Unknown supplier')}</strong><span class="email-table-subtext">${escapeHtml(item.supplierId || '—')}</span></td>
-            <td><strong>${escapeHtml(item.customerName || item.customerEmail)}</strong>${item.customerName ? `<span class="email-table-subtext">${escapeHtml(item.customerEmail)}</span>` : ''}</td>
-            <td><span class="email-status review-request-status--${escapeHtml(item.status)}">${escapeHtml(
+          return `<tr role="row">
+            <td role="cell" data-label="Created">${escapeHtml(formatDate(item.createdAt))}</td>
+            <td role="cell" data-label="Trade business"><strong>${escapeHtml(item.supplierName || 'Unknown supplier')}</strong><span class="email-table-subtext">${escapeHtml(item.supplierId || '—')}</span></td>
+            <td role="cell" data-label="Recipient"><strong>${escapeHtml(item.customerName || item.customerEmail)}</strong>${item.customerName ? `<span class="email-table-subtext">${escapeHtml(item.customerEmail)}</span>` : ''}</td>
+            <td role="cell" data-label="Request"><span class="email-status review-request-status--${escapeHtml(item.status)}">${escapeHtml(
               reviewRequestStatusLabel(item.status)
             )}</span><span class="email-table-subtext">Expires ${escapeHtml(
               formatDate(item.expiresAt)
             )}</span></td>
-            <td><strong>${escapeHtml(item.deliveryStatus || item.status)}</strong><span class="email-table-subtext">${escapeHtml(item.deliveryProvider || '—')}</span>${error}</td>
-            <td>${escapeHtml(outcome)}</td>
-            <td>${linkedEmail}</td>
+            <td role="cell" data-label="Delivery"><strong>${escapeHtml(item.deliveryStatus || item.status)}</strong><span class="email-table-subtext">${escapeHtml(item.deliveryProvider || '—')}</span>${error}</td>
+            <td role="cell" data-label="Outcome">${escapeHtml(outcome)}</td>
+            <td role="cell" data-label="Email">${linkedEmail}</td>
           </tr>`;
         })
         .join('');
     }
     const pagination = data.pagination || {};
+    currentReviewRequestPage = pagination.page || 1;
     document.getElementById('reviewRequestPagination').textContent =
-      `Page ${pagination.page || 1} of ${pagination.totalPages || 1} · ${pagination.total || 0} total requests`;
+      `Page ${currentReviewRequestPage} of ${pagination.totalPages || 1}`;
+    reviewPager.update({
+      page: currentReviewRequestPage,
+      size: pagination.limit || REVIEW_REQUEST_PAGE_SIZE,
+      total: pagination.total || 0,
+      noun: 'review requests',
+    });
   }
 
   async function loadReviewRequests() {
     const status = document.getElementById('reviewRequestCentreStatus');
+    const sequence = ++reviewRequestSequence;
+    const query = buildReviewRequestQuery();
     status.textContent = 'Loading review request operations…';
-    const data = await AdminShared.api(
-      `/api/admin/email-centre/review-requests?${buildReviewRequestQuery().toString()}`,
-      'GET'
-    );
-    renderReviewRequests(data);
-    status.textContent = '';
+    try {
+      const data = await AdminShared.api(
+        `/api/admin/email-centre/review-requests?${query.toString()}`,
+        'GET'
+      );
+      if (sequence !== reviewRequestSequence) {
+        return;
+      }
+      renderReviewRequests(data);
+      query.delete('page');
+      confirmedReviewFilters = query.toString();
+      status.textContent = '';
+    } catch (error) {
+      if (sequence === reviewRequestSequence) {
+        reportReviewError(error);
+      }
+    }
   }
 
   async function loadSummary() {
@@ -319,9 +355,13 @@
       ],
       ['Postmark MessageID', item.postmarkMessageId || '—'],
       ['Status', item.status === 'sent' ? 'accepted' : item.status],
+      ['Created', formatDate(item.createdAt || item.attemptedAt)],
       ['Attempted', formatDate(item.attemptedAt)],
       ['Accepted', formatDate(item.sentAt)],
       ['Status event time', formatEventTime(item.statusEventAt, item.statusEventTimeSource)],
+      ['Last event', item.lastEventType || '—'],
+      ['Last event time', formatEventTime(item.lastEventAt, item.lastEventTimeSource)],
+      ['Event receipt time', formatDate(item.lastEventReceiptAt)],
       ['Last callback received', formatDate(item.lastEventReceivedAt)],
       ['Error', item.errorMessage || '—'],
     ];
@@ -361,9 +401,7 @@
         }),
         tab('templates', () => window.AdminEmailPreviews.start()),
         tab('reviewRequests', () =>
-          loadReviewRequests().catch(err => {
-            document.getElementById('reviewRequestCentreStatus').textContent = err.message;
-          })
+          loadReviewRequests()
         ),
         tab('health'),
       ],
@@ -380,7 +418,7 @@
     });
     document.getElementById('emailFiltersClear').addEventListener('click', () => {
       document
-        .querySelectorAll('.email-centre-filters input, .email-centre-filters select')
+        .querySelectorAll('#emailTabActivity .email-centre-filters input, #emailTabActivity .email-centre-filters select')
         .forEach(el => {
           el.value = '';
         });
@@ -397,9 +435,7 @@
     });
     document.getElementById('reviewRequestsRefresh').addEventListener('click', () => {
       currentReviewRequestPage = 1;
-      loadReviewRequests().catch(err => {
-        document.getElementById('reviewRequestCentreStatus').textContent = err.message;
-      });
+      loadReviewRequests();
     });
     document.getElementById('reviewRequestFiltersClear').addEventListener('click', () => {
       document
@@ -408,9 +444,7 @@
           element.value = '';
         });
       currentReviewRequestPage = 1;
-      loadReviewRequests().catch(err => {
-        document.getElementById('reviewRequestCentreStatus').textContent = err.message;
-      });
+      loadReviewRequests();
     });
     document.getElementById('reviewRequestRows').addEventListener('click', event => {
       const button = event.target.closest('[data-log-id]');
