@@ -368,22 +368,11 @@
     renderUsersTable(list);
   }
 
-  // allUsers holds only the 20 most recent accounts, so a count taken from it stops at 20. The 7-day
-  // figure comes from the summary service; the 30-day one is shown as "20+" when the list is full
-  // and its oldest account is still inside the window (the true figure is in Users Centre).
-  function signupCounts() {
-    const usersList = Array.isArray(allUsers) ? allUsers : [];
-    const dayMs = 24 * 60 * 60 * 1000;
-    function signupsSince(days) {
-      const cutoff = Date.now() - days * dayMs;
-      const count = usersList.filter(u => Date.parse(u.createdAt) >= cutoff).length;
-      const oldest = usersList.length ? Date.parse(usersList[usersList.length - 1].createdAt) : NaN;
-      return usersList.length >= RECENT_USERS_LIMIT && oldest >= cutoff ? `${count}+` : count;
-    }
-    const fromSummary = Number(summary?.newLast7);
+  function signupCounts(counts) {
+    const countOrUnknown = value => Number.isSafeInteger(value) && value >= 0 ? value : '—';
     return {
-      last7: Number.isFinite(fromSummary) ? fromSummary : signupsSince(7),
-      last30: signupsSince(30),
+      last7: countOrUnknown(counts.signupsLast7Days),
+      last30: countOrUnknown(counts.signupsLast30Days),
     };
   }
 
@@ -612,13 +601,17 @@
     setText('totalPackagesChange', pendingNote(counts.pendingPackages || 0, failed));
   }
 
+  function metricCount(value) {
+    return Number.isSafeInteger(value) && value >= 0 ? value : '—';
+  }
+
   function analyticsHtml(counts) {
     const byRole = counts.usersByRole || {};
     const roleParts =
       Object.keys(byRole)
         .map(role => `${escapeHtml(role)}: ${Number(byRole[role]) || 0}`)
         .join(', ') || '—';
-    const { last7, last30 } = signupCounts();
+    const { last7, last30 } = signupCounts(counts);
     return (
       '<div class="card">' +
       `<p><strong>Total Users:</strong> ${counts.usersTotal || 0}</p>` +
@@ -627,7 +620,7 @@
       `<p><strong>Total Services:</strong> ${counts.packagesTotal || 0}</p>` +
       `<p><strong>Signups last 7 days:</strong> ${last7}</p>` +
       `<p><strong>Signups last 30 days:</strong> ${last30}</p>` +
-      `<p class="small">Plans: ${counts.plansTotal || 0} · Threads: ${counts.threadsTotal || 0} · Messages: ${counts.messagesTotal || 0}</p>` +
+      `<p class="small">Plans: ${metricCount(counts.plansTotal)} · <a href="/admin-messenger">Conversations with messages</a>: ${metricCount(counts.threadsTotal)} · Messages: ${metricCount(counts.messagesTotal)}</p>` +
       '</div>'
     );
   }
@@ -642,7 +635,7 @@
 
     const totals = [
       ['totalUsersCount', summary?.total ?? counts.usersTotal],
-      ['totalPackagesCount', counts.packagesTotal],
+      ['totalPackagesCount', counts.activePackages],
       ['totalSuppliersCount', counts.suppliersTotal],
     ];
     // An old counter animation can overwrite a newer unavailable state.
@@ -654,10 +647,16 @@
       ['totalSuppliersCountCard', 'suppliersTotal'],
       ['totalPackagesCountCard', 'packagesTotal'],
       ['pendingSuppliersCount', 'pendingSuppliers'],
-      ['proSuppliersCount', 'proSuppliers'],
+      ['proSuppliersCount', 'proPlusSuppliers'],
+      ['proOnlySuppliersCount', 'proSuppliers'],
       ['pendingPackagesCount', 'pendingPackages'],
       ['featuredPackagesCount', 'featuredPackages'],
     ].forEach(([id, key]) => setText(id, counts[key] ?? '—'));
+
+    const proPlus = counts.supplierPlanBreakdown?.pro_plus;
+    setText('proPlusAccessSources', proPlus
+      ? `Billing ${metricCount(proPlus.billing)} · Trial ${metricCount(proPlus.trial)} · Grant ${metricCount(proPlus.grant)} · Local ${metricCount(proPlus.local)}`
+      : '—');
 
     [
       'totalCalendarEventsCountCard', 'publishedCalendarEventsCount', 'pendingCalendarRequestsCount',
@@ -912,7 +911,9 @@
           ]);
 
           if (statusEl) {
-            const partial = metricsResp.__error || summaryLoadFailed || QUEUES.some(q => queueCounts[q.key] === null);
+            const partial = metricsResp.__error || summaryLoadFailed ||
+              metricsResp.counts?.messagesTotal === null || metricsResp.counts?.threadsTotal === null || metricsResp.counts?.proPlusSuppliers === null ||
+              QUEUES.some(q => queueCounts[q.key] === null);
             statusEl.textContent = partial
               ? 'Dashboard loaded with warnings.'
               : summary

@@ -54,6 +54,9 @@
       return true;
     } catch (err) {
       supplierData = null;
+      loadAnalytics();
+      document.getElementById('profileHealthScore').textContent = '—';
+      document.getElementById('profileHealthChecklist').replaceChildren();
       const calendar = document.getElementById('calendarOverrideInfo');
       if (calendar) {
         calendar.textContent = 'Publishing permission unavailable. Reload trade details.';
@@ -136,7 +139,7 @@
       </div>
       ${supplierData.verificationNotes ? `<div class="supplier-meta-item"><strong>Verification Notes:</strong> ${AdminShared.escapeHtml(supplierData.verificationNotes)}</div>` : ''}
       <div class="supplier-meta-item">
-        <strong>Quality Score:</strong> ${supplierData.healthScore || 0}/100
+        <strong>Quality Score:</strong> ${formatQualityScore(supplierData.healthScore)}
       </div>
       <div class="supplier-meta-item">
         <strong>Pro Plan:</strong> ${AdminShared.escapeHtml(supplierData.proPlan || 'None')}
@@ -614,24 +617,28 @@
     }
   }
 
-  function loadAnalytics() {
-    // Real analytics are not currently implemented
-    // Show "Not configured" state instead of fake data
-    document.getElementById('totalViews').textContent = '—';
-    document.getElementById('totalBookings').textContent = '—';
-    document.getElementById('avgRating').textContent = '—';
-    document.getElementById('healthScore').textContent = supplierData?.healthScore || '—';
+  function formatQualityScore(score) {
+    return Number.isFinite(score) && score >= 0 && score <= 100 ? `${score}/100` : '—';
+  }
 
-    // Add a note below the analytics section if it exists
-    const analyticsSection = document.querySelector('.stats-grid');
-    if (analyticsSection && !analyticsSection.querySelector('.analytics-note')) {
-      const note = document.createElement('p');
-      note.className = 'analytics-note small';
-      note.style.color = '#566176';
-      note.style.marginTop = '1rem';
-      note.textContent = 'Analytics data not yet configured';
-      analyticsSection.appendChild(note);
-    }
+  function loadAnalytics() {
+    const metrics = supplierData?.reviewMetrics;
+    const count = metrics?.approvedCount;
+    const known = Number.isSafeInteger(count) && count >= 0;
+    const rating = metrics?.averageRating;
+    document.getElementById('publishedReviews').textContent = known ? String(count) : '—';
+    document.getElementById('avgRating').textContent =
+      known && count > 0 && Number.isFinite(rating) && rating >= 1 && rating <= 5
+        ? rating.toFixed(2)
+        : '—';
+    document.getElementById('ratingSource').textContent = known
+      ? rating === null
+        ? 'No published ratings'
+        : 'Published rating · All time'
+      : 'Review data unavailable';
+    document.getElementById('healthScore').textContent = formatQualityScore(
+      supplierData?.healthScore
+    );
   }
 
   async function loadVerificationAudit() {

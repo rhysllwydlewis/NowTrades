@@ -70,7 +70,7 @@
       <p class="adh-summary__label">Active services</p>
       <p class="adh-summary__value" id="totalPackagesCount">—</p>
       <p class="adh-summary__note" id="totalPackagesChange">—</p>
-      <a class="adh-summary__link" href="/admin-packages">Manage services</a>
+      <a class="adh-summary__link" href="/admin-packages?state=active">Manage active services</a>
     </div>
     <div class="adh-summary__cell">
       <p class="adh-summary__label">Trade business profiles</p>
@@ -181,7 +181,9 @@
             </div>
             <dl class="adh-manage__stats">
               <div><dt>Pending approval</dt><dd id="pendingSuppliersCount">—</dd></div>
-              <div><dt>Pro+ subscribers</dt><dd id="proSuppliersCount">—</dd></div>
+              <div><dt>Pro+ access</dt><dd id="proSuppliersCount">—</dd></div>
+              <div><dt>Pro access</dt><dd id="proOnlySuppliersCount">—</dd></div>
+              <div><dt>Pro+ access sources</dt><dd id="proPlusAccessSources">—</dd></div>
             </dl>
             <a href="/admin-suppliers" class="adh-btn adh-btn--sm">Manage trade businesses</a>
           </li>
@@ -335,7 +337,7 @@
 <script src="/assets/js/notification-dispatcher.js?v=18.3.0" defer></script>
 <script src="/assets/js/utils/global-error-handler.js?v=18.8.5" defer></script>
 <script src="/assets/js/utils/sentry-browser-init.js?v=9e634fe01eeb" defer></script>
-<script src="/assets/js/pages/admin-init.js?v=0bee1f0ac1de" defer></script>
+<script src="/assets/js/pages/admin-init.js?v=67c9b1fca0db" defer></script>
 <script src="/assets/js/admin-features.js?v=18.7.0" defer></script>
 <script src="/assets/js/pages/admin-messages-init.js?v=18.3.2" defer></script>
 

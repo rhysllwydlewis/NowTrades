@@ -62,6 +62,7 @@ const {
 } = require('../utils/adminExportSanitizer');
 const { runActionPrompts, notifyCronChanged } = require('../services/actionPromptScheduler');
 const { boundedCronExpression } = require('../utils/actionPromptCron');
+const { isActiveAdminService, countSignups, messengerCounts, supplierAccessCounts, supplierReviewMetrics } = require('../services/adminDashboardMetrics.service');
 const locationRegistry = require('../services/locationRegistry.service');
 const locationPageService = require('../services/locationPage.service');
 const { approvalDecision } = require('../services/seoRecordLifecycle.util');
@@ -598,49 +599,37 @@ router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_r
  */
 router.get('/metrics', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
-    const [users, suppliers, plans, msgs, pkgs, threads] = await Promise.all([
+    const [users, suppliers, plans, pkgs, messaging] = await Promise.all([
       dbUnified.read('users', { throwOnError: true, requireCurrent: true }),
       dbUnified.read('suppliers', { throwOnError: true, requireCurrent: true }),
       dbUnified.read('plans', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('messages', { throwOnError: true, requireCurrent: true }),
       dbUnified.read('packages', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('threads', { throwOnError: true, requireCurrent: true }),
+      messengerCounts(dbUnified),
     ]);
-    if (![users, suppliers, plans, msgs, pkgs, threads].every(Array.isArray)) {
+    if (![users, suppliers, plans, pkgs].every(Array.isArray)) {
       throw new Error('Platform metrics source unavailable');
     }
-    // New accounts in the last 7 and 30 days, counted here so the Analytics page does not have to
-    // download every user just to count them
-    const signedUpWithin = days => {
-      const since = Date.now() - days * 24 * 60 * 60 * 1000;
-      return users.filter(u => {
-        const createdAt = u.createdAt ? Date.parse(u.createdAt) : NaN;
-        return Number.isFinite(createdAt) && createdAt >= since;
-      }).length;
-    };
+    // The actual complete rolling windows, not the dashboard's recent-user page.
+    const now = Date.now();
+    const access = await supplierAccessCounts(dbUnified, suppliers);
     res.json({
       counts: {
         usersTotal: users.length,
-        signupsLast7Days: signedUpWithin(7),
-        signupsLast30Days: signedUpWithin(30),
+        signupsLast7Days: countSignups(users, 7, now),
+        signupsLast30Days: countSignups(users, 30, now),
         usersByRole: users.reduce((a, u) => {
           a[u.role] = (a[u.role] || 0) + 1;
           return a;
         }, {}),
         suppliersTotal: suppliers.length,
         pendingSuppliers: suppliers.filter(s => s.approved !== true && s.verified !== true).length,
-        proSuppliers: suppliers.filter(s => {
-          if (s.subscription && s.subscription.status === 'active') {
-            return true;
-          }
-          return s.isPro === true;
-        }).length,
+        ...access,
         packagesTotal: pkgs.length,
+        activePackages: pkgs.filter(isActiveAdminService).length,
         pendingPackages: pkgs.filter(p => p.approved !== true).length,
         featuredPackages: pkgs.filter(p => p.featured === true).length,
         plansTotal: plans.length,
-        messagesTotal: msgs.length,
-        threadsTotal: threads.length,
+        ...messaging,
       },
     });
   } catch (error) {
@@ -1071,6 +1060,7 @@ router.get('/suppliers/:id', authRequired, roleRequired('admin'), async (req, re
       ...supplier,
       isPro: supplierIsProActiveFn ? await supplierIsProActiveFn(supplier) : supplier.isPro,
       proExpiresAt: supplier.proExpiresAt || null,
+      reviewMetrics: await supplierReviewMetrics(dbUnified, supplier.id),
       calendarPublishing: {
         override: supplier.publicCalendarPublisherOverride ?? null,
         canPublish: canPublishPublicCalendar(supplier),
@@ -1386,12 +1376,15 @@ router.get('/packages', authRequired, roleRequired('admin'), async (req, res) =>
     if (!Array.isArray(items)) {
       throw new Error('Service list could not be confirmed');
     }
-    const { supplierId, featured } = req.query;
+    const { supplierId, featured, state } = req.query;
     if (supplierId) {
       items = items.filter(pkg => pkg.supplierId === supplierId || pkg.supplier_id === supplierId);
     }
     if (featured === 'true') {
       items = items.filter(pkg => pkg.featured === true);
+    }
+    if (state === 'active') {
+      items = items.filter(isActiveAdminService);
     }
     res.json({ items });
   } catch (error) {

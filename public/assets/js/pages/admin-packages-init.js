@@ -5,6 +5,7 @@
   // Keep pending files and asynchronous callbacks tied to the editor that owns them.
   let activeDraft = {};
   let currentFilter = 'all'; // Track current filter state
+  const activeOnly = new URLSearchParams(window.location.search).get('state') === 'active';
   // 221 packages used to be drawn at once; now 50 a page, with Previous / Next under the table
   const PACKAGE_PAGE_SIZE = 50;
   let packagePage = 1;
@@ -36,7 +37,7 @@
   async function loadPackages() {
     try {
       // Load from MongoDB API
-      const data = await api('/api/admin/packages');
+      const data = await api(activeOnly ? '/api/admin/packages?state=active' : '/api/admin/packages');
       if (!Array.isArray(data.items)) {
         throw new Error('Service list could not be confirmed');
       }
@@ -791,6 +792,10 @@
 
   // Initialize function to set up the page
   function initializePage() {
+    if (activeOnly) {
+      document.getElementById('servicesListHeading').textContent = 'Active Services';
+      document.getElementById('activeServicesNote').hidden = false;
+    }
     setupImageUpload();
     // Both lists are needed before a link from another page can pick a supplier or a package
     Promise.all([loadPackages(), loadSuppliers()]).then(applyDeepLink);

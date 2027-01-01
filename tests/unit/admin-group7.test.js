@@ -22,7 +22,18 @@ jest.mock('../../middleware/audit', () => {
 });
 const mockStore = {};
 jest.mock('../../db-unified', () => ({
-  read: jest.fn(async name => mockStore[name] || []),
+  read: jest.fn(async name => {
+    if (mockStore.failRead === name) throw new Error('Synthetic source unavailable');
+    return mockStore[name] || [];
+  }),
+  count: jest.fn(async (name, filter) => {
+    if (mockStore.failCount === name) throw new Error('Synthetic count unavailable');
+    return (mockStore[name] || []).filter(row =>
+      name === 'conversations_v4'
+        ? row.messageCount > filter.messageCount.$gt
+        : row.isDeleted === filter.isDeleted
+    ).length;
+  }),
   findOne: jest.fn(),
   find: jest.fn(),
   updateOne: jest.fn(),
@@ -126,6 +137,154 @@ describe('GET /api/admin/metrics counts new accounts, so Analytics does not down
     expect(res.body.counts.signupsLast30Days).toBe(3);
   });
 
+  it('counts only active service records and gives the same active set to the destination; aggregates all 37 recent signups', async () => {
+    Object.keys(mockStore).forEach(key => delete mockStore[key]);
+    mockStore.users = [
+      ...Array.from({ length: 37 }, (_, i) => ({
+        id: `recent-${i}`,
+        role: 'customer',
+        createdAt: daysAgo(i < 25 ? 2 : 20),
+      })),
+      { id: 'future', role: 'customer', createdAt: daysAgo(-3) },
+      { id: 'old', role: 'customer', createdAt: daysAgo(31) },
+    ];
+    mockStore.packages = [
+      { id: 'active-a', approved: true },
+      { id: 'active-b', approved: true, status: 'active' },
+      { id: 'pending', approved: false },
+      { id: 'paused', approved: true, paused: true },
+      { id: 'retired', approved: true, status: 'retired' },
+      { id: 'archived', approved: true, archivedAt: daysAgo(1) },
+      { id: 'fixture', approved: true, isTest: true },
+    ];
+    const server = express();
+    server.use('/api/admin', adminRoutes);
+    const metrics = await request(server).get('/api/admin/metrics').expect(200);
+    expect(metrics.body.counts).toMatchObject({
+      packagesTotal: 7,
+      activePackages: 2,
+      signupsLast7Days: 25,
+      signupsLast30Days: 37,
+    });
+    const active = await request(server).get('/api/admin/packages?state=active').expect(200);
+    expect(active.body.items.map(row => row.id)).toEqual(['active-a', 'active-b']);
+    expect(active.body.items).toHaveLength(metrics.body.counts.activePackages);
+    const all = await request(server).get('/api/admin/packages').expect(200);
+    expect(all.body.items).toHaveLength(metrics.body.counts.packagesTotal);
+  });
+
+  it('counts only current messenger collections and preserves other totals if one count is unavailable', async () => {
+    Object.keys(mockStore).forEach(key => delete mockStore[key]);
+    mockStore.users = [{ id: 'fixture', role: 'customer' }];
+    mockStore.messages = [{ id: 'legacy-duplicate' }, { id: 'legacy-only' }];
+    mockStore.threads = [{ id: 'legacy-thread' }];
+    mockStore.conversations_v4 = [{ messageCount: 2 }, { messageCount: 0 }, { messageCount: 1 }];
+    mockStore.chat_messages_v4 = [
+      { isDeleted: false },
+      { isDeleted: true },
+      { isDeleted: false },
+      { isDeleted: false },
+    ];
+    const db = require('../../db-unified');
+    db.read.mockClear();
+    db.count.mockClear();
+    const server = express();
+    server.use('/api/admin', adminRoutes);
+    const report = await request(server).get('/api/admin/metrics').expect(200);
+    expect(report.body.counts).toMatchObject({ threadsTotal: 2, messagesTotal: 3, usersTotal: 1 });
+    expect(db.read.mock.calls.map(([name]) => name)).not.toContain('messages');
+    expect(db.read.mock.calls.map(([name]) => name)).not.toContain('threads');
+    expect(db.count.mock.calls).toEqual([
+      [
+        'conversations_v4',
+        { messageCount: { $gt: 0 } },
+        { throwOnError: true, requireCurrent: true },
+      ],
+      ['chat_messages_v4', { isDeleted: false }, { throwOnError: true, requireCurrent: true }],
+    ]);
+    mockStore.failCount = 'chat_messages_v4';
+    const partial = await request(server).get('/api/admin/metrics').expect(200);
+    expect(partial.body.counts).toMatchObject({
+      threadsTotal: 2,
+      messagesTotal: null,
+      usersTotal: 1,
+    });
+    delete mockStore.failCount;
+    mockStore.chat_messages_v4 = [];
+    const empty = await request(server).get('/api/admin/metrics').expect(200);
+    expect(empty.body.counts.messagesTotal).toBe(0);
+  });
+
+  it('distinguishes effective Pro and Pro+ access and identifies billing, trial, grant and local evidence', async () => {
+    Object.keys(mockStore).forEach(key => delete mockStore[key]);
+    const future = daysAgo(-30),
+      past = daysAgo(1);
+    const { buildSupplierProGrantUpdate } = require('../../utils/supplierProGrant');
+    const legacyGrant = buildSupplierProGrantUpdate({
+      tier: 'pro',
+      expiresAt: future,
+      grantedBy: 'fixture-admin',
+    });
+    // Preserve the existing strict plan contract for old explicit, audited grants
+    // whose tier is not the exact higher-tier label.
+    legacyGrant.subscription.tier = 'legacy-plan';
+    mockStore.suppliers = [
+      { ownerUserId: 'lower' },
+      { ownerUserId: 'higher', isPro: false },
+      { ownerUserId: 'trial' },
+      {
+        ownerUserId: 'grant',
+        ...buildSupplierProGrantUpdate({
+          tier: 'pro_plus',
+          expiresAt: future,
+          grantedBy: 'fixture-admin',
+        }),
+      },
+      { ownerUserId: 'legacy-grant', ...legacyGrant },
+      { ownerUserId: 'local' },
+      { ownerUserId: 'stale', isPro: true, subscriptionTier: 'pro_plus' },
+      { ownerUserId: 'expired', isPro: true },
+      { ownerUserId: 'revoked', isPro: true, subscription: { status: 'active', tier: 'pro_plus' } },
+    ];
+    const sub = (userId, plan, fields = {}) => ({
+      userId,
+      plan,
+      status: 'active',
+      stripeSubscriptionId: 'sub-fixture-' + userId,
+      currentPeriodEnd: future,
+      ...fields,
+    });
+    mockStore.subscriptions = [
+      sub('lower', 'pro'),
+      sub('higher', 'pro', { updatedAt: future }),
+      sub('higher', 'pro_plus', { updatedAt: past }),
+      sub('trial', 'pro_plus', { status: 'trialing', trialEnd: future }),
+      sub('local', 'pro', { stripeSubscriptionId: null, currentPeriodEnd: null }),
+      sub('expired', 'pro_plus', { currentPeriodEnd: past }),
+      sub('revoked', 'pro_plus', { status: 'canceled' }),
+    ];
+    const server = express();
+    server.use('/api/admin', adminRoutes);
+    const result = await request(server).get('/api/admin/metrics').expect(200);
+    expect(result.body.counts).toMatchObject({
+      proSuppliers: 3,
+      proPlusSuppliers: 3,
+      supplierPlanBreakdown: {
+        pro: { billing: 1, local: 1, trial: 0, grant: 1 },
+        pro_plus: { billing: 1, local: 0, trial: 1, grant: 1 },
+      },
+    });
+    mockStore.failRead = 'subscriptions';
+    const partial = await request(server).get('/api/admin/metrics').expect(200);
+    expect(partial.body.counts).toMatchObject({
+      suppliersTotal: 9,
+      proSuppliers: null,
+      proPlusSuppliers: null,
+      supplierPlanBreakdown: null,
+    });
+    delete mockStore.failRead;
+  });
+
   it.each(['/metrics', '/metrics/timeseries'])(
     'fails an unavailable source on %s without manufacturing a healthy count',
     async route => {
@@ -154,6 +313,60 @@ describe('GET /api/admin/metrics counts new accounts, so Analytics does not down
   it('"Open PostHog" is really hidden when PostHog is not set up', () => {
     const css = read('public/assets/css/admin-behaviour-analytics.css');
     expect(css).toMatch(/\.behaviour-posthog-link\[hidden\] \{\s*display: none !important;/);
+  });
+});
+
+describe('trade overview published rating metrics', () => {
+  const db = require('../../db-unified');
+  const id = 'trade-metrics-fixture';
+  const app = express();
+  app.use('/api/admin', adminRoutes);
+
+  beforeEach(() => {
+    db.findOne.mockResolvedValueOnce({ id, name: 'Fixture trade', approved: true });
+  });
+
+  it('uses all published legacy and v2 reviews, not the first moderation page', async () => {
+    const approved = Array.from({ length: 12 }, (_, i) => ({
+      supplierId: id,
+      rating: i < 6 ? 2 : 5,
+      ...(i < 6 ? { approved: true } : { moderation: { state: 'approved' } }),
+    }));
+    db.find.mockResolvedValueOnce([
+      ...approved,
+      { supplierId: id, rating: 1, moderation: { state: 'pending' } },
+      { supplierId: id, rating: 1, approved: true, moderation: { state: 'rejected' } },
+      { supplierId: id, approved: true, rating: 9 },
+    ]);
+    const { body } = await request(app)
+      .get('/api/admin/suppliers/' + id)
+      .expect(200);
+    expect(body.supplier.reviewMetrics).toEqual({ approvedCount: 13, averageRating: 3.5 });
+    expect(db.find).toHaveBeenLastCalledWith(
+      'reviews',
+      { supplierId: id },
+      {
+        throwOnError: true,
+        requireCurrent: true,
+      }
+    );
+  });
+
+  it('reports a genuinely empty review source as zero reviews but no rating', async () => {
+    db.find.mockResolvedValueOnce([]);
+    const { body } = await request(app)
+      .get('/api/admin/suppliers/' + id)
+      .expect(200);
+    expect(body.supplier.reviewMetrics).toEqual({ approvedCount: 0, averageRating: null });
+  });
+
+  it('keeps the trade details available but reports an unavailable review source', async () => {
+    db.find.mockRejectedValueOnce(new Error('Fixture source unavailable'));
+    const { body } = await request(app)
+      .get('/api/admin/suppliers/' + id)
+      .expect(200);
+    expect(body.supplier.id).toBe(id);
+    expect(body.supplier.reviewMetrics).toBeNull();
   });
 });
 

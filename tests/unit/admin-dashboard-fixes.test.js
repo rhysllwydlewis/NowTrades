@@ -36,7 +36,7 @@ window.fetch = url => {
   const u = String(url);
   if (u.includes('/auth/me')) return json({ user: { id: 'a1', role: scenario === 'non-admin' ? 'customer' : 'admin', name: 'Rhys Lewis', email: 'a@example.test' } });
   if (u.includes('/users/summary')) return json({ total: scenario === 'many-users' ? 40 : 2, newLast7: scenario === 'many-users' ? 25 : 1, suppliers: { total: 1 }, bySignup: {}, byVerification: {}, issueCount: 0 });
-  if (u.includes('/admin/metrics')) return scenario === 'metrics-fail' ? fail() : json({ counts: { usersTotal: 2, suppliersTotal: 1, packagesTotal: 0 } });
+  if (u.includes('/admin/metrics')) return scenario === 'metrics-fail' ? fail() : json({ counts: { usersTotal: 2, suppliersTotal: 1, packagesTotal: 5, activePackages: 2, signupsLast7Days: scenario === 'many-users' ? 25 : 1, signupsLast30Days: scenario === 'many-users' ? 37 : 3 } });
   if (u.includes('/photos/pending')) {
     if (scenario === 'photos-fail') return fail();
     return json({ photos: scenario === 'quiet' || scenario === 'slow-reports' ? [] : [{ approved: false }, { approved: false }, { approved: true }] });
@@ -75,6 +75,10 @@ function snapshot() {
     changeNotes: [t('totalSuppliersChange'), t('totalPackagesChange')],
     greeting: t('adhGreeting'), next: t('adhNext'),
     primary: [t('adhPrimary'), d.getElementById('adhPrimary').getAttribute('href')],
+    serviceSummary: t('totalPackagesCount'),
+    serviceTotal: t('totalPackagesCountCard'),
+    activeServiceLink: d.querySelector('#totalPackagesCount').parentElement.querySelector('a').getAttribute('href'),
+    messengerLink: d.querySelector('#analytics a[href]')?.getAttribute('href'),
     photos: t('adhPendingPhotosCount'), reviews: t('pendingReviewsCount'),
     reports: t('pendingReportsCount'), suppliers: t('pendingSupplierVerificationCount'),
     rows: d.querySelectorAll('#users tbody tr').length,
@@ -334,9 +338,13 @@ describe('the dashboard script, failure and edge cases', () => {
 
   test('signup counts are not capped at the 20 users the table loads', () => {
     const out = runDashboard('many-users');
-    // 7 days comes from the summary service; 30 days is shown as "20+" because the list is full.
+    // The complete metrics aggregates are authoritative, not the recent 20-row page.
     expect(out.analytics).toContain('Signups last 7 days: 25');
-    expect(out.analytics).toContain('Signups last 30 days: 20+');
+    expect(out.analytics).toContain('Signups last 30 days: 37');
+    expect(out.serviceSummary).toBe('2');
+    expect(out.serviceTotal).toBe('5');
+    expect(out.activeServiceLink).toBe('/admin-packages?state=active');
+    expect(out.messengerLink).toBe('/admin-messenger');
   });
 
   test('an unfamiliar role is shown as written, not relabelled Customer', () => {
