@@ -83,7 +83,7 @@ async function settingsFixture(page, baseURL) {
       json: { ok: true, items: [], counts: {}, jobs: [], notifications: [], features: {} },
     });
   });
-  await page.goto('/admin-settings');
+  await page.goto('/admin-settings#settings-automation');
   return actions;
 }
 
@@ -122,6 +122,7 @@ test('Settings email preview and secret confirmation both use cancellable body-m
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const actions = await settingsFixture(page, baseURL);
+  await page.getByRole('link', { name: 'Email preview & history', exact: true }).click();
   await page.locator('#emailPreviewSupplierInput').fill('fixture-supplier');
   await page.locator('#emailPreviewBtn').click();
   const sendPreview = page.locator('#emailPreviewSendToAdminBtn');
@@ -137,6 +138,7 @@ test('Settings email preview and secret confirmation both use cancellable body-m
   await expect
     .poll(() => actions)
     .toEqual([{ id: 'preview', body: { supplierUserId: 'fixture-supplier', confirm: true } }]);
+  await page.getByRole('link', { name: 'Content & operations', exact: true }).click();
   const generate = page.locator('#generateOpsAssistantSecret');
   await generate.click();
   prompt = await checkDialog(page, 'Generate a new Ops Assistant secret?');

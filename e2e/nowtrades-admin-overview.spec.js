@@ -124,7 +124,7 @@ test.describe('Admin overview navigation and queue refresh @backend', () => {
       await expect(page.getByRole('heading', { name: 'Featured Services' })).toBeVisible();
       await page.goto('/admin-search');
       await expect(page.getByRole('button', { name: 'Services', exact: true })).toBeVisible();
-      await page.goto('/admin-settings');
+      await page.goto('/admin-settings#settings-features');
       await expect(page.getByText('Require Service Approval', { exact: true })).toBeVisible();
       await expect(page.getByRole('checkbox', { name: /^Require Service Approval/ })).toHaveCount(1);
       await page.setViewportSize({ width: 390, height: 844 });
