@@ -177,7 +177,7 @@
         <div style="display:flex;align-items:flex-start;gap:8px;">
           <input type="checkbox" data-listing-select="${escapeHtml(listing.id)}" aria-label="Select ${escapeHtml(listing.title)}" ${selectedListings.has(listing.id) ? 'checked' : ''} ${bulkBusy || !listingsReady ? 'disabled' : ''} style="margin-top:4px;cursor:pointer;">
           ${
-            listing.images && listing.images[0]
+            listing.images?.[0]
               ? `<img src="${escapeHtml(listing.images[0])}" alt="${escapeHtml(listing.title)}" class="listing-image">`
               : '<div class="listing-image"></div>'
           }
@@ -718,6 +718,67 @@
     showToast(message, failed ? 'error' : skipped ? 'info' : 'success');
   }
 
+  async function submitBulkListing(action, listing) {
+    try {
+      const body = typeof action.body === 'function' ? action.body(listing) : action.body;
+      const response = await fetch(action.url(encodeURIComponent(listing.id)), {
+        method: action.method,
+        headers: {
+          'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        credentials: 'include',
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      const data = response.ok ? await response.json() : null;
+      return {
+        listing,
+        accepted: data?.ok === true && data.unchanged !== true,
+        reason: response.ok
+          ? 'Change not confirmed by the server.'
+          : `Request refused (HTTP ${response.status}).`,
+      };
+    } catch {
+      return {
+        listing,
+        accepted: false,
+        reason: 'Response unavailable; change not confirmed.',
+      };
+    }
+  }
+
+  function classifyBulkReceipts(action, receipts, outcomes, refreshed) {
+    const byId = new Map(allListings.map(listing => [listing.id, listing]));
+    const retry = new Set();
+    for (const receipt of receipts) {
+      const current = byId.get(receipt.listing.id);
+      const observed = refreshed && action.observed(current);
+      if (observed && receipt.accepted) {
+        outcomes.push({ ...receipt, state: 'changed' });
+      } else if (observed) {
+        outcomes.push({
+          ...receipt,
+          state: 'skipped',
+          reason: 'Desired state already present; this request did not confirm the change.',
+        });
+      } else {
+        outcomes.push({
+          ...receipt,
+          state: 'failed',
+          reason: !refreshed
+            ? 'Refresh failed; result unconfirmed.'
+            : receipt.accepted
+              ? 'Requested state was not confirmed on refresh.'
+              : receipt.reason,
+        });
+        if (refreshed && current && action.eligible(current)) {
+          retry.add(current.id);
+        }
+      }
+    }
+    return retry;
+  }
+
   async function runBulk(action) {
     if (bulkBusy || singleBusy || !listingsReady) {
       return;
@@ -765,63 +826,10 @@
       // (or not JSON) is not success. Verify the actual resulting state via one refresh.
       const receipts = [];
       for (const listing of eligible) {
-        try {
-          const body = typeof action.body === 'function' ? action.body(listing) : action.body;
-          const response = await fetch(action.url(encodeURIComponent(listing.id)), {
-            method: action.method,
-            headers: {
-              'X-CSRF-Token': window.__CSRF_TOKEN__ || '',
-              ...(body ? { 'Content-Type': 'application/json' } : {}),
-            },
-            credentials: 'include',
-            ...(body ? { body: JSON.stringify(body) } : {}),
-          });
-          const data = response.ok ? await response.json() : null;
-          receipts.push({
-            listing,
-            accepted: data?.ok === true && data.unchanged !== true,
-            reason: response.ok
-              ? 'Change not confirmed by the server.'
-              : `Request refused (HTTP ${response.status}).`,
-          });
-        } catch {
-          receipts.push({
-            listing,
-            accepted: false,
-            reason: 'Response unavailable; change not confirmed.',
-          });
-        }
+        receipts.push(await submitBulkListing(action, listing));
       }
-
       const refreshed = await loadListings({ preserveSelection: true });
-      const byId = new Map(allListings.map(listing => [listing.id, listing]));
-      const retry = new Set();
-      for (const receipt of receipts) {
-        const current = byId.get(receipt.listing.id);
-        const observed = refreshed && action.observed(current);
-        if (observed && receipt.accepted) {
-          outcomes.push({ ...receipt, state: 'changed' });
-        } else if (observed) {
-          outcomes.push({
-            ...receipt,
-            state: 'skipped',
-            reason: 'Desired state already present; this request did not confirm the change.',
-          });
-        } else {
-          outcomes.push({
-            ...receipt,
-            state: 'failed',
-            reason: !refreshed
-              ? 'Refresh failed; result unconfirmed.'
-              : receipt.accepted
-                ? 'Requested state was not confirmed on refresh.'
-                : receipt.reason,
-          });
-          if (refreshed && current && action.eligible(current)) {
-            retry.add(current.id);
-          }
-        }
-      }
+      const retry = classifyBulkReceipts(action, receipts, outcomes, refreshed);
       // Keep only failed, still eligible, still visible records selected for a retry.
       // Successful, skipped, missing, and hidden listings are never retried implicitly.
       selectedListings.clear();
@@ -882,10 +890,10 @@
 
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `marketplace-listings-${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
+    const downloadLink = document.createElement('a');
+    downloadLink.href = url;
+    downloadLink.download = `marketplace-listings-${new Date().toISOString().split('T')[0]}.csv`;
+    downloadLink.click();
     URL.revokeObjectURL(url);
 
     showToast(`Exported ${filtered.length} listing(s)`);
