@@ -50,7 +50,8 @@ beforeAll(() => {
 describe('Admin Regression — Empty-State Table Rendering', () => {
   it('admin-packages-init shows empty state when no packages', () => {
     // The JS should guard against undefined/empty data gracefully
-    expect(packagesInitContent).toContain('data.items ||');
+    expect(packagesInitContent).toContain('Array.isArray(data.items)');
+    expect(packagesInitContent).toContain('allPackages = data.items;');
   });
 
   it('admin-photos-init shows empty state when no pending photos', () => {

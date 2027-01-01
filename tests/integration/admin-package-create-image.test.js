@@ -9,7 +9,11 @@
 const request = require('supertest');
 const express = require('express');
 
-const mockInsertOne = jest.fn(async (_collection, doc) => doc);
+const mockRows = [];
+const mockInsertOne = jest.fn(async (_collection, doc) => {
+  mockRows.push(structuredClone(doc));
+  return doc;
+});
 
 jest.mock('../../middleware/auth', () => ({
   authRequired: (req, _res, next) => {
@@ -21,7 +25,16 @@ jest.mock('../../middleware/auth', () => ({
 jest.mock('../../middleware/csrf', () => ({
   csrfProtection: (_req, _res, next) => next(),
 }));
+jest.mock('../../middleware/audit', () => ({
+  auditLog: jest.fn(async () => ({ id: 'fixture-audit' })),
+  auditMiddleware: () => (_req, _res, next) => next(),
+  AUDIT_ACTIONS: { PACKAGE_CREATED: 'package_created' },
+}));
 jest.mock('../../db-unified', () => ({
+  withTransaction: jest.fn(async work => work()),
+  findOne: jest.fn(
+    async (_collection, filter) => mockRows.find(row => row.id === filter.id) || null
+  ),
   read: jest.fn(async collection => (collection === 'suppliers' ? [{ id: 'sup-1' }] : [])),
   insertOne: (...args) => mockInsertOne(...args),
 }));
@@ -38,7 +51,10 @@ function buildApp() {
 const body = { supplierId: 'sup-1', title: 'Garden party', price: '100' };
 
 describe('POST /api/admin/packages image validation', () => {
-  beforeEach(() => mockInsertOne.mockClear());
+  beforeEach(() => {
+    mockInsertOne.mockClear();
+    mockRows.length = 0;
+  });
 
   test.each([
     'https://example.com/a.jpg" onerror="alert(1)',
