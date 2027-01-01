@@ -548,11 +548,29 @@
     }
   }
 
-  function renderError(message) {
+  function showReportState(message, loading = false) {
+    [
+      'baPageViews',
+      'baSessions',
+      'baActiveTime',
+      'baEngaged',
+      'baConversions',
+      'baErrors',
+      'baTrendSummary',
+      'baRegistrationTotal',
+      'baLatestEvent',
+      'baRetention',
+      'baHeartbeat',
+      'baLastRefreshed',
+    ].forEach(id => setText(id, '—'));
+    const link = document.getElementById('behaviourPosthogLink');
+    if (link) {
+      link.hidden = true;
+    }
     const badge = document.getElementById('behaviourAnalyticsStatus');
     if (badge) {
-      badge.dataset.state = 'warning';
-      badge.lastElementChild.textContent = 'Analytics unavailable';
+      badge.dataset.state = loading ? 'loading' : 'warning';
+      badge.lastElementChild.textContent = loading ? 'Loading analytics…' : 'Analytics unavailable';
       badge.title = message;
     }
     const pages = document.getElementById('baPagesBody');
@@ -576,20 +594,60 @@
     });
   }
 
+  function confirmedSummary(payload, days, offset) {
+    const summary = payload?.summary;
+    const window = summary?.window;
+    if (
+      summary?.periodDays !== days ||
+      window?.offsetDays !== offset ||
+      Date.parse(window.end) - Date.parse(window.start) !== days * 86400000 ||
+      !summary.totals ||
+      typeof summary.totals !== 'object'
+    ) {
+      throw new Error('Reporting window could not be verified.');
+    }
+    return summary;
+  }
+
   async function load() {
     const section = document.getElementById('behaviourAnalyticsSection');
     const range = document.getElementById('behaviourAnalyticsRange');
     const days = range ? Number(range.value) || 30 : 30;
-    section?.classList.add('is-loading');
-    try {
-      const [statusPayload, summaryPayload] = await Promise.all([
+    showReportState('Loading selected period…', true);
+    section.dataset.freshness = 'unknown';
+    section.classList.add('is-loading');
+    document.dispatchEvent(new Event('analytics:freshness'));
+    // Both views consume the same current snapshot, even if the decision extension loads later.
+    const report = {
+      days,
+      read: Promise.all([
         fetchJson(STATUS_ENDPOINT),
         fetchJson(`${SUMMARY_ENDPOINT}?days=${encodeURIComponent(days)}`),
-      ]);
-      renderStatus(statusPayload.status || {});
-      renderSummary(summaryPayload.summary || {});
-      setText('baLastRefreshed', formatDateTime(new Date().toISOString()));
+      ]).then(([statusPayload, summaryPayload]) => {
+        const summary = confirmedSummary(summaryPayload, days, 0);
+        if (typeof statusPayload?.status?.enabled !== 'boolean') {
+          throw new Error('Analytics status unavailable.');
+        }
+        return { status: statusPayload, summary };
+      }),
+      confirmedSummary,
+    };
+    window.AdminBehaviourReport = report;
+    document.dispatchEvent(new CustomEvent('analytics:period', { detail: report }));
+    try {
+      const { status, summary } = await report.read;
+      if (report !== window.AdminBehaviourReport) {
+        return;
+      }
+      renderStatus(status.status);
+      renderSummary(summary);
+      section.dataset.freshness = status.status.enabled ? 'available' : 'disabled';
+      setText('baLastRefreshed', formatDateTime(summary.window.end));
+      document.getElementById('behaviourAnalyticsStatus')?.removeAttribute('title');
     } catch (error) {
+      if (report !== window.AdminBehaviourReport) {
+        return;
+      }
       // A raw TypeError (rather than the Error thrown by fetchJson for a bad
       // response) means the fetch itself never completed — commonly an ad
       // blocker or privacy extension blocking a same-origin "/analytics/"
@@ -599,9 +657,13 @@
         error instanceof TypeError
           ? 'Could not reach the analytics service. If you use an ad blocker or privacy extension, try allowing this site and refresh.'
           : error.message || 'Failed to load behaviour analytics.';
-      renderError(message);
+      showReportState(message);
+      section.dataset.freshness = 'unavailable';
     } finally {
-      section?.classList.remove('is-loading');
+      if (report === window.AdminBehaviourReport) {
+        section?.classList.remove('is-loading');
+        document.dispatchEvent(new Event('analytics:freshness'));
+      }
     }
   }
 

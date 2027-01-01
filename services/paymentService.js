@@ -356,7 +356,7 @@ async function handleFailedPayment(subscriptionId, invoice) {
  * @returns {Promise<Object>} MRR statistics
  */
 async function calculateMRR() {
-  const subscriptions = await dbUnified.read('subscriptions');
+  const subscriptions = await dbUnified.read('subscriptions', { throwOnError: true, requireCurrent: true });
   const { PLAN_PRESENTATION } = require('../config/billingPlans');
 
   let totalMRR = 0;
@@ -391,7 +391,7 @@ async function calculateMRR() {
  * @returns {Promise<Object>} Churn statistics
  */
 async function calculateChurnRate(days = 30) {
-  const subscriptions = await dbUnified.read('subscriptions');
+  const subscriptions = await dbUnified.read('subscriptions', { throwOnError: true, requireCurrent: true });
   const cutoffDate = new Date();
   cutoffDate.setDate(cutoffDate.getDate() - days);
 

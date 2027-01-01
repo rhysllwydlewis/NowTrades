@@ -944,7 +944,7 @@ async function listSubscriptions(filters = {}) {
 }
 
 async function getSubscriptionStats() {
-  const subscriptions = await dbUnified.read('subscriptions');
+  const subscriptions = await dbUnified.read('subscriptions', { throwOnError: true, requireCurrent: true });
   return {
     total: subscriptions.length,
     active: subscriptions.filter(s => s.status === 'active').length,

@@ -1,9 +1,8 @@
 'use strict';
 (function () {
   const SUMMARY_ENDPOINT = '/api/v1/analytics/behaviour/admin/summary';
-  const STATUS_ENDPOINT = '/api/v1/analytics/behaviour/admin/status';
   const HOMEPAGE_MANAGER_ENDPOINT = '/api/v1/admin/homepage/manager';
-  const state = { current: null, previous: null, status: null, manager: null, loading: false };
+  const state = { current: null, previous: null, status: null, manager: null, report: null };
 
   function escapeHtml(value) {
     return String(value === undefined || value === null ? '' : value)
@@ -108,8 +107,8 @@
     section.setAttribute('aria-labelledby', 'analyticsDecisionTitle');
     section.innerHTML = `
       <div class="analytics-decision-header">
-        <div><span class="analytics-decision-eyebrow">Decision dashboard</span><h2 id="analyticsDecisionTitle">What changed, what converted and what needs attention</h2><p>Period comparisons and performance specific to this site using the same consented first-party data.</p></div>
-        <button id="analyticsExportCsv" type="button" class="btn-secondary">Export current period CSV</button>
+        <div><span class="analytics-decision-eyebrow">Decision dashboard</span><h2 id="analyticsDecisionTitle">What changed, what converted and what needs attention</h2><p id="analyticsReportWindow" aria-live="polite"></p></div>
+        <button id="analyticsExportCsv" disabled type="button" class="btn-secondary">Export current period CSV</button>
       </div>
       <div id="analyticsComparisonGrid" class="analytics-comparison-grid" aria-label="Current versus previous period"><div class="analytics-decision-empty">Loading period comparison…</div></div>
       <div class="analytics-decision-grid analytics-decision-grid--two">
@@ -178,7 +177,7 @@
     if (!grid) {
       return;
     }
-    const days = reportingDays();
+    const days = current.periodDays;
     const coverage = comparisonCoverage(previous, days);
     const comparisonAvailable = coverage.available;
     const currentTotals = current.totals || {};
@@ -329,10 +328,20 @@
   }
 
   function exportCsv() {
-    if (!state.current) {
+    if (
+      !state.current ||
+      state.report !== window.AdminBehaviourReport ||
+      state.current.periodDays !== reportingDays()
+    ) {
       return;
     }
-    const rows = [['section', 'label', 'value', 'secondary_value']];
+    const { periodDays, window: period } = state.current;
+    const rows = [
+      ['section', 'label', 'value', 'secondary_value'],
+      ['period', 'days', periodDays, ''],
+      ['period', 'start_utc_inclusive', period.start, ''],
+      ['period', 'end_utc_exclusive', period.end, ''],
+    ];
     Object.entries(state.current.totals || {}).forEach(([key, value]) =>
       rows.push(['totals', key, value, ''])
     );
@@ -354,7 +363,7 @@
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `ef-analytics-${reportingDays()}-days.csv`;
+    link.download = `nowtrades-analytics-${periodDays}-days-${period.end.slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -381,28 +390,72 @@
     renderDefinitions(state.current.decision);
   }
 
-  async function load() {
-    if (state.loading || !ensureSection()) {
+  function clearResults(label) {
+    state.current = null;
+    state.previous = null;
+    const button = document.getElementById('analyticsExportCsv');
+    button.disabled = true;
+    button.removeAttribute('title');
+    document.getElementById('analyticsReportWindow').textContent = label;
+    [
+      'analyticsComparisonGrid',
+      'analyticsConversionBreakdown',
+      'analyticsHomepageTable',
+      'analyticsSupplierPerformance',
+      'analyticsPackagePerformance',
+      'analyticsDefinitions',
+    ].forEach(id => {
+      document.getElementById(id).textContent = label;
+    });
+    document.getElementById('analyticsConversionRate').textContent = '—';
+    document.getElementById('analyticsActiveHomepage').textContent = '—';
+  }
+
+  async function load(report) {
+    if (!report || state.report === report || !ensureSection()) {
       return;
     }
-    state.loading = true;
-    document.getElementById('analyticsDecisionSection')?.classList.add('is-loading');
-    const days = reportingDays();
+    state.report = report;
+    const { days } = report;
+    clearResults('Loading selected period…');
+    const section = document.getElementById('analyticsDecisionSection');
+    section.dataset.freshness = 'unknown';
+    section.classList.add('is-loading');
+    document.dispatchEvent(new Event('analytics:freshness'));
     try {
-      const [currentPayload, previousPayload, statusPayload, managerPayload] = await Promise.all([
-        fetchJson(`${SUMMARY_ENDPOINT}?days=${encodeURIComponent(days)}`),
+      const [current, previousPayload, manager] = await Promise.all([
+        report.read,
         fetchJson(
           `${SUMMARY_ENDPOINT}?days=${encodeURIComponent(days)}&offsetDays=${encodeURIComponent(days)}`
         ),
-        fetchJson(STATUS_ENDPOINT),
         fetchJson(HOMEPAGE_MANAGER_ENDPOINT).catch(() => null),
       ]);
-      state.current = currentPayload.summary || {};
-      state.previous = previousPayload.summary || {};
-      state.status = statusPayload;
-      state.manager = managerPayload;
+      if (report !== window.AdminBehaviourReport) {
+        return;
+      }
+      state.previous = report.confirmedSummary(previousPayload, days, days);
+      state.current = current.summary;
+      state.status = current.status;
+      state.manager = manager;
       render();
+      const button = document.getElementById('analyticsExportCsv');
+      section.dataset.freshness = manager ? 'available' : 'partial';
+      button.disabled = false;
+      const { start, end } = state.current.window;
+      const dateTime = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'UTC',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      });
+      document.getElementById('analyticsReportWindow').textContent =
+        `${state.current.periodDays} days: ${dateTime.format(new Date(start))} to ${dateTime.format(new Date(end))} UTC`;
+      button.title = `${start} to ${end} (UTC, end exclusive)`;
     } catch (error) {
+      if (report !== window.AdminBehaviourReport) {
+        return;
+      }
+      clearResults('Not available for the selected period.');
+      section.dataset.freshness = 'unavailable';
       const grid = document.getElementById('analyticsComparisonGrid');
       if (grid) {
         // A raw TypeError means the fetch itself never completed — commonly an
@@ -416,8 +469,10 @@
         grid.innerHTML = `<div class="analytics-decision-empty analytics-decision-error">${escapeHtml(message)}</div>`;
       }
     } finally {
-      state.loading = false;
-      document.getElementById('analyticsDecisionSection')?.classList.remove('is-loading');
+      if (report === window.AdminBehaviourReport) {
+        section.classList.remove('is-loading');
+        document.dispatchEvent(new Event('analytics:freshness'));
+      }
     }
   }
 
@@ -426,9 +481,8 @@
       if (!ensureSection()) {
         return false;
       }
-      document.getElementById('behaviourAnalyticsRange')?.addEventListener('change', load);
-      document.getElementById('analyticsRefreshBtn')?.addEventListener('click', load);
-      load();
+      document.addEventListener('analytics:period', event => load(event.detail));
+      load(window.AdminBehaviourReport);
       return true;
     };
     if (activate()) {

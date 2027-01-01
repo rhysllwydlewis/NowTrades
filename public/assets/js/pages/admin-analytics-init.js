@@ -8,10 +8,42 @@
 (function () {
   const AUTO_REFRESH_INTERVAL_MS = 15 * 1000;
   const DECISION_STYLE = '/assets/css/admin-analytics-decision.css?v=916c4f5e7e19';
-  const DECISION_SCRIPT = '/assets/js/pages/admin-analytics-decision.js?v=2';
+  const DECISION_SCRIPT = '/assets/js/pages/admin-analytics-decision.js?v=96f02454835f';
   let autoRefreshTimer = null;
   let refreshInFlight = false;
   let refreshButton = null;
+
+  let snapshot = ['unknown', 'unknown', 'unknown', 'unknown'];
+  let lastGood = '';
+  function statusFromSources() {
+    const states = snapshot.concat(
+      ['behaviourAnalyticsSection', 'analyticsDecisionSection'].map(
+        id => document.getElementById(id)?.dataset.freshness || 'unknown'
+      )
+    );
+    if (states.every(value => value === 'available' || value === 'disabled')) {
+      return 'current';
+    }
+    if (states.every(value => value === 'unknown')) {
+      return 'unknown';
+    }
+    if (
+      states.every(value => ['unavailable', 'unknown', 'disabled'].includes(value)) &&
+      states.includes('unavailable')
+    ) {
+      return 'unavailable';
+    }
+    return 'partial';
+  }
+  function displayFreshness() {
+    const state = statusFromSources();
+    if (state === 'current' && !refreshInFlight) {
+      lastGood = new Date().toLocaleString('en-GB');
+    }
+    updateLiveRefreshStatus(
+      document.visibilityState !== 'visible' ? 'paused' : refreshInFlight ? 'refreshing' : state
+    );
+  }
 
   function formatGBP(amount) {
     return `£${Number(amount || 0).toFixed(2)}`;
@@ -54,11 +86,12 @@
   }
 
   async function loadRevenue() {
+    let provider = 'unknown';
     let stripeData = null;
     try {
       stripeData = await AdminShared.api('/api/admin/stripe-analytics');
     } catch {
-      stripeData = { available: false };
+      provider = 'unavailable';
     }
 
     const notice = document.getElementById('stripeNotice');
@@ -69,7 +102,13 @@
     }
     updateRevenueLabel();
 
-    if (stripeData && stripeData.available === true) {
+    if (
+      stripeData?.available === true &&
+      ['totalRevenue', 'monthRevenue', 'activeSubscriptions', 'availableBalance'].every(key =>
+        Number.isFinite(stripeData[key])
+      )
+    ) {
+      provider = 'available';
       if (badge) {
         badge.textContent = 'Connected';
         badge.style.background = '#dcfce7';
@@ -85,41 +124,84 @@
       setText('an-availableBalance', formatGBP(stripeData.availableBalance));
       setText('an-totalRevenueNote', 'From Stripe · latest 100 charges');
     } else {
+      if (stripeData?.available === false && stripeData.status === 'not_configured') {
+        provider = 'disabled';
+      }
       if (badge) {
-        badge.textContent = 'Not configured';
+        badge.textContent =
+          provider === 'disabled'
+            ? 'Not configured'
+            : provider === 'unavailable'
+              ? 'Unavailable'
+              : 'Unknown';
         badge.style.background = '#fef9c3';
         badge.style.color = '#92400e';
       }
       if (message) {
-        message.textContent = 'Stripe is not configured. Showing subscription MRR data only.';
+        message.textContent =
+          provider === 'disabled'
+            ? 'Stripe is not configured.'
+            : 'Stripe figures could not be confirmed.';
       }
       setText('an-totalRevenue', 'N/A');
       setText('an-monthRevenue', 'N/A');
       setText('an-availableBalance', 'N/A');
-      setText('an-totalRevenueNote', 'Stripe connection required');
+      setText('an-activeSubs', '—');
+      setText(
+        'an-totalRevenueNote',
+        provider === 'disabled' ? 'Stripe not configured' : 'Provider data unavailable'
+      );
     }
 
     try {
       const data = await AdminShared.api('/api/v2/admin/revenue');
+      if (
+        !Number.isFinite(data?.revenue?.mrr) ||
+        !Number.isFinite(data.revenue.activeSubscriptions) ||
+        !['number', 'string'].includes(typeof data?.churn?.churnRate) ||
+        String(data.churn.churnRate).trim() === '' ||
+        !Number.isFinite(Number(data.churn.churnRate))
+      ) {
+        throw new Error('Incomplete subscription report');
+      }
       if (data && data.revenue) {
         setText('an-mrr', formatGBP(data.revenue.mrr));
-        if (!stripeData || !stripeData.available) {
+        if (provider !== 'available') {
           setText('an-activeSubs', String(data.revenue.activeSubscriptions || 0));
         }
       }
       if (data && data.churn) {
         setText('an-churnRate', `${Number(data.churn.churnRate || 0).toFixed(1)}%`);
       }
+      return [provider, 'available'];
     } catch {
       setText('an-mrr', 'N/A');
       setText('an-churnRate', 'N/A');
+      return [provider, 'unavailable'];
     }
   }
 
   async function loadMetrics() {
     try {
       const data = await AdminShared.api('/api/admin/metrics');
-      const counts = (data && data.counts) || {};
+      const counts = data?.counts;
+      if (
+        ![
+          'usersTotal',
+          'signupsLast7Days',
+          'signupsLast30Days',
+          'suppliersTotal',
+          'proSuppliers',
+          'packagesTotal',
+          'featuredPackages',
+          'plansTotal',
+          'messagesTotal',
+          'pendingSuppliers',
+          'pendingPackages',
+        ].every(key => Number.isFinite(counts?.[key]))
+      ) {
+        throw new Error('Incomplete platform metrics');
+      }
       setText('an-usersTotal', String(counts.usersTotal || 0));
       setText('an-signups7d', String(counts.signupsLast7Days || 0));
       setText('an-signups30d', String(counts.signupsLast30Days || 0));
@@ -160,18 +242,36 @@
               .join('')
           : '<span style="color:#566176;font-size:.875rem">No role data</span>';
       }
+      return 'available';
     } catch {
-      AdminShared.showToast('Failed to load platform metrics', 'error');
+      [
+        'usersTotal',
+        'signups7d',
+        'signups30d',
+        'suppliersTotal',
+        'suppliersProTotal',
+        'packagesTotal',
+        'packagesFeatured',
+        'plansTotal',
+        'messagesTotal',
+        'suppliersPending',
+        'packagesPending',
+        'roleBreakdown',
+      ].forEach(key => setText(`an-${key}`, '—'));
+      return 'unavailable';
     }
   }
 
   async function loadUserGrowth() {
     try {
       const timeseriesData = await AdminShared.api('/api/admin/metrics/timeseries');
-      const series = timeseriesData?.series || [];
+      const series = timeseriesData?.series;
+      if (!Array.isArray(series)) {
+        throw new Error('Incomplete growth report');
+      }
       const body = document.getElementById('an-timeseriesBody');
       if (!body) {
-        return;
+        return 'unknown';
       }
       body.innerHTML = series.length
         ? series
@@ -184,21 +284,24 @@
             )
             .join('')
         : '<tr><td colspan="3" style="padding:1.5rem;text-align:center;color:#566176">No data available</td></tr>';
+      return 'available';
     } catch {
       const body = document.getElementById('an-timeseriesBody');
       if (body) {
         body.innerHTML =
           '<tr><td colspan="3" style="padding:1.5rem;text-align:center;color:#566176">Failed to load timeseries data</td></tr>';
       }
+      return 'unavailable';
     }
   }
 
-  function loadAll() {
-    return Promise.all([
-      loadRevenue().catch(error => console.error('[Analytics] Revenue load failed:', error)),
-      loadMetrics().catch(error => console.error('[Analytics] Metrics load failed:', error)),
-      loadUserGrowth().catch(error => console.error('[Analytics] User growth load failed:', error)),
+  async function loadAll() {
+    const [revenue, metrics, growth] = await Promise.all([
+      loadRevenue().catch(() => ['unavailable', 'unavailable']),
+      loadMetrics().catch(() => 'unavailable'),
+      loadUserGrowth().catch(() => 'unavailable'),
     ]);
+    snapshot = [...revenue, metrics, growth];
   }
 
   function ensureLiveRefreshStatus() {
@@ -213,7 +316,7 @@
     status.style.cssText =
       'display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid #bbf7d0;border-radius:999px;background:#f0fdf4;color:#166534;font-size:12px;font-weight:700';
     status.innerHTML =
-      '<span data-live-dot aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 4px rgba(22,163,74,.12)"></span><span data-live-text>Live · refreshes every 15s</span>';
+      '<span data-live-dot aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 4px rgba(22,163,74,.12)"></span><span data-live-text>Checking sources…</span>';
     refreshButton.parentElement.insertBefore(status, refreshButton);
     return status;
   }
@@ -228,8 +331,11 @@
     const settings = {
       paused: ['#e2e8f0', '#f8fafc', '#64748b', '#94a3b8', 'Paused while this tab is hidden'],
       refreshing: ['#bae6fd', '#f0f9ff', '#075985', '#0284c7', 'Refreshing live analytics…'],
-      live: ['#bbf7d0', '#f0fdf4', '#166534', '#16a34a', 'Live · refreshes every 15s'],
-    }[state] || ['#bbf7d0', '#f0fdf4', '#166534', '#16a34a', 'Live · refreshes every 15s'];
+      current: ['#bbf7d0', '#f0fdf4', '#166534', '#16a34a', 'Current · refreshes every 15s'],
+      partial: ['#fde68a', '#fffbeb', '#78350f', '#92400e', 'Some reports unavailable'],
+      unavailable: ['#fecaca', '#fff1f2', '#991b1b', '#b91c1c', 'Reports unavailable'],
+      unknown: ['#e2e8f0', '#f8fafc', '#334155', '#64748b', 'Status unknown'],
+    }[state];
     status.style.borderColor = settings[0];
     status.style.background = settings[1];
     status.style.color = settings[2];
@@ -238,7 +344,11 @@
       dot.style.boxShadow = `0 0 0 4px ${state === 'paused' ? 'rgba(148,163,184,.12)' : state === 'refreshing' ? 'rgba(2,132,199,.12)' : 'rgba(22,163,74,.12)'}`;
     }
     if (text) {
-      text.textContent = settings[4];
+      text.textContent =
+        settings[4] +
+        (lastGood && ['partial', 'unavailable'].includes(state)
+          ? ` · Last complete refresh: ${lastGood}`
+          : '');
     }
   }
 
@@ -276,26 +386,39 @@
     }
   }
 
+  function syncRefreshControls() {
+    if (!refreshButton) {
+      return;
+    }
+    const payments = document.getElementById('panel-payments')?.hidden === false;
+    const status = ensureLiveRefreshStatus();
+    if (status) {
+      status.hidden = payments;
+      status.style.display = payments ? 'none' : 'inline-flex';
+    }
+    refreshButton.disabled = !payments && refreshInFlight;
+    refreshButton.style.opacity = refreshButton.disabled ? '0.6' : '';
+    const label = payments
+      ? 'Refresh payment records'
+      : 'Refresh overview now. Overview refreshes every 15 seconds.';
+    refreshButton.setAttribute('aria-label', label);
+    refreshButton.title = label;
+  }
+
   async function runRefresh() {
     if (refreshInFlight) {
       return;
     }
     refreshInFlight = true;
     updateLiveRefreshStatus('refreshing');
-    if (refreshButton) {
-      refreshButton.disabled = true;
-      refreshButton.style.opacity = '0.6';
-    }
+    syncRefreshControls();
     try {
       await loadAll();
     } finally {
       refreshInFlight = false;
-      if (refreshButton) {
-        refreshButton.disabled = false;
-        refreshButton.style.opacity = '';
-      }
+      syncRefreshControls();
       window.setTimeout(ensurePostHogGuidance, 250);
-      updateLiveRefreshStatus(document.visibilityState === 'visible' ? 'live' : 'paused');
+      displayFreshness();
     }
   }
 
@@ -312,7 +435,6 @@
       updateLiveRefreshStatus('paused');
       return;
     }
-    updateLiveRefreshStatus('live');
     autoRefreshTimer = window.setTimeout(() => {
       if (
         refreshButton &&
@@ -363,15 +485,11 @@
       },
       true
     );
-    ensureLiveRefreshStatus();
+    syncRefreshControls();
     if (refreshButton) {
-      refreshButton.title = 'Refresh now · this page also refreshes automatically every 15 seconds';
-      refreshButton.setAttribute(
-        'aria-label',
-        'Refresh analytics now. Analytics also refreshes automatically every 15 seconds.'
-      );
       refreshButton.addEventListener('click', runRefresh);
     }
+    document.addEventListener('analytics:freshness', displayFreshness);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('pagehide', clearAutoRefresh);
     runRefresh().finally(() => {
@@ -392,7 +510,13 @@
       onShow,
     });
     const tabs = window.AdminTabs.mount({
-      tabs: [tab('overview'), tab('payments', () => window.AdminPayments?.start())],
+      tabs: [
+        tab('overview', syncRefreshControls),
+        tab('payments', () => {
+          syncRefreshControls();
+          window.AdminPayments?.start();
+        }),
+      ],
       activeClass: 'admin-tab--active',
       initial: 'overview',
     });
