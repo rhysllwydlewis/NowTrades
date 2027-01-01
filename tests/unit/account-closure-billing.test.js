@@ -139,6 +139,24 @@ test('provider downtime is durably pending; retry after account deletion reads p
   expect(await next.list()).toEqual({ cases: [], more: false });
 });
 
+test('does not acknowledge a recheck if its pending observation did not persist', async () => {
+  const f = useFixture();
+  const offline = createClosureBilling(f.db, () => null);
+  await offline.prepare(owner);
+  const caseId = f.rows[CASES][0].id;
+  const before = f.rows[CASES][0].checkedAt;
+  f.db.updateOne.mockResolvedValueOnce(false);
+  await expect(f.service.recheck(caseId)).rejects.toMatchObject({
+    code: 'BILLING_RECONCILIATION_UNAVAILABLE',
+  });
+  expect(f.rows[CASES][0].checkedAt).toBe(before);
+  expect(f.remote.subscriptions.cancel).not.toHaveBeenCalled();
+  const result = await f.service.recheck(caseId);
+  expect(result).toMatchObject({ id: caseId, state: 'pending', reason: 'provider_still_open' });
+  expect(Date.parse(result.checkedAt)).toBeGreaterThan(Date.parse(before));
+  expect(f.remote.subscriptions.cancel).not.toHaveBeenCalled();
+});
+
 test('no provider cannot become canceled; duplicate/parallel registrations leave one resolvable case', async () => {
   const f = useFixture();
   const offline = createClosureBilling(f.db, () => null);

@@ -322,6 +322,10 @@ jobs:
         run: npx --no-install playwright test e2e/admin-community-decision-receipts.spec.js --project=chromium
       - name: Verify trade verification result UI
         run: npx --no-install playwright test e2e/admin-trade-verification-batch.spec.js --project=chromium
+      - name: Verify partner review workbench redaction and receipts
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/partner-abuse-admin-routes.test.js tests/unit/partner-abuse-appeals-route.test.js
+      - name: Verify partner review case selection and decisions
+        run: npx --no-install playwright test e2e/admin-partner-workbench.spec.js --project=chromium
       - name: Verify partner state receipts and legacy row in admin UI
         run: npx --no-install playwright test e2e/admin-partner-state-receipt.spec.js e2e/admin-partner-credit-receipt.spec.js e2e/admin-partner-report-paging.spec.js --project=chromium
       - name: Verify marketplace and debug task headers across screen sizes
@@ -336,6 +340,10 @@ jobs:
         run: >-
           npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js e2e/admin-export-scope.spec.js
           --project=chromium --output=test-results/admin-confirmation-layout
+      - name: Verify persisted closure billing review receipts
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/account-closure-billing.test.js
+      - name: Verify owner closure billing queue and read-only rechecks
+        run: npx --no-install playwright test e2e/closure-billing-owner.spec.js --project=chromium
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
       - name: Verify confirmed reporting period, CSV and analytics freshness
@@ -506,9 +514,11 @@ jobs:
       - name: Verify atomic partner credits and exact retry receipts on isolated PostgreSQL
         env:
           ADMIN_PARTNER_CREDIT_TEST_POSTGRES: '1'
+          ADMIN_PARTNER_APPEAL_TEST_POSTGRES: '1'
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-partner-credit-postgres.test.js
+          tests/integration/admin-partner-appeal-workbench-postgres.test.js
       - name: Verify enquiry revision conflicts on isolated PostgreSQL
         run: node --test scripts/neon-adapter/admin-enquiry-state-acceptance.test.cjs
       - name: Verify durable campaign recipient claims on isolated PostgreSQL
