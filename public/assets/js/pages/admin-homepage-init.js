@@ -563,7 +563,7 @@
             <span class="gallery-item-type ${escapeHtml(item.type)}">${escapeHtml(item.type)}</span>
             <p class="small" style="margin: 0; color: #566176;">${formatFileSize(item.size)}</p>
           </div>
-          <button class="ef-cta gallery-item-delete" data-filename="${escapeHtml(item.filename)}" aria-label="Delete uploaded media ${escapeHtml(item.filename)}">Delete media</button>
+          <button class="ef-cta gallery-item-delete" data-filename="${escapeHtml(item.filename)}" aria-label="Archive uploaded media ${escapeHtml(item.filename)}">Archive</button>
         </div>
       `
       )
@@ -574,9 +574,9 @@
       btn.addEventListener('click', async () => {
         const filename = btn.dataset.filename;
         const confirmed = await AdminShared.showConfirmModal({
-          title: 'Delete media file',
-          message: 'Delete this uploaded media file? This action cannot be undone.',
-          confirmText: 'Delete',
+          title: 'Archive upload',
+          message: 'Remove this upload from the library? The stored file will be retained.',
+          confirmText: 'Archive',
         });
         if (confirmed) {
           await deleteCollageMedia(filename);
@@ -677,15 +677,15 @@
       );
 
       if (response.ok) {
-        showCollageWidgetSuccess('Media file deleted successfully.');
+        showCollageWidgetSuccess('Upload archived.');
         await loadCollageMedia();
       } else {
         const error = await response.json();
-        showCollageWidgetError(error.error || 'Unable to delete media file.');
+        showCollageWidgetError(error.error || 'Unable to archive upload.');
       }
     } catch (err) {
       console.error('Error deleting collage media:', err);
-      showCollageWidgetError('Unable to delete media file.');
+      showCollageWidgetError('Unable to archive upload.');
     }
   }
 

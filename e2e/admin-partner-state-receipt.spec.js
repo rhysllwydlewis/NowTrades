@@ -92,6 +92,15 @@ test('partner identity unavailable stays read-only; false or raced status receip
 
   const row = page.locator('#partners-tbody tr').filter({ hasText: 'Current fixture' });
   const toast = page.locator('#partner-toast');
+  // Both filters can be cleared together without losing the displayed rows.
+  await page.locator('#partnerSearch').fill('No fixture matches this');
+  await page.locator('#statusFilter').selectOption('disabled');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.locator('#partnerSearch')).toHaveValue('');
+  await expect(page.locator('#statusFilter')).toHaveValue('');
+  await expect(row).toBeVisible();
+  await expect(legacyRow).toBeVisible();
+  expect(writes).toEqual([]);
   async function disable() {
     await row.getByRole('button', { name: 'Disable Current fixture' }).click();
     await page.getByRole('button', { name: 'Disable', exact: true }).click();

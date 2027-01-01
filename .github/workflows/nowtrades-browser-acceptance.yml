@@ -195,6 +195,9 @@ jobs:
           tests/unit/homepage-presentation.test.js
           tests/unit/admin-homepage-manager-routes.test.js
           tests/integration/homepage-settings-video.test.js
+          tests/unit/homepage-guidance.test.js
+          tests/unit/admin-homepage-upload-retirement.test.js
+          tests/unit/admin-category-replacement-receipt.test.js
       - name: Verify external enquiry persistence and separate staff queue labels
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -246,7 +249,8 @@ jobs:
       - name: Verify homepage artwork across screen sizes and isolated editor receipts
         run: >-
           npx --no-install playwright test e2e/homepage-saved-hero.spec.js
-          e2e/admin-homepage-hardening.spec.js --project=chromium
+          e2e/admin-homepage-hardening.spec.js e2e/admin-reviewed-homepage-settings.spec.js
+          e2e/admin-upload-archive.spec.js e2e/admin-category-save-integrity.spec.js --project=chromium
       - name: Verify account-bound admin subscription changes
         run: npx --no-install playwright test e2e/admin-user-subscription-context.spec.js --project=chromium
       - name: Verify conversation identity and actions across screen sizes
@@ -338,8 +342,12 @@ jobs:
         run: npx --no-install playwright test e2e/admin-report-case-evidence.spec.js --project=chromium
       - name: Verify separated public announcement and private notification controls
         run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js --project=chromium
+      - name: Verify ordered public FAQ topics and structured content
+        run: npx --no-install playwright test e2e/public-faq-cms.spec.js --project=chromium
       - name: Verify FAQ and announcement receipts, conflicts and recovery
         run: npx --no-install playwright test e2e/admin-content-edit-receipts.spec.js --project=chromium
+      - name: Verify email history paging, isolated filters and responsive records
+        run: npx --no-install playwright test e2e/admin-email-history-navigation.spec.js --project=chromium
       - name: Verify truthful staff password reset UI receipts
         run: npx --no-install playwright test e2e/admin-reset-receipt.spec.js --project=chromium
       - name: Verify enquiry status and unavailable queue in the admin UI
@@ -427,6 +435,8 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-homepage-presentation-postgres.test.js
+      - name: Verify reviewed homepage edits and upload archives on isolated PostgreSQL
+        run: node --test --test-concurrency=1 scripts/neon-adapter/admin-homepage-version-acceptance.test.cjs scripts/neon-adapter/admin-homepage-upload-acceptance.test.cjs
       - name: Verify service create and edit rollback with bounded history on isolated PostgreSQL
         env:
           ADMIN_PACKAGE_PERSISTENCE_TEST_POSTGRES: '1'
@@ -439,6 +449,12 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-content-editor-postgres.test.js
+      - name: Verify complete UK day email reporting on isolated PostgreSQL
+        env:
+          ADMIN_EMAIL_REPORTING_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-email-reporting-postgres.test.js
       - name: Verify trade deletion and retained media on isolated PostgreSQL
         env:
           ADMIN_TRADE_DELETION_TEST_POSTGRES: '1'

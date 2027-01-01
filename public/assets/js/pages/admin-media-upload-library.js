@@ -288,7 +288,7 @@
               <div class="admin-upload-card__actions">
                 <button class="ef-cta" type="button" data-assign-upload="${escapeHtml(item.filename)}">Assign to homepage</button>
                 <button class="ef-cta btn-secondary" type="button" data-copy-upload="${escapeHtml(item.url)}">Copy URL</button>
-                <button class="ef-cta btn-secondary" type="button" data-delete-upload="${escapeHtml(item.filename)}">Delete file</button>
+                <button class="ef-cta btn-secondary" type="button" data-delete-upload="${escapeHtml(item.filename)}">Archive</button>
               </div>
             </div>
           </article>
@@ -466,7 +466,7 @@
           'Content-Type': 'application/json',
           'X-CSRF-Token': await csrfToken(),
         },
-        body: JSON.stringify({ settings }),
+        body: JSON.stringify({ settings, reviewedSettings: versionConfig.settings }),
       });
       state.manager = data.manager;
       closeAssignment();
@@ -483,18 +483,15 @@
   async function deleteFile(item) {
     const assignments = assignmentBadges(item);
     if (assignments.length) {
-      setStatus(
-        `Remove this file from ${assignments.join(', ')} before deleting the physical upload.`,
-        'error'
-      );
+      setStatus(`Remove this file from ${assignments.join(', ')} before archiving it.`, 'error');
       return;
     }
-    const message = 'Delete this uploaded media file?';
+    const message = 'Remove this upload from the library? The stored file will be retained.';
     const confirmed = window.AdminShared?.showConfirmModal
       ? await window.AdminShared.showConfirmModal({
-          title: 'Delete uploaded media',
+          title: 'Archive uploaded media',
           message,
-          confirmText: 'Delete',
+          confirmText: 'Archive',
         })
       : window.confirm(message);
     if (!confirmed) {
@@ -503,11 +500,17 @@
 
     setBusy(true);
     try {
-      await api(`/api/v1/admin/homepage/collage-media/${encodeURIComponent(item.filename)}`, {
-        method: 'DELETE',
-        headers: { 'X-CSRF-Token': await csrfToken() },
-      });
-      setStatus('Uploaded media deleted.', 'success');
+      const receipt = await api(
+        `/api/v1/admin/homepage/collage-media/${encodeURIComponent(item.filename)}`,
+        {
+          method: 'DELETE',
+          headers: { 'X-CSRF-Token': await csrfToken() },
+        }
+      );
+      if (!receipt.archived || receipt.filename !== item.filename) {
+        throw new Error('Archive not confirmed.');
+      }
+      setStatus('Upload archived.', 'success');
       await load();
     } catch (error) {
       setStatus(error.message, 'error');

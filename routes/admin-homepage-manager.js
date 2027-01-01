@@ -6,7 +6,6 @@
 'use strict';
 
 const express = require('express');
-const { isDeepStrictEqual } = require('node:util');
 const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const { authRequired, roleRequired } = require('../middleware/auth');
@@ -27,6 +26,11 @@ const {
   validateHomepageTogglePayload,
   validateHomepageVersionPayload,
 } = require('../utils/homepage-manager');
+
+const {
+  changeHomepageSettings,
+  mergeReviewedSettings,
+} = require('../services/adminHomepageSettings.service');
 
 const router = express.Router();
 
@@ -52,47 +56,9 @@ const TOGGLE_ROUTES = [
   },
 ];
 
-// A switch is saved by reading every setting and writing them all back, so two
-// saves at the same moment (both switches flipped in quick succession) could each
-// start from the same snapshot and the later one would undo the other. They are
-// run one after another instead.
-let toggleWriteQueue = Promise.resolve();
-const inTurn = task => {
-  const run = toggleWriteQueue.then(task);
-  toggleWriteQueue = run.catch(() => undefined);
-  return run;
-};
-
-// Compare the actual stored version, not a manager reconstructed from defaults.
-// The PG settings lock also serialises category changes with media saves and publication.
-function mutateManager(change) {
-  return inTurn(() =>
-    dbUnified.withTransaction(
-      async () => {
-        const strict = { requireCurrent: true, throwOnError: true };
-        const current = await dbUnified.read('settings', strict);
-        if (!current || typeof current !== 'object' || Array.isArray(current)) {
-          throw Object.assign(new Error('Homepage settings are unavailable.'), { status: 503 });
-        }
-        const next = change(current);
-        const expected = JSON.parse(JSON.stringify(next.homepageManager));
-        const receipt = await dbUnified.writeAndVerify('settings', next);
-        if (
-          receipt?.success !== true ||
-          receipt?.verified !== true ||
-          !receipt.data?.homepageManager ||
-          !isDeepStrictEqual(JSON.parse(JSON.stringify(receipt.data.homepageManager)), expected)
-        ) {
-          throw Object.assign(
-            new Error('The homepage save could not be confirmed. Review and retry.'),
-            { status: 503 }
-          );
-        }
-        return buildHomepageManager(receipt.data);
-      },
-      { requireRollback: true, lockCollections: ['settings'] }
-    )
-  );
+// All homepage edits share the same verified settings writer.
+async function mutateManager(change) {
+  return buildHomepageManager(await changeHomepageSettings(change));
 }
 
 TOGGLE_ROUTES.forEach(({ path, key, action, label }) => {
@@ -120,16 +86,10 @@ TOGGLE_ROUTES.forEach(({ path, key, action, label }) => {
           return;
         }
 
-        const toggle = await inTurn(async () => {
-          const settings = (await dbUnified.read('settings')) || {};
-          const nextSettings = updateHomepageToggle(settings, key, req.body.enabled, req.user);
-          const result = await dbUnified.writeAndVerify('settings', nextSettings);
-          // writeAndVerify reports a failed write by resolving { success: false }
-          if (!result || result.success !== true) {
-            throw new Error(result?.error || 'The settings write did not complete');
-          }
-          return buildHomepageToggle(result.data, key);
-        });
+        const saved = await changeHomepageSettings(settings =>
+          updateHomepageToggle(settings, key, req.body.enabled, req.user)
+        );
+        const toggle = buildHomepageToggle(saved, key);
 
         auditLog({
           adminId: req.user.id,
@@ -375,9 +335,18 @@ router.put(
         return;
       }
 
-      const manager = await mutateManager(settings =>
-        updateHomepageVersion(settings, req.params.version, req.body, req.user)
-      );
+      const manager = await mutateManager(settings => {
+        const version = buildHomepageManager(settings).versions[req.params.version];
+        if (!version) {
+          throw new Error('Invalid homepage version.');
+        }
+        const payload = mergeReviewedSettings(req.body, version.settings);
+        const invalid = validateHomepageVersionPayload(payload);
+        if (invalid) {
+          throw new Error(invalid);
+        }
+        return updateHomepageVersion(settings, req.params.version, payload, req.user);
+      });
 
       auditLog({
         adminId: req.user.id,

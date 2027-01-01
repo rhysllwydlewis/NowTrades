@@ -9,6 +9,10 @@ jest.mock('../../middleware/auth', () => ({
   roleRequired: () => (req, res, next) => next(),
 }));
 jest.mock('../../middleware/csrf', () => ({ csrfProtection: (req, res, next) => next() }));
+jest.mock('../../services/homepageCollageCatalog', () => ({
+  ...jest.requireActual('../../services/homepageCollageCatalog'),
+  listCollageMedia: jest.fn(async () => [{ filename: 'test.jpg' }]),
+}));
 jest.mock('../../middleware/audit', () => ({ auditLog: jest.fn() }));
 jest.mock('../../middleware/rateLimits', () => ({
   adminHomepageLimiter: (req, res, next) => next(),
@@ -39,9 +43,11 @@ acceptance(
     const src = '/uploads/homepage-collage/test.jpg';
     try {
       await db.initializeDatabase();
+      const reviewedSettings = (await req(app).get('/manager')).body.manager.versions.v2.settings;
       const edit = await req(app)
         .put('/manager/version/v2')
         .send({
+          reviewedSettings,
           settings: {
             mediaLibrary: {
               mode: 'uploads',

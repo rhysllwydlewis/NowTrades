@@ -2,6 +2,7 @@
 
 const dbUnified = require('../db-unified');
 const { createHash } = require('node:crypto');
+const { emailDateFilter } = require('../utils/emailReportingDates');
 const STRICT = { throwOnError: true, requireCurrent: true };
 
 const COLLECTION = 'email_logs';
@@ -106,19 +107,8 @@ function summariseTemplateData(templateData = {}) {
   return Object.keys(summary).length > 0 ? summary : null;
 }
 
-function toPublicLog(log, includeEvents = false) {
-  if (!log) {
-    return null;
-  }
-  // Old outbox attempts were incorrectly stored as sent; never expose
-  // their synthetic receipt as provider acceptance.
-  const status =
-    log.status === 'sent' && log.provider === 'outbox'
-      ? 'outbox'
-      : log.status === 'sent' && (log.provider !== 'postmark' || !log.postmarkMessageId)
-        ? 'unknown'
-        : log.status || 'unknown';
-  const safe = {
+function publicLogIdentity(log) {
+  return {
     id: log.id,
     to: log.to,
     recipients: log.recipients || [],
@@ -128,12 +118,30 @@ function toPublicLog(log, includeEvents = false) {
     templateDataSummary: log.templateDataSummary || null,
     messageStream: log.messageStream || 'outbound',
     tags: log.tags || [],
+  };
+}
+
+function publicLogDelivery(log) {
+  // Old outbox attempts were incorrectly stored as sent; never expose
+  // their synthetic receipt as provider acceptance.
+  const status =
+    log.status === 'sent' && log.provider === 'outbox'
+      ? 'outbox'
+      : log.status === 'sent' && (log.provider !== 'postmark' || !log.postmarkMessageId)
+        ? 'unknown'
+        : log.status || 'unknown';
+  return {
     provider: log.provider || 'postmark',
     outboxSaved: typeof log.outboxSaved === 'boolean' ? log.outboxSaved : null,
     status,
     postmarkMessageId: log.provider === 'outbox' ? null : log.postmarkMessageId || null,
     attemptedAt: log.attemptedAt || null,
     sentAt: ['outbox', 'suppressed', 'unknown'].includes(status) ? null : log.sentAt || null,
+  };
+}
+
+function publicLogEventTimes(log) {
+  return {
     lastEventAt: log.lastEventAt || null,
     lastEventType: log.lastEventType || null,
     lastEventTimeSource: log.lastEventTimeSource || null,
@@ -144,6 +152,17 @@ function toPublicLog(log, includeEvents = false) {
     errorMessage: log.errorMessage || null,
     createdAt: log.createdAt || null,
     updatedAt: log.updatedAt || null,
+  };
+}
+
+function toPublicLog(log, includeEvents = false) {
+  if (!log) {
+    return null;
+  }
+  const safe = {
+    ...publicLogIdentity(log),
+    ...publicLogDelivery(log),
+    ...publicLogEventTimes(log),
   };
   if (includeEvents) {
     safe.events = Array.isArray(log.events) ? log.events : [];
@@ -249,13 +268,7 @@ function buildFilter(query = {}) {
   } else if (status && STATUS_VALUES.has(status)) {
     filter.status = status;
   }
-  const dateFilter = {};
-  if (query.fromDate && !Number.isNaN(Date.parse(query.fromDate))) {
-    dateFilter.$gte = new Date(query.fromDate).toISOString();
-  }
-  if (query.toDate && !Number.isNaN(Date.parse(query.toDate))) {
-    dateFilter.$lte = new Date(query.toDate).toISOString();
-  }
+  const dateFilter = emailDateFilter(query);
   if (Object.keys(dateFilter).length > 0) {
     filter.createdAt = dateFilter;
   }
@@ -502,7 +515,7 @@ async function appendWebhookEvent(payload = {}) {
   }
   // Lock before reading and retain event/status together. No successful
   // acknowledgement without a confirmed durable write or known duplicate.
-  return dbUnified.withTransaction(
+  const receipt = await dbUnified.withTransaction(
     async () => {
       const existing = await dbUnified.findOne(
         COLLECTION,
@@ -570,6 +583,7 @@ async function appendWebhookEvent(payload = {}) {
     },
     { requireRollback: true, lockCollections: [COLLECTION] }
   );
+  return receipt;
 }
 
 // Subscription status callbacks may have no MessageID at all. Persist their
@@ -577,7 +591,7 @@ async function appendWebhookEvent(payload = {}) {
 async function recordStandaloneEvent(payload = {}) {
   const { event } = buildWebhookEvidence(payload);
   const id = `postmark:${event.eventKey}`;
-  return dbUnified.withTransaction(
+  const receipt = await dbUnified.withTransaction(
     async () => {
       const result = await dbUnified.insertIfAbsent(
         'email_webhook_receipts',
@@ -606,6 +620,7 @@ async function recordStandaloneEvent(payload = {}) {
     },
     { requireRollback: true, lockCollections: ['email_webhook_receipts'] }
   );
+  return receipt;
 }
 
 module.exports = {

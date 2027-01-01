@@ -303,6 +303,11 @@ async function getSubscriptionByUserId(userId, options) {
   const candidates = options
     ? await dbUnified.find('subscriptions', filter, options)
     : await dbUnified.find('subscriptions', filter);
+  return selectCurrentSubscription(candidates);
+}
+
+// Shared read-only selection of the same live entitlement used by feature access.
+function selectCurrentSubscription(candidates) {
   if (!candidates || candidates.length === 0) {
     return null;
   }
@@ -966,6 +971,7 @@ module.exports = {
   createSubscription,
   getSubscription,
   getSubscriptionByUserId,
+  selectCurrentSubscription,
   getSubscriptionByStripeId,
   updateSubscription,
   upgradeSubscription,

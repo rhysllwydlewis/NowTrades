@@ -17,6 +17,8 @@ const {
   pickVideoFile,
 } = require('../utils/pexels-video-files');
 
+const { changeHomepageSettings } = require('../services/adminHomepageSettings.service');
+
 const router = express.Router();
 const VALID_CATEGORIES = ['venues', 'catering', 'entertainment', 'photography'];
 
@@ -220,33 +222,32 @@ router.put(
         return res.status(400).json({ error: validationError });
       }
 
-      const settings = (await dbUnified.read('settings')) || {};
-      const currentWidget = getHomepageCollageWidget(settings);
-      const nextWidget = {
-        ...currentWidget,
-        ...req.body,
-        heroVideo: { ...(currentWidget.heroVideo || {}), ...(req.body.heroVideo || {}) },
-        videoQuality: { ...(currentWidget.videoQuality || {}), ...(req.body.videoQuality || {}) },
-        transition: { ...(currentWidget.transition || {}), ...(req.body.transition || {}) },
-        preloading: { ...(currentWidget.preloading || {}), ...(req.body.preloading || {}) },
-        mobileOptimizations: {
-          ...(currentWidget.mobileOptimizations || {}),
-          ...(req.body.mobileOptimizations || {}),
-        },
-        contentFiltering: {
-          ...(currentWidget.contentFiltering || {}),
-          ...(req.body.contentFiltering || {}),
-        },
-        playbackControls: {
-          ...(currentWidget.playbackControls || {}),
-          ...(req.body.playbackControls || {}),
-        },
-      };
+      const saved = await changeHomepageSettings(settings => {
+        const currentWidget = getHomepageCollageWidget(settings);
+        const nextWidget = {
+          ...currentWidget,
+          ...req.body,
+          heroVideo: { ...(currentWidget.heroVideo || {}), ...(req.body.heroVideo || {}) },
+          videoQuality: { ...(currentWidget.videoQuality || {}), ...(req.body.videoQuality || {}) },
+          transition: { ...(currentWidget.transition || {}), ...(req.body.transition || {}) },
+          preloading: { ...(currentWidget.preloading || {}), ...(req.body.preloading || {}) },
+          mobileOptimizations: {
+            ...(currentWidget.mobileOptimizations || {}),
+            ...(req.body.mobileOptimizations || {}),
+          },
+          contentFiltering: {
+            ...(currentWidget.contentFiltering || {}),
+            ...(req.body.contentFiltering || {}),
+          },
+          playbackControls: {
+            ...(currentWidget.playbackControls || {}),
+            ...(req.body.playbackControls || {}),
+          },
+        };
 
-      const result = await dbUnified.writeAndVerify(
-        'settings',
-        syncActiveHomepageWidget(settings, nextWidget, req.user)
-      );
+        return syncActiveHomepageWidget(settings, nextWidget, req.user);
+      });
+      const nextWidget = getHomepageCollageWidget(saved);
 
       auditLog({
         adminId: req.user.id,
@@ -255,7 +256,7 @@ router.put(
         targetType: 'homepage',
         targetId: 'active-homepage-collage-widget',
         details: {
-          activeVersion: result.data.homepageManager?.activeVersion,
+          activeVersion: saved.homepageManager?.activeVersion,
           enabled: nextWidget.enabled,
           source: nextWidget.source,
           mediaTypes: nextWidget.mediaTypes,
@@ -264,7 +265,7 @@ router.put(
 
       res.json({
         success: true,
-        collageWidget: getHomepageCollageWidget(result.data),
+        collageWidget: nextWidget,
       });
     } catch (error) {
       logger.error('Error updating active homepage collage widget:', error);

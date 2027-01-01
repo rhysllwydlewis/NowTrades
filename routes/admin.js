@@ -19,11 +19,9 @@ const {
 const { applyBulkSuspension } = require('../services/adminBulkSuspension.service');
 const { applyBulkVerification } = require('../services/adminBulkVerification.service');
 const adminHomepageHero = require('../services/adminHomepageHero.service');
-const {
-  COLLAGE_DIRECTORY: collageUploadDir,
-  describeCollageAsset,
-  listCollageMedia,
-} = require('../services/homepageCollageCatalog');
+const { describeCollageAsset } = require('../services/homepageCollageCatalog');
+const { changeHomepageSettings } = require('../services/adminHomepageSettings.service');
+const { listAvailableUploads, retireUpload } = require('../services/homepageMediaIntegrity.service');
 const { createCollageUpload } = require('../services/homepageCollageUpload');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -64,6 +62,7 @@ const {
 } = require('../utils/adminExportSanitizer');
 const { runActionPrompts, notifyCronChanged } = require('../services/actionPromptScheduler');
 const { boundedCronExpression } = require('../utils/actionPromptCron');
+const { isActiveAdminService, countSignups, messengerCounts, supplierAccessCounts, supplierReviewMetrics } = require('../services/adminDashboardMetrics.service');
 const locationRegistry = require('../services/locationRegistry.service');
 const locationPageService = require('../services/locationPage.service');
 const { approvalDecision } = require('../services/seoRecordLifecycle.util');
@@ -600,49 +599,37 @@ router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_r
  */
 router.get('/metrics', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
-    const [users, suppliers, plans, msgs, pkgs, threads] = await Promise.all([
+    const [users, suppliers, plans, pkgs, messaging] = await Promise.all([
       dbUnified.read('users', { throwOnError: true, requireCurrent: true }),
       dbUnified.read('suppliers', { throwOnError: true, requireCurrent: true }),
       dbUnified.read('plans', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('messages', { throwOnError: true, requireCurrent: true }),
       dbUnified.read('packages', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('threads', { throwOnError: true, requireCurrent: true }),
+      messengerCounts(dbUnified),
     ]);
-    if (![users, suppliers, plans, msgs, pkgs, threads].every(Array.isArray)) {
+    if (![users, suppliers, plans, pkgs].every(Array.isArray)) {
       throw new Error('Platform metrics source unavailable');
     }
-    // New accounts in the last 7 and 30 days, counted here so the Analytics page does not have to
-    // download every user just to count them
-    const signedUpWithin = days => {
-      const since = Date.now() - days * 24 * 60 * 60 * 1000;
-      return users.filter(u => {
-        const createdAt = u.createdAt ? Date.parse(u.createdAt) : NaN;
-        return Number.isFinite(createdAt) && createdAt >= since;
-      }).length;
-    };
+    // The actual complete rolling windows, not the dashboard's recent-user page.
+    const now = Date.now();
+    const access = await supplierAccessCounts(dbUnified, suppliers);
     res.json({
       counts: {
         usersTotal: users.length,
-        signupsLast7Days: signedUpWithin(7),
-        signupsLast30Days: signedUpWithin(30),
+        signupsLast7Days: countSignups(users, 7, now),
+        signupsLast30Days: countSignups(users, 30, now),
         usersByRole: users.reduce((a, u) => {
           a[u.role] = (a[u.role] || 0) + 1;
           return a;
         }, {}),
         suppliersTotal: suppliers.length,
         pendingSuppliers: suppliers.filter(s => s.approved !== true && s.verified !== true).length,
-        proSuppliers: suppliers.filter(s => {
-          if (s.subscription && s.subscription.status === 'active') {
-            return true;
-          }
-          return s.isPro === true;
-        }).length,
+        ...access,
         packagesTotal: pkgs.length,
+        activePackages: pkgs.filter(isActiveAdminService).length,
         pendingPackages: pkgs.filter(p => p.approved !== true).length,
         featuredPackages: pkgs.filter(p => p.featured === true).length,
         plansTotal: plans.length,
-        messagesTotal: msgs.length,
-        threadsTotal: threads.length,
+        ...messaging,
       },
     });
   } catch (error) {
@@ -1073,6 +1060,7 @@ router.get('/suppliers/:id', authRequired, roleRequired('admin'), async (req, re
       ...supplier,
       isPro: supplierIsProActiveFn ? await supplierIsProActiveFn(supplier) : supplier.isPro,
       proExpiresAt: supplier.proExpiresAt || null,
+      reviewMetrics: await supplierReviewMetrics(dbUnified, supplier.id),
       calendarPublishing: {
         override: supplier.publicCalendarPublisherOverride ?? null,
         canPublish: canPublishPublicCalendar(supplier),
@@ -1388,12 +1376,15 @@ router.get('/packages', authRequired, roleRequired('admin'), async (req, res) =>
     if (!Array.isArray(items)) {
       throw new Error('Service list could not be confirmed');
     }
-    const { supplierId, featured } = req.query;
+    const { supplierId, featured, state } = req.query;
     if (supplierId) {
       items = items.filter(pkg => pkg.supplierId === supplierId || pkg.supplier_id === supplierId);
     }
     if (featured === 'true') {
       items = items.filter(pkg => pkg.featured === true);
+    }
+    if (state === 'active') {
+      items = items.filter(isActiveAdminService);
     }
     res.json({ items });
   } catch (error) {
@@ -5055,18 +5046,18 @@ router.put(
         return res.status(400).json({ error: validationError });
       }
 
-      const settings = (await dbUnified.read('settings')) || {};
-      if (!settings.collageWidget) {
-        settings.collageWidget = {};
-      }
+      const saved = await changeHomepageSettings(settings => {
+        if (!settings.collageWidget) {
+          settings.collageWidget = {};
+        }
 
-      applyCollageWidgetFields(settings.collageWidget, patch);
+        applyCollageWidgetFields(settings.collageWidget, patch);
 
-      settings.collageWidget.updatedAt = new Date().toISOString();
-      settings.collageWidget.updatedBy = req.user.email;
+        settings.collageWidget.updatedAt = new Date().toISOString();
+        settings.collageWidget.updatedBy = req.user.email;
 
-      // Write and verify to ensure persistence
-      const result = await dbUnified.writeAndVerify('settings', settings);
+        return settings;
+      });
 
       auditLog({
         adminId: req.user.id,
@@ -5080,7 +5071,7 @@ router.put(
       // Return verified data from database, not in-memory object
       return res.json({
         success: true,
-        collageWidget: result.data.collageWidget,
+        collageWidget: saved.collageWidget,
       });
     } catch (error) {
       logger.error('Error updating collage widget config:', error);
@@ -5095,7 +5086,7 @@ router.put(
  */
 router.get('/homepage/collage-media', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
-    return res.json({ media: await listCollageMedia() });
+    return res.json({ media: await listAvailableUploads() });
   } catch (error) {
     logger.error('Error listing collage media:', error);
     return res.status(500).json({ error: 'Failed to list collage media' });
@@ -5153,52 +5144,12 @@ router.delete(
   csrfProtection,
   async (req, res) => {
     try {
-      const { filename } = req.params;
-
-      // Security: prevent directory traversal
-      if (filename.includes('..') || filename.includes('/') || filename.includes('\\')) {
-        return res.status(400).json({ error: 'Invalid filename' });
-      }
-
-      const filePath = path.join(collageUploadDir, filename);
-
-      if (!fs.existsSync(filePath)) {
-        return res.status(404).json({ error: 'File not found' });
-      }
-
-      // Use async file deletion
-      await fs.promises.unlink(filePath);
-
-      // Update settings to remove from uploadGallery if present
-      const settings = (await dbUnified.read('settings')) || {};
-      if (settings.collageWidget?.uploadGallery) {
-        const fileUrl = `/uploads/homepage-collage/${filename}`;
-        // Filter by comparing URLs without query parameters to handle cache busting
-        settings.collageWidget.uploadGallery = settings.collageWidget.uploadGallery.filter(url => {
-          const urlWithoutParams = url.split('?')[0];
-          return urlWithoutParams !== fileUrl;
-        });
-        settings.collageWidget.updatedAt = new Date().toISOString();
-        settings.collageWidget.updatedBy = req.user.email;
-        await dbUnified.writeAndVerify('settings', settings);
-      }
-
-      auditLog({
-        adminId: req.user.id,
-        adminEmail: req.user.email,
-        action: 'COLLAGE_MEDIA_DELETED',
-        targetType: 'homepage',
-        targetId: 'collage-media',
-        details: { filename },
-      });
-
-      return res.json({
-        success: true,
-        message: 'Media file deleted successfully',
-      });
+      const receipt = await retireUpload(req.params.filename, req.user);
+      return res.json({ success: true, ...receipt });
     } catch (error) {
-      logger.error('Error deleting collage media:', error);
-      return res.status(500).json({ error: 'Failed to delete collage media' });
+      return res.status(error.status || 503).json({
+        error: error.status ? error.message : 'Media assignments could not be checked. Archive not confirmed.',
+      });
     }
   }
 );

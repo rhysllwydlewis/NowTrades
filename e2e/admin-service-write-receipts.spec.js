@@ -211,13 +211,11 @@ test('image receipt failure retains draft and confirmed attachment retries only 
   await page.locator('[data-action="editPackage"][data-id="service-image-fixture"]').click();
   await page.locator('#packageTitle').fill('Revised synthetic service');
   // The browser route is intercepted; no image or data is sent to storage.
-  await page
-    .locator('#imageFileInput')
-    .setInputFiles({
-      name: 'fixture.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from('inert fixture'),
-    });
+  await page.locator('#imageFileInput').setInputFiles({
+    name: 'fixture.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('inert fixture'),
+  });
   await page.locator('#savePackageBtn').click();
   await expect(page.locator('.admin-toast-error').last()).toContainText(
     'Service change was not confirmed'
@@ -235,4 +233,49 @@ test('image receipt failure retains draft and confirmed attachment retries only 
   await expect(page.locator('#packageFormSection')).toBeHidden();
   await expect(page.getByText('Revised synthetic service', { exact: true })).toBeVisible();
   expect([attachments, edits]).toEqual([2, 2]);
+});
+
+test('active-service dashboard destination requests the active population and offers the full list', async ({
+  page,
+}) => {
+  const rows = [
+    { id: 'live', title: 'Active fixture', approved: true, supplierId: 'synthetic' },
+    {
+      id: 'retired',
+      title: 'Retired fixture',
+      approved: true,
+      status: 'retired',
+      supplierId: 'synthetic',
+    },
+    { id: 'pending', title: 'Pending fixture', approved: false, supplierId: 'synthetic' },
+  ];
+  const requests = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/admin-packages')
+      return route.fulfill({ path: 'public/admin-packages.html', contentType: 'text/html' });
+    if (
+      scripts.includes(url.pathname) ||
+      (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
+    )
+      return route.fulfill({ path: 'public' + url.pathname });
+    if (url.pathname.endsWith('.js'))
+      return route.fulfill({ body: '', contentType: 'application/javascript' });
+    if (url.pathname === '/api/admin/packages') {
+      const state = url.searchParams.get('state');
+      requests.push(state);
+      return route.fulfill({ json: { items: state === 'active' ? [rows[0]] : rows } });
+    }
+    return route.fulfill({ json: { items: [] } });
+  });
+  await page.goto(origin + '/admin-packages?state=active');
+  await expect(page.getByRole('heading', { name: 'Active Services', exact: true })).toBeVisible();
+  await expect(page.getByText('Active fixture', { exact: true })).toBeVisible();
+  await expect(page.getByText('Retired fixture', { exact: true })).toHaveCount(0);
+  expect(requests).toEqual(['active']);
+  await page.getByRole('link', { name: 'Show all services' }).click();
+  await expect(page.getByRole('heading', { name: 'All Services', exact: true })).toBeVisible();
+  await expect(page.getByText('Retired fixture', { exact: true })).toBeVisible();
+  expect(requests).toEqual(['active', null]);
 });

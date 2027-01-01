@@ -291,3 +291,93 @@ body.has-admin-navbar.admin .campaigns-preview-header .campaigns-refresh-btn { w
   #emailTabCampaigns .campaigns-inline-row { flex-direction: column; }
   #emailTabCampaigns .campaigns-inline-row input { flex: auto; }
 }
+
+/* Keep each history record and its status/action together on smaller screens.
+   The original table remains intact on desktop, with explicit roles because
+   CSS grid changes the native display semantics in some browsers. */
+@media (max-width: 1100px) {
+  .email-log-table-wrap {
+    overflow-x: visible;
+  }
+
+  .email-log-table,
+  .email-log-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .email-log-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .email-log-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 12px;
+    border: 1px solid #e8eeee;
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+
+  .email-log-table td {
+    display: block;
+    padding: 0;
+    min-width: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .email-log-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: #52656b;
+    font-size: .78em;
+    font-weight: 600;
+  }
+
+  .email-log-table td[data-label="Recipient"],
+  .email-log-table td[data-label="Subject"],
+  .email-log-table td[data-label="Trade business"],
+  .email-log-table td[data-label="Actions"],
+  .email-log-table td[data-label="Email"],
+  .email-log-table .email-log-empty {
+    grid-column: 1 / -1;
+  }
+
+  .email-log-table:not(.review-request-admin-table) td:is([data-label="Template"], [data-label="Stream"], [data-label="Last event"]) {
+    display: none;
+  }
+
+  .email-log-table td:is([data-label="Actions"], [data-label="Email"])::before {
+    content: none;
+  }
+
+  .email-log-table td .btn {
+    white-space: normal;
+    max-width: 100%;
+  }
+
+  .email-log-dialog {
+    width: min(900px, calc(100vw - 16px));
+    max-height: calc(100dvh - 16px);
+    padding: 12px;
+    box-sizing: border-box;
+    overflow: auto;
+  }
+
+  .email-log-dialog-head > div {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .email-log-detail-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  }
+}

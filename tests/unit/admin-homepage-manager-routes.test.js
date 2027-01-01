@@ -278,7 +278,7 @@ describe('admin homepage manager routes', () => {
       let fixture = {};
       dbUnified.read.mockImplementation(async () => JSON.parse(JSON.stringify(fixture)));
       dbUnified.writeAndVerify.mockImplementation(async (_n, data) => {
-        fixture = structuredClone(data);
+        fixture = JSON.parse(JSON.stringify(data));
         return { success: true, verified: true, data: fixture };
       });
       const hide = slug =>
@@ -319,6 +319,44 @@ describe('admin homepage manager routes', () => {
           details: expect.objectContaining({ version: 'v2', tabName: 'Spring', status: 'draft' }),
         })
       );
+    });
+
+    test('merges disjoint drafts from the same reviewed version and refuses an overlapping edit', async () => {
+      let saved = {};
+      dbUnified.read.mockImplementation(async () => JSON.parse(JSON.stringify(saved)));
+      dbUnified.writeAndVerify.mockImplementation(async (_name, next) => {
+        saved = JSON.parse(JSON.stringify(next));
+        return { success: true, verified: true, data: saved };
+      });
+      const original = (await admin(request(app()).get(BASE))).body.manager.versions.v2.settings;
+      const first = {
+        ...original,
+        collageWidget: { ...original.collageWidget, intervalSeconds: 17 },
+      };
+      const second = { ...original, mediaLibrary: { ...original.mediaLibrary, mode: 'uploads' } };
+      const send = settings =>
+        admin(request(app()).put(url)).send({ settings, reviewedSettings: original });
+      const both = await Promise.all([send(first), send(second)]);
+      expect(both.map(r => r.status)).toEqual([200, 200]);
+      const actual = (await admin(request(app()).get(BASE))).body.manager.versions.v2.settings;
+      expect(actual.collageWidget.intervalSeconds).toBe(17);
+      expect(actual.mediaLibrary.mode).toBe('uploads');
+      await send({
+        ...original,
+        collageWidget: { ...original.collageWidget, intervalSeconds: 21 },
+      }).expect(409);
+      expect(saved.homepageManager.versions.v2.settings.collageWidget.intervalSeconds).toBe(17);
+      await admin(request(app()).put(url)).send({ settings: original }).expect(428);
+      expect(dbUnified.withTransaction).toHaveBeenCalledWith(expect.any(Function), {
+        requireRollback: true,
+        lockCollections: ['settings'],
+      });
+    });
+
+    test('failed writes yield no success response or audit', async () => {
+      dbUnified.writeAndVerify.mockResolvedValueOnce({ success: false });
+      await admin(request(app()).put(url)).send({ tabName: 'Fixture' }).expect(503);
+      expect(auditLog).not.toHaveBeenCalled();
     });
 
     test('answers 400 for an invalid payload without reading or writing settings', async () => {
