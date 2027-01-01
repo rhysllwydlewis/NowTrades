@@ -192,6 +192,22 @@
   `;
   document.body.appendChild(modal);
 
+  const assignmentDialog = window.AdminMediaDialog.create({
+    overlay: modal,
+    panel: modal.querySelector('.admin-upload-assignment__panel'),
+    initialFocus: document.getElementById('uploadedAssignmentCancel'),
+    fallbackFocus: document.getElementById('refreshUploadedMedia'),
+    reveal: () => {
+      modal.hidden = false;
+    },
+    conceal: () => {
+      modal.hidden = true;
+    },
+    onClose: () => {
+      state.selected = null;
+    },
+  });
+
   const grid = document.getElementById('uploadedMediaGrid');
   const status = document.getElementById('uploadedMediaStatus');
   const fileInput = document.getElementById('uploadedMediaFiles');
@@ -374,17 +390,15 @@
     }
   }
 
-  function openAssignment(item) {
+  function openAssignment(item, trigger) {
     state.selected = item;
     document.getElementById('uploadedAssignmentSummary').textContent =
       `${item.filename} will be stored in the selected homepage media library.`;
-    modal.hidden = false;
-    document.getElementById('uploadedAssignmentSave').focus();
+    assignmentDialog.open(trigger);
   }
 
   function closeAssignment() {
-    modal.hidden = true;
-    state.selected = null;
+    assignmentDialog.close();
   }
 
   async function saveAssignment() {
@@ -530,7 +544,7 @@
     if (assign) {
       const item = state.media.find(media => media.filename === assign);
       if (item) {
-        openAssignment(item);
+        openAssignment(item, target.closest('[data-assign-upload]'));
       }
     } else if (copy) {
       navigator.clipboard
@@ -547,11 +561,6 @@
 
   modal.addEventListener('click', event => {
     if (event.target === modal) {
-      closeAssignment();
-    }
-  });
-  modal.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
       closeAssignment();
     }
   });

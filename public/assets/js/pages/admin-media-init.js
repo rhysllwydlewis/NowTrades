@@ -6,6 +6,7 @@
   let currentCollectionId = '';
   let selectedMedia = null;
   let assignedMediaMap = new Map();
+  let mediaGeneration = 0;
 
   function escapeHtml(value) {
     return AdminShared.escapeHtml(String(value ?? ''));
@@ -19,14 +20,18 @@
     try {
       const response = await AdminShared.api('/api/pexels/status');
       if (!response.configured) {
-        showError(
-          'Stock photo search (Pexels) is not switched on for this site. Whoever looks after the hosting needs to add the PEXELS_API_KEY setting.'
-        );
+        if (!mediaGeneration) {
+          showError(
+            'Stock photo search (Pexels) is not switched on for this site. Whoever looks after the hosting needs to add the PEXELS_API_KEY setting.'
+          );
+        }
         return false;
       }
       return true;
     } catch (error) {
-      showError(`Failed to check Pexels status: ${error.message}`);
+      if (!mediaGeneration) {
+        showError(`Failed to check Pexels status: ${error.message}`);
+      }
       return false;
     }
   }
@@ -106,13 +111,6 @@
     };
   }
 
-  function normaliseMixedItem(item) {
-    if (item.type === 'Video' || item.video_files || item.duration) {
-      return normaliseVideo(item);
-    }
-    return normalisePhoto(item);
-  }
-
   async function searchMedia(query, page = 1) {
     if (!query) {
       AdminShared.showToast('Please enter a search term', 'warning');
@@ -178,38 +176,74 @@
   }
 
   async function loadMedia(endpoint, failureMessage) {
+    const request = ++mediaGeneration;
+    const requestedPage = currentPage;
+    const requestedType = currentMediaType;
+    const requestedMode = currentMode;
+    const requestedCollection = currentCollectionId;
     showLoading();
     hideError();
 
     try {
       const response = await AdminShared.api(endpoint);
-      await loadAssignments();
-      displayMedia(response);
+      if (request !== mediaGeneration) {
+        return;
+      }
+      if (response?.page !== undefined && Number(response.page) !== requestedPage) {
+        throw new Error('The returned media page does not match the request');
+      }
+      const items = getResponseItems(response, requestedMode, requestedType, requestedCollection);
+      const assignments = await loadAssignments();
+      if (request !== mediaGeneration) {
+        return;
+      }
+      assignedMediaMap = assignments;
+      displayMedia(response, items);
     } catch (error) {
-      showError(`${failureMessage}: ${error.message}`);
+      if (request === mediaGeneration) {
+        showError(`${failureMessage}: ${error.message}`);
+      }
     } finally {
-      hideLoading();
+      if (request === mediaGeneration) {
+        hideLoading();
+      }
     }
   }
 
-  function getResponseItems(response) {
-    if (Array.isArray(response.photos)) {
-      return response.photos.map(normalisePhoto);
+  function getResponseItems(response, mode, type, collection) {
+    const key = mode === 'collection' ? 'media' : type;
+    if (!response || response.success === false || !Array.isArray(response[key])) {
+      throw new Error('Media results could not be confirmed for the requested type');
     }
-    if (Array.isArray(response.videos)) {
-      return response.videos.map(normaliseVideo);
+    if (mode === 'collection' && response.id !== undefined && String(response.id) !== collection) {
+      throw new Error('The returned collection does not match the request');
     }
-    if (Array.isArray(response.media)) {
-      return response.media.map(normaliseMixedItem);
-    }
-    return [];
+    const expectedTag = type === 'videos' ? 'Video' : 'Photo';
+    const normalise = type === 'videos' ? normaliseVideo : normalisePhoto;
+    const identities = new Set();
+    return response[key].map(item => {
+      if (
+        !item ||
+        typeof item !== 'object' ||
+        Array.isArray(item) ||
+        (mode === 'collection' && item.type !== expectedTag)
+      ) {
+        throw new Error('Media results could not be confirmed for the requested type');
+      }
+      const id = item.id;
+      const validId = (typeof id === 'string' && id.trim()) || (Number.isSafeInteger(id) && id > 0);
+      if (!validId || identities.has(String(id))) {
+        throw new Error('A returned media item could not be identified');
+      }
+      identities.add(String(id));
+      return normalise(item);
+    });
   }
 
-  function displayMedia(response) {
+  function displayMedia(response, items) {
     const grid = document.getElementById('photoGrid');
     const resultsInfo = document.getElementById('resultsInfo');
     const pagination = document.getElementById('pagination');
-    const items = getResponseItems(response);
 
     if (items.length === 0) {
       grid.innerHTML =
@@ -220,7 +254,8 @@
     }
 
     const total = response.totalResults || response.total_results || items.length;
-    resultsInfo.textContent = `Found ${Number(total).toLocaleString()} ${currentMediaType}`;
+    const context = currentMode === 'search' ? ` for “${currentQuery}”` : '';
+    resultsInfo.textContent = `Found ${Number(total).toLocaleString()} ${currentMediaType}${context}`;
 
     grid.innerHTML = items.map(renderMediaCard).join('');
 
@@ -228,7 +263,7 @@
       btn.addEventListener('click', event => {
         event.stopPropagation();
         const media = items.find(item => String(item.id) === btn.dataset.mediaId);
-        showMediaModal(media);
+        showMediaModal(media, btn);
       });
     });
 
@@ -236,7 +271,7 @@
       btn.addEventListener('click', event => {
         event.stopPropagation();
         const media = items.find(item => String(item.id) === btn.dataset.mediaId);
-        showAssignmentModal(media);
+        showAssignmentModal(media, btn);
       });
     });
 
@@ -251,7 +286,7 @@
     const prevBtn = document.getElementById('prevBtn');
     const nextBtn = document.getElementById('nextBtn');
 
-    currentPage = response.page || currentPage;
+    // currentPage is the confirmed requested numeric page; loadMedia rejects mismatched metadata.
     pageInfo.textContent = `Page ${currentPage}`;
     prevBtn.disabled = !response.prevPage && !response.prev_page && currentPage <= 1;
     nextBtn.disabled = !response.nextPage && !response.next_page;
@@ -295,20 +330,21 @@
   }
 
   async function loadAssignments() {
+    const assignments = new Map();
     try {
       const data = await AdminShared.api('/api/v1/admin/homepage/manager/media-library');
-      assignedMediaMap = new Map();
       Object.entries(data.versions || {}).forEach(([version, library]) => {
         (library.selectedPexels || []).forEach(item => {
           const key = `${item.type}:${item.providerId}`;
-          const existing = assignedMediaMap.get(key) || [];
+          const existing = assignments.get(key) || [];
           existing.push({ version, targets: item.assignedTargets || [] });
-          assignedMediaMap.set(key, existing);
+          assignments.set(key, existing);
         });
       });
     } catch (error) {
       console.warn('Unable to load homepage assignments', error);
     }
+    return assignments;
   }
 
   function getAssignmentBadges(media) {
@@ -340,26 +376,21 @@
     };
   }
 
-  function showAssignmentModal(media) {
+  function showAssignmentModal(media, trigger) {
     if (!media) {
       return;
     }
     selectedMedia = media;
-    const modal = document.getElementById('assignmentModal');
     const preview = document.getElementById('assignmentPreview');
     preview.innerHTML =
       media.type === 'video'
         ? `<video muted playsinline preload="metadata" poster="${escapeHtml(media.thumbnailUrl || '')}"><source src="${escapeHtml(media.mediaUrl || '')}" type="video/mp4"></video><div><strong>${escapeHtml(media.title)}</strong><p>Video by ${escapeHtml(media.creator)}</p></div>`
         : `<img src="${escapeHtml(media.thumbnailUrl || media.mediaUrl)}" alt="${escapeHtml(media.title)}"><div><strong>${escapeHtml(media.title)}</strong><p>Photo by ${escapeHtml(media.creator)}</p></div>`;
-    modal.classList.add('active');
-    modal.setAttribute('aria-hidden', 'false');
-    document.getElementById('assignmentSave').focus();
+    assignmentDialog.open(trigger);
   }
 
   function closeAssignmentModal() {
-    const modal = document.getElementById('assignmentModal');
-    modal.classList.remove('active');
-    modal.setAttribute('aria-hidden', 'true');
+    assignmentDialog.close();
   }
 
   async function saveHomepageAssignment() {
@@ -386,7 +417,6 @@
       }
       AdminShared.showToast(result.message || 'Media assigned successfully', 'success');
       closeAssignmentModal();
-      await loadAssignments();
       if (currentMode) {
         goToPage(currentPage);
       }
@@ -395,13 +425,12 @@
     }
   }
 
-  function showMediaModal(media) {
+  function showMediaModal(media, trigger) {
     if (!media) {
       return;
     }
 
     selectedMedia = media;
-    const modal = document.getElementById('photoModal');
     const mount = document.getElementById('modalMediaMount');
     const photographer = document.getElementById('modalPhotographer');
     const dimensions = document.getElementById('modalDimensions');
@@ -425,7 +454,7 @@
         ? `${media.width} x ${media.height}${media.duration ? `, ${media.duration}s` : ''}`
         : 'Dimensions unavailable';
 
-    modal.classList.add('active');
+    previewDialog.open(trigger);
   }
 
   function copyToClipboard(text) {
@@ -441,7 +470,11 @@
 
   function showLoading() {
     document.getElementById('loadingState').style.display = 'block';
-    document.getElementById('photoGrid').style.display = 'none';
+    const grid = document.getElementById('photoGrid');
+    grid.style.display = 'none';
+    grid.replaceChildren();
+    document.getElementById('resultsInfo').textContent = '';
+    document.getElementById('pagination').style.display = 'none';
   }
 
   function hideLoading() {
@@ -481,6 +514,18 @@
     }
   });
 
+  document.getElementById('mediaTypeSelect').addEventListener('change', () => {
+    if (currentMode === 'search') {
+      searchMedia(currentQuery);
+    } else if (currentMode === 'collection') {
+      getCollectionMedia(currentCollectionId);
+    } else if (getMediaType() === 'videos') {
+      getPopularVideos();
+    } else {
+      getCuratedPhotos();
+    }
+  });
+
   document.getElementById('curatedBtn').addEventListener('click', () => {
     getCuratedPhotos();
   });
@@ -501,74 +546,30 @@
     goToPage(currentPage + 1);
   });
 
-  // Dialog accessibility: photoModal is a persistent element toggled with the
-  // 'active' class rather than appended/removed from the DOM, so it needs its
-  // own focus trap and focus restore. Mirrors the same class/attribute-
-  // mutation-observer pattern used for gallery.html's #uploadModal (PR #1707).
-  function focusableElements(container) {
-    return Array.from(
-      container.querySelectorAll(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      )
-    ).filter(element => !element.hidden && element.getClientRects().length > 0);
+  function persistentMediaDialog(id, initialFocus) {
+    const overlay = document.getElementById(id);
+    return window.AdminMediaDialog.create({
+      overlay,
+      panel: overlay.querySelector('.modal-content'),
+      initialFocus: document.getElementById(initialFocus),
+      fallbackFocus: document.getElementById('searchInput'),
+      reveal: () => overlay.classList.add('active'),
+      conceal: () => overlay.classList.remove('active'),
+    });
   }
 
-  let lastFocusedPhotoModalElement = null;
+  const previewDialog = persistentMediaDialog('photoModal', 'modalClose');
+  const assignmentDialog = persistentMediaDialog('assignmentModal', 'assignmentClose');
 
-  function syncPhotoModalAccessibility() {
-    const photoModal = document.getElementById('photoModal');
-    photoModal.setAttribute('role', 'dialog');
-    photoModal.setAttribute('aria-modal', 'true');
-    photoModal.setAttribute('aria-labelledby', 'photoModalTitle');
-    if (photoModal.classList.contains('active')) {
-      lastFocusedPhotoModalElement = document.activeElement;
-      window.setTimeout(() => focusableElements(photoModal)[0]?.focus(), 0);
-    } else if (lastFocusedPhotoModalElement instanceof HTMLElement) {
-      lastFocusedPhotoModalElement.focus();
-      lastFocusedPhotoModalElement = null;
-    }
-  }
-
-  document.addEventListener('keydown', event => {
-    const photoModal = document.getElementById('photoModal');
-    if (event.key === 'Escape' && photoModal.classList.contains('active')) {
-      photoModal.classList.remove('active');
-    }
-  });
-
-  document.getElementById('photoModal').addEventListener('keydown', event => {
-    if (event.key !== 'Tab') {
-      return;
-    }
-    const photoModal = document.getElementById('photoModal');
-    const focusable = focusableElements(photoModal);
-    if (!focusable.length) {
-      return;
-    }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  });
-
-  new MutationObserver(syncPhotoModalAccessibility).observe(document.getElementById('photoModal'), {
-    attributes: true,
-    attributeFilter: ['class'],
-  });
-  syncPhotoModalAccessibility();
-
-  document.getElementById('modalClose').addEventListener('click', () => {
-    document.getElementById('photoModal').classList.remove('active');
-  });
-
+  document.getElementById('modalClose').addEventListener('click', () => previewDialog.close());
   document.getElementById('photoModal').addEventListener('click', event => {
     if (event.target.id === 'photoModal') {
-      document.getElementById('photoModal').classList.remove('active');
+      previewDialog.close();
+    }
+  });
+  document.getElementById('assignmentModal').addEventListener('click', event => {
+    if (event.target.id === 'assignmentModal') {
+      closeAssignmentModal();
     }
   });
 
@@ -580,14 +581,9 @@
 
   document.getElementById('modalUseHomepage').addEventListener('click', () => {
     if (selectedMedia) {
-      // Closing photoModal here hands off straight to assignmentModal, so skip
-      // the focus-restore branch in syncPhotoModalAccessibility() (it runs as a
-      // MutationObserver microtask, after showAssignmentModal() below has
-      // already focused assignmentSave) — otherwise it steals focus back to
-      // the original trigger behind the newly opened dialog.
-      lastFocusedPhotoModalElement = null;
-      document.getElementById('photoModal').classList.remove('active');
-      showAssignmentModal(selectedMedia);
+      // Carry the original card trigger through the preview-to-assignment handoff.
+      const trigger = previewDialog.close({ restoreFocus: false });
+      showAssignmentModal(selectedMedia, trigger);
     }
   });
 
@@ -609,7 +605,9 @@
     const isConfigured = await checkPexelsStatus();
     if (isConfigured) {
       await loadCategories();
-      getCuratedPhotos();
+      if (!mediaGeneration) {
+        getCuratedPhotos();
+      }
     }
   }
 

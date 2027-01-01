@@ -56,6 +56,9 @@ test('the uploaded-media card retains an in-use file on conflict and removes a c
     }
   });
   await page.addScriptTag({
+    content: fs.readFileSync(path.join(root, 'assets/js/utils/admin-media-dialog.js'), 'utf8'),
+  });
+  await page.addScriptTag({
     content: fs.readFileSync(
       path.join(root, 'assets/js/pages/admin-media-upload-library.js'),
       'utf8'
