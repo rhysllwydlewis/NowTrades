@@ -236,6 +236,7 @@
 
   // Track whether the current panel load was successful (used to prevent false re-opens)
   let detailPanelLoaded = false;
+  let detailLoadGeneration = 0;
 
   async function openDetailPanel(partnerId) {
     if (!partnerId || partnerId === 'null' || partnerId === 'undefined') {
@@ -248,6 +249,7 @@
       return;
     }
 
+    const generation = ++detailLoadGeneration;
     currentDetailId = partnerId;
     detailPanelLoaded = false;
     panel.removeAttribute('hidden');
@@ -262,6 +264,9 @@
 
     try {
       const data = await AdminShared.api(`/api/admin/partners/${encodeURIComponent(partnerId)}`);
+      if (generation !== detailLoadGeneration || currentDetailId !== partnerId) {
+        return;
+      }
       const { partner, credits, referrals } = data;
 
       if (nameEl) {
@@ -389,6 +394,9 @@
         </div>`;
       detailPanelLoaded = true;
     } catch (err) {
+      if (generation !== detailLoadGeneration || currentDetailId !== partnerId) {
+        return;
+      }
       body.innerHTML = `
         <div style="text-align:center;padding:2rem 1rem;">
           <div style="font-size:2rem;margin-bottom:0.75rem;">⚠︎</div>
@@ -406,9 +414,14 @@
   function closeDetailPanel() {
     const panel = document.getElementById('partner-detail-panel');
     const scrim = document.getElementById('detail-panel-scrim');
+    const generation = ++detailLoadGeneration;
     if (panel) {
       panel.classList.remove('open');
-      setTimeout(() => panel.setAttribute('hidden', ''), 320);
+      setTimeout(() => {
+        if (generation === detailLoadGeneration) {
+          panel.setAttribute('hidden', '');
+        }
+      }, 320);
     }
     if (scrim) {
       scrim.classList.remove('show');
@@ -470,6 +483,7 @@
   // ── Credit modal ──────────────────────────────────────────────────────────────
 
   let creditTargetId = null;
+  let creditOrigin = null;
   let creditBusy = false;
   const pendingCredits = new Map();
   // Matches the limit the server enforces on one adjustment
@@ -517,12 +531,20 @@
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  function openCreditModal(partnerId) {
+  function openCreditModal(partnerId, trigger, fromDetail = false) {
     if (creditBusy) {
       showToast('Wait for the current adjustment receipt.', 'warning');
       return;
     }
     creditTargetId = partnerId;
+    const drawerId = fromDetail && currentDetailId === partnerId ? partnerId : null;
+    creditOrigin = { partnerId, drawerId, trigger };
+    const panel = document.getElementById('partner-detail-panel');
+    if (drawerId && panel) {
+      // Keep the exact drawer and its scroll position behind the higher-layer
+      // dialog. It is not interactive again until the credit form is closed.
+      panel.inert = true;
+    }
     const overlay = document.getElementById('credit-modal-overlay');
     const partnerInfo = document.getElementById('credit-modal-partner');
     const form = document.getElementById('credit-adjust-form');
@@ -552,15 +574,75 @@
     if (overlay) {
       overlay.style.display = 'flex';
     }
+    form?.querySelector('#credit-amount')?.focus();
   }
 
-  function closeCreditModal() {
+  function focusCreditOrigin(origin) {
+    if (!origin) {
+      return;
+    }
+    if (origin.drawerId) {
+      if (currentDetailId !== origin.drawerId) {
+        return;
+      }
+      const panel = document.getElementById('partner-detail-panel');
+      const adjust = panel?.querySelector('[data-partners-action="adjust-credits"]');
+      const target = adjust?.dataset.partnerId === origin.partnerId
+        ? adjust
+        : panel?.querySelector('[data-partners-action="retry-detail"], #close-detail-btn');
+      target?.focus();
+      return;
+    }
+    if (currentDetailId) {
+      return;
+    }
+    const listControl = origin.trigger?.isConnected
+      ? origin.trigger
+      : Array.from(document.querySelectorAll('#partners-tbody [data-action="credit"]')).find(
+          button => button.dataset.id === origin.partnerId
+        );
+    (listControl || document.getElementById('partnerSearch'))?.focus();
+  }
+
+  function closeCreditModal({ restoreFocus = true } = {}) {
+    if (!creditTargetId) {
+      return;
+    }
+    const origin = creditOrigin;
     const overlay = document.getElementById('credit-modal-overlay');
     if (overlay) {
       overlay.style.display = 'none';
     }
+    if (origin?.drawerId) {
+      const panel = document.getElementById('partner-detail-panel');
+      if (panel) {
+        panel.inert = false;
+      }
+    }
     creditTargetId = null;
+    creditOrigin = null;
     document.getElementById('credit-adjust-form')?.reset();
+    if (restoreFocus) {
+      focusCreditOrigin(origin);
+    }
+  }
+
+  async function refreshAfterCreditReceipt(partnerId, origin) {
+    const modalWasOpen = creditTargetId === partnerId;
+    if (modalWasOpen) {
+      closeCreditModal({ restoreFocus: false });
+    }
+    await loadPartners();
+    if (detailPanelLoaded && currentDetailId === partnerId) {
+      await openDetailPanel(partnerId);
+    }
+    // The list and detail refresh can replace the original trigger. Restore
+    // the same account's control, unless the operator has moved elsewhere.
+    const focused = document.activeElement;
+    const overlay = document.getElementById('credit-modal-overlay');
+    if (modalWasOpen && (!focused || focused === document.body || overlay?.contains(focused))) {
+      focusCreditOrigin(origin);
+    }
   }
 
   async function submitCreditAdjustment(e) {
@@ -569,6 +651,7 @@
       return;
     }
     const partnerId = creditTargetId;
+    const origin = creditOrigin;
     const form = e.target;
     const statusEl = document.getElementById('credit-modal-status');
     const submitBtn = document.getElementById('credit-modal-submit');
@@ -664,13 +747,7 @@
           : `Credit adjustment (${movement}) applied. Recorded balance: ${recordedBalance} points.`,
         'success'
       );
-      if (creditTargetId === partnerId) {
-        closeCreditModal();
-      }
-      await loadPartners();
-      if (detailPanelLoaded && currentDetailId === partnerId) {
-        openDetailPanel(partnerId);
-      }
+      await refreshAfterCreditReceipt(partnerId, origin);
     } catch (err) {
       showError(
         pendingCredit(partnerId)
@@ -743,7 +820,7 @@
             await togglePartnerStatus(decision, 'disabled');
           }
         } else if (action === 'credit') {
-          openCreditModal(id);
+          openCreditModal(id, btn);
         }
       });
     }
@@ -792,9 +869,7 @@
           openDetailPanel(partnerId);
           break;
         case 'adjust-credits':
-          // Close the slide-in panel first so the credit modal is not left underneath it
-          closeDetailPanel();
-          openCreditModal(partnerId);
+          openCreditModal(partnerId, button, true);
           break;
         default:
           break;
@@ -816,7 +891,7 @@
     // Credit modal
     const cancelBtn = document.getElementById('credit-modal-cancel');
     if (cancelBtn) {
-      cancelBtn.addEventListener('click', closeCreditModal);
+      cancelBtn.addEventListener('click', () => closeCreditModal());
     }
 
     const creditForm = document.getElementById('credit-adjust-form');
@@ -834,11 +909,35 @@
       });
     }
 
-    // Escape key to close panels
+    // A shared confirmation is layered above the form and owns the keyboard.
+    // Otherwise Escape closes only the topmost view, preserving drawer context.
     document.addEventListener('keydown', e => {
+      if (e.defaultPrevented || document.querySelector('.admin-modal-overlay:not([inert])')) {
+        return;
+      }
       if (e.key === 'Escape') {
-        closeCreditModal();
-        closeDetailPanel();
+        if (creditTargetId) {
+          e.preventDefault();
+          closeCreditModal();
+        } else if (currentDetailId) {
+          e.preventDefault();
+          closeDetailPanel();
+        }
+      } else if (e.key === 'Tab' && creditTargetId) {
+        const controls = overlay?.querySelectorAll(
+          'input:not([disabled]), textarea:not([disabled]), button:not([disabled])'
+        );
+        if (!controls?.length) {
+          return;
+        }
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (!overlay.contains(document.activeElement) ||
+            (e.shiftKey && document.activeElement === first) ||
+            (!e.shiftKey && document.activeElement === last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
       }
     });
   }
