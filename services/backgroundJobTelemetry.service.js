@@ -506,19 +506,15 @@ function isScheduledEvidence(run) {
   return run.trigger !== 'manual' && run.trigger !== 'dry-run';
 }
 
-function buildJob(
-  definition,
-  history,
-  now,
-  runtime = null,
-  evidence = history,
-  readState = 'available'
-) {
-  const ordered = [...history].sort((a, b) => {
+function orderJobHistory(history) {
+  return [...history].sort((a, b) => {
     const aDate = safeDate(a.finishedAt || a.startedAt);
     const bDate = safeDate(b.finishedAt || b.startedAt);
     return (bDate ? bDate.getTime() : 0) - (aDate ? aDate.getTime() : 0);
   });
+}
+
+function selectJobEvidence(definition, evidence) {
   const allEvidence = [...evidence].sort(
     (a, b) =>
       new Date(b.finishedAt || b.startedAt || 0) - new Date(a.finishedAt || a.startedAt || 0)
@@ -535,6 +531,42 @@ function buildJob(
   const latest = latestScheduled || authoritativeHistory[0] || null;
   const latestSuccess = schedulerHistory.find(run => run.status === 'success') || null;
   const latestFailure = schedulerHistory.find(run => run.status === 'failed') || null;
+  return { allEvidence, schedulerHistory, latestScheduled, latest, latestSuccess, latestFailure };
+}
+
+function runTimestamp(run) {
+  return run ? run.finishedAt || run.startedAt : null;
+}
+
+function describeJobEvidence(definition, selected, now, readState) {
+  const { allEvidence, latestScheduled, latest, latestSuccess, latestFailure } = selected;
+  const unavailable = readState === 'unavailable';
+  return {
+    telemetry: getVisibility(definition, allEvidence),
+    evidenceState: unavailable ? 'unavailable' : allEvidence.length ? 'recorded' : 'not-recorded',
+    evidenceConfirmedAt: unavailable ? null : toIso(now),
+    evidenceSource: unavailable ? null : latest?.source || null,
+    legacyTelemetry: definition.legacyTelemetry,
+    lastAttempt: runTimestamp(latestScheduled),
+    lastSuccess: runTimestamp(latestSuccess),
+    lastFailure: runTimestamp(latestFailure),
+    latestDurationMs: latest ? latest.durationMs : null,
+    latestMetrics: latest ? latest.metrics : {},
+    latestError: latest ? latest.error : null,
+  };
+}
+
+function buildJob(
+  definition,
+  history,
+  now,
+  runtime = null,
+  evidence = history,
+  readState = 'available'
+) {
+  const ordered = orderJobHistory(history);
+  const selected = selectJobEvidence(definition, evidence);
+  const { latestScheduled, schedulerHistory } = selected;
   const effective = {
     ...definition,
     enabled:
@@ -561,22 +593,7 @@ function buildJob(
       readState === 'unavailable'
         ? 'unavailable'
         : classifyHealth(effective, schedulerHistory, now),
-    telemetry: getVisibility(definition, allEvidence),
-    evidenceState:
-      readState === 'unavailable'
-        ? 'unavailable'
-        : allEvidence.length
-          ? 'recorded'
-          : 'not-recorded',
-    evidenceConfirmedAt: readState === 'unavailable' ? null : toIso(now),
-    evidenceSource: readState === 'unavailable' ? null : latest?.source || null,
-    legacyTelemetry: definition.legacyTelemetry,
-    lastAttempt: latestScheduled ? latestScheduled.finishedAt || latestScheduled.startedAt : null,
-    lastSuccess: latestSuccess ? latestSuccess.finishedAt || latestSuccess.startedAt : null,
-    lastFailure: latestFailure ? latestFailure.finishedAt || latestFailure.startedAt : null,
-    latestDurationMs: latest ? latest.durationMs : null,
-    latestMetrics: latest ? latest.metrics : {},
-    latestError: latest ? latest.error : null,
+    ...describeJobEvidence(definition, selected, now, readState),
     history: ordered,
   };
 }

@@ -23,14 +23,15 @@ test('read-only dashboard keeps the same scheduled evidence at limit 1 and 6', a
     await db.initializeDatabase();
     assert.equal(db.getDatabaseType(), 'mongodb');
     const synthetic = [];
-    for (let i = 0; i < 30; i++)
+    for (let i = 0; i < 30; i++) {
       synthetic.push({
-        id: 'fixture-' + i,
+        id: `fixture-${i}`,
         jobKey: JOB_KEYS.REVIEW_REQUEST_MAINTENANCE,
         status: 'success',
         trigger: 'manual',
         finishedAt: new Date(now.getTime() - i * 1000).toISOString(),
       });
+    }
     synthetic.push(
       {
         id: 'fixture-fail',
@@ -101,8 +102,9 @@ test('read-only dashboard keeps the same scheduled evidence at limit 1 and 6', a
     }, { throwOnError: true }));
     process.env.COMMUNITY_DIGEST_ENABLED = 'true';
     process.env.SYSTEM_CHECKS_ENABLED = 'true';
-    for (const row of synthetic)
+    for (const row of synthetic) {
       assert.ok(await db.insertOne(COLLECTION, row, { throwOnError: true }));
+    }
     for (const historyLimit of [1, 6]) {
       const data = await getDashboardData({ now, historyLimit });
       const job = data.jobs.find(j => j.key === JOB_KEYS.REVIEW_REQUEST_MAINTENANCE);
