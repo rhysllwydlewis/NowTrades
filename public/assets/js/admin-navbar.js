@@ -1255,6 +1255,122 @@
     }
   }
 
+  function wireNotifItems(body, generation) {
+    // Wire click handlers
+    body.querySelectorAll('.admin-notif-item').forEach(item => {
+      item.addEventListener('click', async () => {
+        notifStatus('');
+        const id = item.dataset.notifId;
+        const url = item.dataset.actionUrl;
+        if (item.dataset.queue !== 'true' && item.classList.contains('admin-notif-item--unread')) {
+          try {
+            await writeNotification(`/api/admin/notifications/${encodeURIComponent(id)}/read`, 'PATCH');
+            if (generation !== notifRequest) {
+              return;
+            }
+            item.classList.remove('admin-notif-item--unread');
+            item.querySelector('.admin-notif-unread-dot')?.remove();
+            await fetchUnreadCount();
+          } catch {
+            if (generation === notifRequest) {
+              notifStatus('Could not mark notification as read.');
+            }
+          }
+        }
+        if (generation !== notifRequest) {
+          return;
+        }
+
+        // Only follow same-site URLs; never javascript:/data: or off-site. Resolve
+        // against the page so URL-parser quirks (stripped tab/CR/LF) can't sneak
+        // a protocol-relative URL past a string check.
+        let target = null;
+        if (url && url !== '#' && url.startsWith('/')) {
+          try {
+            const resolved = new URL(url, window.location.origin);
+            if (resolved.origin === window.location.origin) {
+              target = resolved.pathname + resolved.search + resolved.hash;
+            }
+          } catch {
+            /* invalid URL — stay on page */
+          }
+        }
+        if (target) {
+          window.location.href = target;
+        }
+      });
+      item.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          item.click();
+        }
+      });
+    });
+  }
+
+  function renderNotifPage({ body, data, offset, countRequest, markAll, generation, focusFirst }) {
+    const notifications = data.notifications;
+    notifOffset = offset;
+    const newer = document.getElementById('adminNotifNewer');
+    const older = document.getElementById('adminNotifOlder');
+    if (newer) {
+      newer.hidden = offset === 0;
+    }
+    if (older) {
+      older.hidden = !data.pagination?.hasMore;
+    }
+    if (countRequest === notifCountRequest) {
+      updateNotifBadge(data.unreadCount);
+    }
+    if (markAll) {
+      markAll.disabled = !(data.unreadCount > (data.workQueue?.total ?? 0));
+    }
+
+    if (!notifications.length) {
+      body.innerHTML = '<div class="admin-notif-empty"><p>No notifications yet.</p></div>';
+      return;
+    }
+
+    body.innerHTML = notifications
+      .map(n => {
+        const isUnread = !(n.isRead ?? n.read);
+        const icon = getNotifIcon(n.type, n.metadata);
+        const time = formatNotifTime(n.createdAt);
+        const href = n.actionUrl || '#';
+        return `<div class="admin-notif-item ${isUnread ? 'admin-notif-item--unread' : ''}"
+                   role="button" tabindex="0" data-queue="${n.category === 'admin_queue'}"
+                   data-notif-id="${escapeHtml(String(n.id))}" data-action-url="${escapeHtml(href)}">
+        <span class="admin-notif-item-icon admin-notif-item-icon--${escapeHtml(n.type || 'system')}" aria-hidden="true">${icon}</span>
+        <div class="admin-notif-item-body">
+          <p class="admin-notif-item-title">${escapeHtml(n.title || 'Notification')}</p>
+          <p class="admin-notif-item-msg">${escapeHtml(n.message || '')}</p>
+          <span class="admin-notif-item-time">${time}</span>
+        </div>
+        ${isUnread ? '<span class="admin-notif-unread-dot" aria-label="Unread"></span>' : ''}
+      </div>`;
+      })
+      .join('');
+
+    wireNotifItems(body, generation);
+    if (focusFirst) {
+      body.querySelector('.admin-notif-item')?.focus();
+    }
+  }
+
+  function isNotifPayloadAvailable(data) {
+    return data.ok && Array.isArray(data.notifications) && Number.isSafeInteger(data.unreadCount);
+  }
+
+  function correctedNotifOffset(data, offset) {
+    if (!data.notifications.length && offset && data.pagination) {
+      const lastOffset = Math.max(0, Math.ceil(data.pagination.total / notifPageSize) - 1) * notifPageSize;
+      if (lastOffset < offset) {
+        return lastOffset;
+      }
+    }
+    return offset;
+  }
+
   async function loadNotifPanel(offset = notifOffset, focusFirst = false) {
     const body = document.getElementById('adminNotifPanelBody');
     if (!body || !notifPanelOpen || notifSessionEnded) {
@@ -1285,111 +1401,15 @@
       if (generation !== notifRequest) {
         return;
       }
-      if (!data.ok || !Array.isArray(data.notifications) || !Number.isSafeInteger(data.unreadCount)) {
+      if (!isNotifPayloadAvailable(data)) {
         throw new Error('Notification list unavailable');
       }
-      const notifications = data.notifications;
-      if (!notifications.length && offset && data.pagination) {
-        const lastOffset = Math.max(0, Math.ceil(data.pagination.total / notifPageSize) - 1) * notifPageSize;
-        if (lastOffset < offset) {
-          await loadNotifPanel(lastOffset, focusFirst);
-          return;
-        }
-      }
-      notifOffset = offset;
-      const newer = document.getElementById('adminNotifNewer');
-      const older = document.getElementById('adminNotifOlder');
-      if (newer) {
-        newer.hidden = offset === 0;
-      }
-      if (older) {
-        older.hidden = !data.pagination?.hasMore;
-      }
-      if (countRequest === notifCountRequest) {
-        updateNotifBadge(data.unreadCount);
-      }
-      if (markAll) {
-        markAll.disabled = !(data.unreadCount > (data.workQueue?.total ?? 0));
-      }
-
-      if (!notifications.length) {
-        body.innerHTML = '<div class="admin-notif-empty"><p>No notifications yet.</p></div>';
+      const pageOffset = correctedNotifOffset(data, offset);
+      if (pageOffset < offset) {
+        await loadNotifPanel(pageOffset, focusFirst);
         return;
       }
-
-      body.innerHTML = notifications
-        .map(n => {
-          const isUnread = !(n.isRead ?? n.read);
-          const icon = getNotifIcon(n.type, n.metadata);
-          const time = formatNotifTime(n.createdAt);
-          const href = n.actionUrl || '#';
-          return `<div class="admin-notif-item ${isUnread ? 'admin-notif-item--unread' : ''}"
-                     role="button" tabindex="0" data-queue="${n.category === 'admin_queue'}"
-                     data-notif-id="${escapeHtml(String(n.id))}" data-action-url="${escapeHtml(href)}">
-          <span class="admin-notif-item-icon admin-notif-item-icon--${escapeHtml(n.type || 'system')}" aria-hidden="true">${icon}</span>
-          <div class="admin-notif-item-body">
-            <p class="admin-notif-item-title">${escapeHtml(n.title || 'Notification')}</p>
-            <p class="admin-notif-item-msg">${escapeHtml(n.message || '')}</p>
-            <span class="admin-notif-item-time">${time}</span>
-          </div>
-          ${isUnread ? '<span class="admin-notif-unread-dot" aria-label="Unread"></span>' : ''}
-        </div>`;
-        })
-        .join('');
-
-      // Wire click handlers
-      body.querySelectorAll('.admin-notif-item').forEach(item => {
-        item.addEventListener('click', async () => {
-          notifStatus('');
-          const id = item.dataset.notifId;
-          const url = item.dataset.actionUrl;
-          if (item.dataset.queue !== 'true' && item.classList.contains('admin-notif-item--unread')) {
-            try {
-              await writeNotification(`/api/admin/notifications/${encodeURIComponent(id)}/read`, 'PATCH');
-              if (generation !== notifRequest) {
-                return;
-              }
-              item.classList.remove('admin-notif-item--unread');
-              item.querySelector('.admin-notif-unread-dot')?.remove();
-              await fetchUnreadCount();
-            } catch {
-              if (generation === notifRequest) {
-                notifStatus('Could not mark notification as read.');
-              }
-            }
-          }
-          if (generation !== notifRequest) {
-            return;
-          }
-
-          // Only follow same-site URLs; never javascript:/data: or off-site. Resolve
-          // against the page so URL-parser quirks (stripped tab/CR/LF) can't sneak
-          // a protocol-relative URL past a string check.
-          let target = null;
-          if (url && url !== '#' && url.startsWith('/')) {
-            try {
-              const resolved = new URL(url, window.location.origin);
-              if (resolved.origin === window.location.origin) {
-                target = resolved.pathname + resolved.search + resolved.hash;
-              }
-            } catch {
-              /* invalid URL — stay on page */
-            }
-          }
-          if (target) {
-            window.location.href = target;
-          }
-        });
-        item.addEventListener('keydown', event => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            item.click();
-          }
-        });
-      });
-      if (focusFirst) {
-        body.querySelector('.admin-notif-item')?.focus();
-      }
+      renderNotifPage({ body, data, offset, countRequest, markAll, generation, focusFirst });
     } catch {
       if (generation !== notifRequest) {
         return;
