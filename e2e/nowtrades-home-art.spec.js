@@ -357,7 +357,7 @@ for (const width of [320, 390, 768]) {
   });
 }
 
-for (const width of [320, 390, 720, 721, 768, 1440, 1920]) {
+for (const width of [320, 390, 720, 721, 768, 1280, 1440, 1920]) {
   test(`breakout hero keeps the complete panel and search at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 950 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -375,22 +375,24 @@ for (const width of [320, 390, 720, 721, 768, 1440, 1920]) {
     } else {
       expect(form.x + form.width).toBeLessThan(box.x + box.width * 0.02);
     }
-    const fits = await page.locator('#nt-search label').evaluateAll(labels =>
-      labels.every(label => {
-        const field = label.querySelector('select, input');
-        const style = getComputedStyle(field);
-        const ctx = document.createElement('canvas').getContext('2d');
-        ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
-        ctx.letterSpacing = style.letterSpacing;
-        const text = field.placeholder || field.selectedOptions[0].text;
-        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-        return ctx.measureText(text).width <= field.clientWidth - padding + 1;
-      })
-    );
-    expect(fits).toBe(true);
+    const labelsFit = () =>
+      page.locator('#nt-search label').evaluateAll(labels =>
+        labels.every(label => {
+          const field = label.querySelector('select, input');
+          const style = getComputedStyle(field);
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+          ctx.letterSpacing = style.letterSpacing;
+          const text = field.placeholder || field.selectedOptions[0].text;
+          const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+          return ctx.measureText(text).width <= field.clientWidth - padding + 1;
+        })
+      );
+    expect(await labelsFit()).toBe(true);
     await page.evaluate(() =>
       document.documentElement.style.setProperty('font-size', '200%', 'important')
     );
+    expect(await labelsFit()).toBe(true);
     const links = await page.locator('.nt-hero .nt-quick-search').boundingBox();
     const controls = await page.locator('.nt-hero-controls').boundingBox();
     expect(controls.y).toBeGreaterThanOrEqual(links.y + links.height);

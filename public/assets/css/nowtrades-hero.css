@@ -386,7 +386,7 @@
 }
 
 /* Make room for enlarged system text. The art keeps its full aspect ratio. */
-@container (max-width: 17.5rem) {
+@container (max-width: calc(22.5rem - 80px)) {
   .nt-home .nt-hero #nt-search {
     grid-template-columns: minmax(0, 1fr);
     font-size: .75rem;
