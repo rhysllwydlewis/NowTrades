@@ -294,7 +294,7 @@
     document.getElementById('emailPreviewDownload').addEventListener('click', downloadHtml);
     document.getElementById('emailPreviewOpenWindow').addEventListener('click', openWindow);
     AdminShared.fetchCSRFToken()
-      .catch(() => {})
+      .catch(() => null)
       .then(loadPreviews);
   }
 

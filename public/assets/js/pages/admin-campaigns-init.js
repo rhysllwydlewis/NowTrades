@@ -24,14 +24,22 @@
     ctaTextEl,
     ctaUrlEl;
   let testEmailEl, testBtn, sendBtn, audienceEl;
-  let newBtn, runReferenceEl;
+  let newBtn = null,
+    runReferenceEl = null;
   let activeRun = null;
   const RUN_KEY = 'nowtrades-campaign-recovery-v1';
-  let previewFrame, previewLoading, previewStatus, refreshBtn, statusEl;
+  let previewFrame = null,
+    previewLoading = null,
+    previewStatus = null,
+    refreshBtn = null,
+    statusEl = null;
   let previewSequence = 0;
-  let previewTimer;
-  let recipientBannerText, subjectCharCounter, audienceCountEl;
-  let previewDesktopBtn, previewMobileBtn;
+  let previewTimer = null;
+  let recipientBannerText = null,
+    subjectCharCounter = null,
+    audienceCountEl = null;
+  let previewDesktopBtn = null,
+    previewMobileBtn = null;
 
   // ── Collect current editor values ─────────────────────────────────────────
   function getEditorValues() {
@@ -569,7 +577,7 @@
       refreshPreview();
     } else {
       AdminShared.fetchCSRFToken()
-        .catch(() => {})
+        .catch(() => null)
         .then(refreshPreview);
     }
   }
