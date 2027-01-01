@@ -727,7 +727,7 @@
           .map(key => `${labels[key]}: ${currentFields[key] || 'Unassigned'}`)
           .join('; ');
         const receiptUnconfirmed = result.receiptRecorded !== true;
-        const requiresReview = !!conflicts || receiptUnconfirmed;
+        const requiresReview = Boolean(conflicts) || receiptUnconfirmed;
         const saved = `${result.duplicate ? 'Reply already saved.' : 'Reply saved.'} ${emailMessage}${conflicts ? ` Current saved values: ${conflicts}. Your field draft is retained. Reload and review before saving.` : ''}${receiptUnconfirmed ? ' Email receipt is not confirmed; reload current ticket before further changes.' : ''}`;
         AdminShared.showToast(
           saved,
