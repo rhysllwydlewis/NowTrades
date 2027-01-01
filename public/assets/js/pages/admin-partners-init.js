@@ -1226,6 +1226,7 @@
         tab('partners'),
         tab('cashouts', () => window.AdminCashouts?.start()),
         tab('report', () => window.AdminCampaignReport?.start()),
+        tab('review', () => window.AdminPartnerWorkbench?.start()),
       ],
       activeClass: 'admin-tab--active',
       initial: 'partners',

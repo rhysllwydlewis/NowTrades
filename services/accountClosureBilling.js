@@ -51,14 +51,26 @@ function ownerView(row) {
 function createClosureBilling(db, getStripe) {
   async function savePending(row, reason) {
     // A slow or repeated attempt must never reopen a case another worker confirmed.
+    const previous = Date.parse(row.checkedAt);
+    const checkedAt = new Date(
+      Math.max(Date.now(), Number.isFinite(previous) ? previous + 1 : 0)
+    ).toISOString();
     await db.updateOne(
       CASES,
-      { id: row.id, state: 'pending' },
-      { $set: { reason, checkedAt: new Date().toISOString() } },
+      {
+        id: row.id,
+        state: 'pending',
+        checkedAt: Object.hasOwn(row, 'checkedAt') ? row.checkedAt : { $exists: false },
+      },
+      { $set: { reason, checkedAt } },
       STRICT
     );
-    const current = await db.findOne(CASES, { id: row.id }, STRICT);
-    if (!current) {
+    const current = await db.findOne(CASES, { id: row.id }, { ...STRICT, requireCurrent: true });
+    if (
+      !current ||
+      (current.state !== 'confirmed' &&
+        !(current.state === 'pending' && Date.parse(current.checkedAt) >= Date.parse(checkedAt)))
+    ) {
       throw unavailable();
     }
     return current;
@@ -170,20 +182,16 @@ function createClosureBilling(db, getStripe) {
       fields.canceledAt = now;
     }
     const changed = await db.updateOne('subscriptions', filter, { $set: fields }, STRICT);
-    if (
-      !changed &&
-      !(await db.findOne('subscriptions', { ...filter, status, plan: 'free' }, STRICT))
-    ) {
-      return false;
-    }
-    return true;
+    return Boolean(
+      changed || (await db.findOne('subscriptions', { ...filter, status, plan: 'free' }, STRICT))
+    );
   }
 
   async function reconcile(row, cancelIfOpen = false) {
     if (row.state === 'confirmed') {
       return row;
     }
-    let result;
+    let result = null;
     try {
       result = await providerState(row, cancelIfOpen);
     } catch {
@@ -243,7 +251,7 @@ function createClosureBilling(db, getStripe) {
   }
 
   async function journalAccount(userId, roleChange) {
-    let subscriptions;
+    let subscriptions = null;
     const cases = [];
     try {
       if (!present(userId)) {
@@ -379,7 +387,7 @@ function createClosureBilling(db, getStripe) {
     const rows = await db.findWithOptions(
       CASES,
       { state: 'pending' },
-      { ...STRICT, sort: { requestedAt: 1, id: 1 }, skip, limit: 51 }
+      { ...STRICT, requireCurrent: true, sort: { requestedAt: 1, id: 1 }, skip, limit: 51 }
     );
     return { cases: rows.slice(0, 50).map(ownerView), more: rows.length > 50 };
   }

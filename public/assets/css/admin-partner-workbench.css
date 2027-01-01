@@ -1,0 +1,22 @@
+.partner-review-panel { margin: 0 1.5rem 1.5rem; }
+.partner-review-toolbar, .partner-review-paging, .partner-review-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .75rem;
+}
+.partner-review-toolbar label { display: grid; gap: .25rem; min-width: 0; }
+.partner-review-toolbar select, .partner-review-case textarea, .partner-review-case select {
+  max-width: 100%; min-height: 44px; padding: .5rem; border: 1px solid #a8b2bf; border-radius: 8px;
+}
+.partner-review-paging { justify-content: flex-end; margin-top: .75rem; }
+.partner-review-panel button { min-height: 44px; }
+.partner-review-case { margin-top: 1rem; }
+.partner-review-case p, .partner-review-panel td { overflow-wrap: anywhere; }
+.partner-review-message { white-space: pre-wrap; }
+.partner-review-case label { display: block; font-weight: 600; margin-top: .75rem; }
+.partner-review-case textarea { width: 100%; resize: vertical; min-height: 96px; }
+.partner-review-actions { margin-top: .75rem; }
+.partner-review-panel [hidden] { display: none !important; }
+@media (max-width: 600px) {
+  .partner-review-panel { margin-inline: .75rem; }
+  .partner-review-toolbar label { flex: 1 1 135px; }
+  .partner-review-toolbar select { width: 100%; }
+}
