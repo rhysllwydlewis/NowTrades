@@ -637,6 +637,24 @@ describe('getRecentRuns', () => {
     expect(runs.length).toBe(0);
   });
 
+  it('propagates unavailable reads for the admin display without treating them as an empty history', async () => {
+    dbUnified.findWithOptions.mockRejectedValueOnce(new Error('DB unavailable'));
+
+    await expect(getRecentRuns(10, { requireCurrent: true })).rejects.toThrow('DB unavailable');
+    expect(dbUnified.findWithOptions).toHaveBeenCalledWith(
+      'system_checks',
+      {},
+      {
+        sort: { startedAt: -1 },
+        limit: 10,
+        requireCurrent: true,
+        throwOnError: true,
+      }
+    );
+    dbUnified.findWithOptions.mockResolvedValueOnce([]);
+    await expect(getRecentRuns(10, { requireCurrent: true })).resolves.toEqual([]);
+  });
+
   it('passes correct sort and limit to findWithOptions', async () => {
     dbUnified.findWithOptions.mockResolvedValueOnce([]);
 

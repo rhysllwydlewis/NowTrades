@@ -5,7 +5,6 @@
 'use strict';
 (function () {
   const AUTH_REDIRECT_PATTERN = /(?:\/login|\/sign-?in|\/auth(?:\/|\?|$)|login\?|signin\?)/i;
-  const TAB_STORAGE_KEY = 'eventflow-admin-debug-tab';
   const EMPTY_GROUP_MESSAGES = Object.freeze({
     attention: 'No failed checks or unexpected warnings.',
     protected: 'No expected authentication gates.',
@@ -31,28 +30,6 @@
     return (
       /^Auth redirect\b/i.test(warningEvidence) && AUTH_REDIRECT_PATTERN.test(redirectEvidence)
     );
-  }
-
-  function readStoredTab() {
-    try {
-      return window.sessionStorage.getItem(TAB_STORAGE_KEY);
-    } catch {
-      return null;
-    }
-  }
-
-  function persistSelectedTab(target) {
-    try {
-      window.sessionStorage.setItem(TAB_STORAGE_KEY, target);
-    } catch {
-      // Storage can be unavailable in privacy-restricted browser contexts.
-    }
-
-    try {
-      window.history.replaceState(null, '', `#${target.replace(/^tab-/, '')}`);
-    } catch {
-      // Hash persistence is a progressive enhancement; tab switching still works without it.
-    }
   }
 
   function classifyRow(row) {
@@ -301,49 +278,9 @@
       return;
     }
     tabs.classList.add('sc-tabs--mobile-enhanced');
-    const buttons = Array.from(tabs.querySelectorAll('.sc-tab-btn'));
-
-    buttons.forEach((button, index) => {
-      button.addEventListener('click', () => {
-        button.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-        const target = button.getAttribute('aria-controls');
-        if (target) {
-          persistSelectedTab(target);
-        }
-      });
-      button.addEventListener('keydown', event => {
-        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
-          return;
-        }
-        event.preventDefault();
-        let nextIndex = index;
-        if (event.key === 'ArrowLeft') {
-          nextIndex = Math.max(0, index - 1);
-        }
-        if (event.key === 'ArrowRight') {
-          nextIndex = Math.min(buttons.length - 1, index + 1);
-        }
-        if (event.key === 'Home') {
-          nextIndex = 0;
-        }
-        if (event.key === 'End') {
-          nextIndex = buttons.length - 1;
-        }
-        buttons[nextIndex].focus();
-        buttons[nextIndex].click();
-      });
-    });
-
-    const hashTarget = window.location.hash ? `tab-${window.location.hash.slice(1)}` : null;
-    const storedTarget = readStoredTab();
-    const targetId = hashTarget && document.getElementById(hashTarget) ? hashTarget : storedTarget;
-    const selected = targetId
-      ? buttons.find(button => button.getAttribute('aria-controls') === targetId)
-      : buttons.find(button => button.getAttribute('aria-selected') === 'true');
-    if (selected && selected.getAttribute('aria-selected') !== 'true') {
-      selected.click();
-    } else if (selected) {
-      selected.scrollIntoView({ block: 'nearest', inline: 'center' });
+    const selected = tabs.querySelector('.sc-tab-btn[aria-selected="true"]');
+    if (selected) {
+      selected.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'center' });
     }
   }
 

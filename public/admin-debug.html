@@ -52,17 +52,18 @@
       </div>
       <div class="header-actions">
         <span id="sc-run-status" aria-live="polite" aria-atomic="true"></span>
-        <button id="sc-copy-btn" class="ef-cta btn btn-secondary btn-sm" type="button" aria-label="Copy latest run as JSON" style="display:none;" title="Copy latest run as JSON">
+        <button id="sc-copy-btn" class="ef-cta btn btn-secondary btn-sm" type="button" aria-label="Copy latest run as JSON" style="display:none;" title="Copy latest run as JSON" disabled>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
           Copy JSON
         </button>
-        <button id="sc-rerun-failed-btn" class="ef-cta btn btn-secondary btn-sm" type="button" aria-label="Re-run failed checks only" style="display:none;" title="Re-run failed checks only">
+        <button id="sc-view-failures-btn" class="ef-cta btn btn-secondary btn-sm" type="button" style="display:none;" disabled>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 .49-3.5"></path></svg>
-          Re-run Failed
+          View failures
         </button>
+        <button id="sc-refresh-btn" class="ef-cta btn btn-secondary btn-sm" type="button">Refresh results</button>
         <button id="sc-run-btn" class="ef-cta sc-run-btn" type="button" aria-label="Run all system checks now">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          Run Now
+          Run all checks
         </button>
       </div>
     </div>
@@ -70,14 +71,16 @@
 
   <div class="container">
 
+    <p id="sc-data-status" class="small" role="status" aria-live="polite"></p>
+
     <!-- Tab Navigation -->
     <nav class="sc-tabs" role="tablist" aria-label="Debug sections">
-      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="true"  aria-controls="tab-overview"  id="tab-btn-overview"  type="button">Overview</button>
-      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="false" aria-controls="tab-coverage"  id="tab-btn-coverage"  type="button">Coverage</button>
-      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="false" aria-controls="tab-history"   id="tab-btn-history"   type="button">History</button>
-      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="false" aria-controls="tab-background-jobs" id="tab-btn-background-jobs" type="button">Background Jobs</button>
-      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="false" aria-controls="tab-webhooks"  id="tab-btn-webhooks"  type="button">Webhooks</button>
-      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="false" aria-controls="tab-acct-tools" id="tab-btn-acct-tools" type="button">Account Tools</button>
+      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="true" tabindex="0" aria-controls="tab-overview"  id="tab-btn-overview"  type="button">Overview</button>
+      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-coverage"  id="tab-btn-coverage"  type="button">Coverage</button>
+      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-history"   id="tab-btn-history"   type="button">History</button>
+      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-background-jobs" id="tab-btn-background-jobs" type="button">Background Jobs</button>
+      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-webhooks"  id="tab-btn-webhooks"  type="button">Webhooks</button>
+      <button class="ef-cta sc-tab-btn" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-acct-tools" id="tab-btn-acct-tools" type="button">Account Tools</button>
     </nav>
 
     <!-- ── Tab: Overview ──────────────────────────────────────────── -->
@@ -112,7 +115,7 @@
     </div><!-- /#tab-overview -->
 
     <!-- ── Tab: Coverage ──────────────────────────────────────────── -->
-    <div id="tab-coverage" class="sc-tab-panel" role="tabpanel" aria-labelledby="tab-btn-coverage">
+    <div id="tab-coverage" class="sc-tab-panel" role="tabpanel" hidden aria-labelledby="tab-btn-coverage">
 
       <p class="small" style="margin-bottom:1rem;color:var(--color-text-muted,#566176);">
         All pages and API endpoints monitored by the system-check runner. Status reflects the most recent run.
@@ -138,7 +141,7 @@
     </div><!-- /#tab-coverage -->
 
     <!-- ── Tab: History ───────────────────────────────────────────── -->
-    <div id="tab-history" class="sc-tab-panel" role="tabpanel" aria-labelledby="tab-btn-history" style="margin-bottom:3rem;">
+    <div id="tab-history" class="sc-tab-panel" role="tabpanel" hidden aria-labelledby="tab-btn-history" style="margin-bottom:3rem;">
       <div class="card" style="overflow-x:auto;">
         <table class="sc-history-table" aria-label="System check run history">
           <thead>
@@ -160,7 +163,7 @@
     </div><!-- /#tab-history -->
 
     <!-- ── Tab: Background Jobs ───────────────────────────────────── -->
-    <div id="tab-background-jobs" class="sc-tab-panel" role="tabpanel" aria-labelledby="tab-btn-background-jobs" style="margin-bottom:3rem;">
+    <div id="tab-background-jobs" class="sc-tab-panel" role="tabpanel" hidden aria-labelledby="tab-btn-background-jobs" style="margin-bottom:3rem;">
       <div class="sc-info-banner sc-info-banner--disabled" role="note">
         Read-only operational view. Jobs with partial or configuration-only telemetry are labelled clearly; no task can be executed from this tab.
       </div>
@@ -183,7 +186,7 @@
     </div><!-- /#tab-background-jobs -->
 
     <!-- ── Tab: Webhooks ─────────────────────────────────────────────── -->
-    <div id="tab-webhooks" class="sc-tab-panel" role="tabpanel" aria-labelledby="tab-btn-webhooks" style="margin-bottom:3rem;">
+    <div id="tab-webhooks" class="sc-tab-panel" role="tabpanel" hidden aria-labelledby="tab-btn-webhooks" style="margin-bottom:3rem;">
 
       <p class="small" style="margin-bottom:1rem;color:var(--color-text-muted,#566176);">
         Test all configured webhook integrations from one place. Sends a synthetic probe
@@ -220,7 +223,7 @@
     </div><!-- /#tab-webhooks -->
 
     <!-- ── Tab: Account Tools ────────────────────────────────────────── -->
-    <div id="tab-acct-tools" class="sc-tab-panel" role="tabpanel" aria-labelledby="tab-btn-acct-tools" style="margin-bottom:3rem;">
+    <div id="tab-acct-tools" class="sc-tab-panel" role="tabpanel" hidden aria-labelledby="tab-btn-acct-tools" style="margin-bottom:3rem;">
 
       <!-- Status banner (filled by JS on load) -->
       <div id="sc-acct-status" aria-live="polite" aria-atomic="true" style="margin-bottom:1.5rem;"></div>
@@ -316,7 +319,7 @@
   </div><!-- /.container -->
 </main>
 
-<script src="/assets/js/pages/admin-debug.js?v=157142f27eb7" defer></script>
-<script src="/assets/js/pages/admin-debug-background-jobs.js?v=a15d1c9a7c37" defer></script>
+<script src="/assets/js/pages/admin-debug.js?v=8b9187991cda" defer></script>
+<script src="/assets/js/pages/admin-debug-background-jobs.js?v=178c4ff4a317" defer></script>
 </body>
 </html>

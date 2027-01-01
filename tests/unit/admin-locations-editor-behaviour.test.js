@@ -209,8 +209,12 @@ describe('saving', () => {
     expect(value.csrf).toBe('csrf-token');
   });
 
-  it('sends nothing but seo and content, so the workflow cannot move', () => {
-    expect(outcome('savesOnlyEditorialFields').keys).toEqual(['content', 'seo']);
+  it('sends only editorial fields and a reviewed revision, so workflow cannot move', () => {
+    expect(outcome('savesOnlyEditorialFields').keys).toEqual([
+      'content',
+      'expectedUpdatedAt',
+      'seo',
+    ]);
   });
 
   it('sends the rows in the order the editor arranged them', () => {

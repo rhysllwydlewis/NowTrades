@@ -198,6 +198,7 @@ function describeCity(city, data) {
     indexable: model.indexable,
     publishedAt: page.publishedAt,
     lastReviewedAt: page.lastReviewedAt,
+    updatedAt: page.updatedAt,
     reviewedBy: page.reviewedBy,
     seo: page.seo,
     content: page.content,
@@ -465,6 +466,169 @@ router.get('/:slug/preview', apiLimiter, async (req, res) => {
   }
 });
 
+const currentLocationRead = { requireCurrent: true, throwOnError: true };
+const LOCATION_EDIT_CONFLICT =
+  'This location changed since you reviewed it. Your draft is still here. Copy your changes before refreshing and reviewing the latest page.';
+
+/** Validate the reviewed version without changing the existing page. */
+function locationRevisionProblem(body, current, editor) {
+  const reviewed = Object.hasOwn(body, 'expectedUpdatedAt');
+  if ((body.seo !== undefined || body.content !== undefined) && !reviewed) {
+    return {
+      status: 428,
+      error: `Refresh this ${editor} before saving. Copy any unsaved changes first.`,
+    };
+  }
+  if (reviewed && body.expectedUpdatedAt !== current.updatedAt) {
+    return { status: 409, error: LOCATION_EDIT_CONFLICT };
+  }
+  return null;
+}
+
+function editorialField(input, field, fallback, clean) {
+  return input && input[field] !== undefined ? clean(input[field]) : fallback;
+}
+
+function editorialSeo(input, current) {
+  return {
+    title: editorialField(input, 'title', current.title, value => cleanText(value, 70)),
+    metaDescription: editorialField(input, 'metaDescription', current.metaDescription, value =>
+      cleanText(value, 160)
+    ),
+  };
+}
+
+function editorialContent(input, current) {
+  return {
+    intro: editorialField(input, 'intro', current.intro, value =>
+      cleanText(value, LIMITS.introMaxLength)
+    ),
+    planningSections: editorialField(
+      input,
+      'planningSections',
+      current.planningSections,
+      cleanSections
+    ),
+    faqs: editorialField(input, 'faqs', current.faqs, cleanFaqs),
+  };
+}
+
+function cityHeroContent(input, current) {
+  return {
+    heroSource: editorialField(
+      input,
+      'heroSource',
+      current.heroSource || HERO_SOURCES.auto,
+      value => value
+    ),
+    heroImageUrl: editorialField(input, 'heroImageUrl', current.heroImageUrl, value =>
+      cleanWebUrl(value, 500)
+    ),
+    heroImageAlt: editorialField(
+      input,
+      'heroImageAlt',
+      current.heroImageAlt,
+      value => cleanText(value, 200) || null
+    ),
+    heroImageCredit: editorialField(
+      input,
+      'heroImageCredit',
+      current.heroImageCredit,
+      value => cleanText(value, LIMITS.heroCreditMaxLength) || null
+    ),
+    heroImageSourceUrl: editorialField(
+      input,
+      'heroImageSourceUrl',
+      current.heroImageSourceUrl,
+      value => cleanWebUrl(value, LIMITS.heroSourceUrlMaxLength)
+    ),
+  };
+}
+
+/** A successful edit always advances the reviewed revision, including same-ms saves. */
+function nextLocationRevision(current) {
+  const previousTime = Date.parse(current.updatedAt);
+  return new Date(
+    Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)
+  ).toISOString();
+}
+
+function buildEditorialUpdate(body, current, user, includeHero) {
+  const now = nextLocationRevision(current);
+  const next = {
+    status: body.status !== undefined ? body.status : current.status,
+    // An admin save takes ownership; it must not silently become an auto-publish decision.
+    managedBy: 'admin',
+    indexingRequested:
+      body.indexingRequested !== undefined
+        ? body.indexingRequested === true
+        : current.indexingRequested,
+    seo: editorialSeo(body.seo, current.seo),
+    content: {
+      ...(includeHero ? cityHeroContent(body.content, current.content) : {}),
+      ...editorialContent(body.content, current.content),
+    },
+    lastReviewedAt: current.lastReviewedAt,
+    reviewedBy: current.reviewedBy,
+    publishedAt: current.publishedAt,
+    updatedAt: now,
+  };
+  // Reviewing is explicit, not a side effect of a content edit.
+  if (body.markReviewed === true) {
+    next.lastReviewedAt = now;
+    next.reviewedBy = (user && (user.email || user.id)) || 'admin';
+  }
+  if (next.status === PUBLICATION_STATES.published && !next.publishedAt) {
+    next.publishedAt = now;
+  }
+  if (next.status !== PUBLICATION_STATES.published) {
+    next.publishedAt = null;
+  }
+  return next;
+}
+
+/** Compare-and-set an existing page or conditionally create a new one, then confirm the revision. */
+async function saveLocationRevision(collection, filter, existing, next, fallbackId, unconfirmed) {
+  if (existing) {
+    const revision = Object.hasOwn(existing, 'updatedAt') ? existing.updatedAt : { $exists: false };
+    const changed = await dbUnified.updateOne(
+      collection,
+      { ...filter, updatedAt: revision },
+      next,
+      currentLocationRead
+    );
+    if (!changed) {
+      return { error: LOCATION_EDIT_CONFLICT };
+    }
+  } else {
+    const receipt = await dbUnified.insertIfAbsent(collection, filter, {
+      id: dbUnified.uid ? dbUnified.uid() : fallbackId,
+      createdAt: next.updatedAt,
+      ...next,
+    });
+    if (receipt?.inserted !== true) {
+      return { error: LOCATION_EDIT_CONFLICT };
+    }
+  }
+  const confirmed = await dbUnified.findOne(collection, filter, currentLocationRead);
+  if (!confirmed || confirmed.updatedAt !== next.updatedAt) {
+    return { error: unconfirmed };
+  }
+  return { confirmed };
+}
+
+async function parentAllowsPromotion(city, status) {
+  if (status !== PUBLICATION_STATES.pilot && status !== PUBLICATION_STATES.published) {
+    return true;
+  }
+  const parent = await dbUnified.findOne(
+    COLLECTIONS.locationPages,
+    { locationSlug: city.slug },
+    currentLocationRead
+  );
+  return locationPages.isPubliclyVisible(locationPages.normalisePageRecord(city, parent));
+}
+
 /**
  * PATCH /api/v1/admin/locations/:slug
  * Update editorial content, publication state and the indexing request.
@@ -495,94 +659,27 @@ router.patch('/:slug', writeLimiter, csrfProtection, async (req, res) => {
       });
     }
 
-    const records = await locationPages.loadPageRecords(dbUnified);
-    const existing = records.get(city.slug) || null;
+    const collection = COLLECTIONS.locationPages;
+    const filter = { locationSlug: city.slug };
+    const existing = await dbUnified.findOne(collection, filter, currentLocationRead);
     const current = locationPages.normalisePageRecord(city, existing);
-    const now = new Date().toISOString();
-
-    const next = {
-      locationSlug: city.slug,
-      status: body.status !== undefined ? body.status : current.status,
-      // Any save through this endpoint is a human decision, so the city stops
-      // being eligible for the auto-publish job from this point on, even if
-      // it was published automatically before, and even if this save only
-      // touches unrelated fields.
-      managedBy: 'admin',
-      indexingRequested:
-        body.indexingRequested !== undefined
-          ? body.indexingRequested === true
-          : current.indexingRequested,
-      seo: {
-        title:
-          body.seo && body.seo.title !== undefined
-            ? cleanText(body.seo.title, 70)
-            : current.seo.title,
-        metaDescription:
-          body.seo && body.seo.metaDescription !== undefined
-            ? cleanText(body.seo.metaDescription, 160)
-            : current.seo.metaDescription,
-      },
-      content: {
-        heroSource:
-          body.content && body.content.heroSource !== undefined
-            ? body.content.heroSource
-            : current.content.heroSource || HERO_SOURCES.auto,
-        heroImageUrl:
-          body.content && body.content.heroImageUrl !== undefined
-            ? cleanWebUrl(body.content.heroImageUrl, 500)
-            : current.content.heroImageUrl,
-        heroImageAlt:
-          body.content && body.content.heroImageAlt !== undefined
-            ? cleanText(body.content.heroImageAlt, 200) || null
-            : current.content.heroImageAlt,
-        heroImageCredit:
-          body.content && body.content.heroImageCredit !== undefined
-            ? cleanText(body.content.heroImageCredit, LIMITS.heroCreditMaxLength) || null
-            : current.content.heroImageCredit,
-        heroImageSourceUrl:
-          body.content && body.content.heroImageSourceUrl !== undefined
-            ? cleanWebUrl(body.content.heroImageSourceUrl, LIMITS.heroSourceUrlMaxLength)
-            : current.content.heroImageSourceUrl,
-        intro:
-          body.content && body.content.intro !== undefined
-            ? cleanText(body.content.intro, LIMITS.introMaxLength)
-            : current.content.intro,
-        planningSections:
-          body.content && body.content.planningSections !== undefined
-            ? cleanSections(body.content.planningSections)
-            : current.content.planningSections,
-        faqs:
-          body.content && body.content.faqs !== undefined
-            ? cleanFaqs(body.content.faqs)
-            : current.content.faqs,
-      },
-      lastReviewedAt: current.lastReviewedAt,
-      reviewedBy: current.reviewedBy,
-      publishedAt: current.publishedAt,
-      updatedAt: now,
-    };
-
-    // Marking a page reviewed is an explicit act by a named person, never a
-    // side effect of saving a typo fix.
-    if (body.markReviewed === true) {
-      next.lastReviewedAt = now;
-      next.reviewedBy = (req.user && (req.user.email || req.user.id)) || 'admin';
+    const revisionProblem = locationRevisionProblem(body, current, 'editor');
+    if (revisionProblem) {
+      return res
+        .status(revisionProblem.status)
+        .json({ success: false, error: revisionProblem.error });
     }
-    if (next.status === PUBLICATION_STATES.published && !next.publishedAt) {
-      next.publishedAt = now;
-    }
-    if (next.status !== PUBLICATION_STATES.published) {
-      next.publishedAt = null;
-    }
-
-    if (existing) {
-      await dbUnified.updateOne(COLLECTIONS.locationPages, { locationSlug: city.slug }, next);
-    } else {
-      await dbUnified.insertOne(COLLECTIONS.locationPages, {
-        id: dbUnified.uid ? dbUnified.uid() : `locpage_${city.slug}`,
-        createdAt: now,
-        ...next,
-      });
+    const next = { ...filter, ...buildEditorialUpdate(body, current, req.user, true) };
+    const { confirmed, error } = await saveLocationRevision(
+      collection,
+      filter,
+      existing,
+      next,
+      `locpage_${city.slug}`,
+      'The save could not be confirmed against the latest page. Your draft is still here. Copy it before refreshing.'
+    );
+    if (error) {
+      return res.status(409).json({ success: false, error });
     }
 
     // The public pages hold a short read cache; an editor must see their own
@@ -599,6 +696,7 @@ router.patch('/:slug', writeLimiter, csrfProtection, async (req, res) => {
     });
 
     const data = await loadGateInputs();
+    data.records.set(city.slug, confirmed);
     return res.json({ success: true, data: describeCity(city, data) });
   } catch (error) {
     logger.error('Could not update a location page:', error);
@@ -655,6 +753,16 @@ function describeCategory(city, category, data) {
     nearbyCities: nearby,
   });
 
+  const parentPage = locationPages.normalisePageRecord(city, data.records.get(city.slug));
+  const parentVisible = locationPages.isPubliclyVisible(parentPage);
+  const publicReachable = parentVisible && locationCategoryPages.isPubliclyVisible(page);
+  const gate = parentVisible
+    ? model.gate
+    : {
+        ...model.gate,
+        passes: false,
+        blockers: [...model.gate.blockers, 'Parent location page is not public'],
+      };
   return {
     citySlug: city.slug,
     categorySlug: category.slug,
@@ -663,16 +771,20 @@ function describeCategory(city, category, data) {
     managedBy: page.managedBy,
     needsReview: page.managedBy === 'automation' && !page.lastReviewedAt,
     indexingRequested: page.indexingRequested,
-    indexable: model.indexable,
+    indexable: parentVisible && model.indexable,
+    parentVisible,
+    publicReachable,
+    parentStatus: parentPage.status,
     publishedAt: page.publishedAt,
     lastReviewedAt: page.lastReviewedAt,
+    updatedAt: page.updatedAt,
     reviewedBy: page.reviewedBy,
     seo: page.seo,
     content: page.content,
     automaticIntro:
       !page.content.intro && model.page.content.intro ? model.page.content.intro : null,
     metadata: model.metadata,
-    gate: model.gate,
+    gate,
     supplierCount: model.rankedSuppliers.length,
     // How many of the counted suppliers are unclaimed Supplier Bot listings —
     // real businesses shown with a disclosure badge, not yet claimed. An
@@ -862,7 +974,8 @@ router.get('/:slug/categories/:categorySlug/preview', apiLimiter, async (req, re
     const banner = `<div class="efl-preview-banner" role="status">
       <strong>Admin preview</strong>
       <span>This page is currently <em>${locationRoutes.escapeHtml(categoryPage.status)}</em>. ${
-        locationCategoryPages.isPubliclyVisible(categoryPage)
+        locationCategoryPages.isPubliclyVisible(categoryPage) &&
+        locationPages.isPubliclyVisible(cityPage)
           ? 'It is publicly reachable.'
           : 'It is not reachable by the public — only admins can see this.'
       } Nothing here is indexable.</span>
@@ -914,73 +1027,36 @@ router.patch('/:slug/categories/:categorySlug', writeLimiter, csrfProtection, as
     }
 
     const key = locationCategoryPages.categoryPageKey(city.slug, category.slug);
-    const records = await locationCategoryPages.loadCategoryPageRecords(dbUnified);
-    const existing = records.get(key) || null;
+    const collection = COLLECTIONS.locationCategoryPages;
+    const filter = { locationSlug: city.slug, categorySlug: category.slug };
+    const existing = await dbUnified.findOne(collection, filter, currentLocationRead);
     const current = locationCategoryPages.normaliseCategoryPageRecord(city, category, existing);
-    const now = new Date().toISOString();
-
-    const next = {
-      locationSlug: city.slug,
-      categorySlug: category.slug,
-      status: body.status !== undefined ? body.status : current.status,
-      managedBy: 'admin',
-      indexingRequested:
-        body.indexingRequested !== undefined
-          ? body.indexingRequested === true
-          : current.indexingRequested,
-      seo: {
-        title:
-          body.seo && body.seo.title !== undefined
-            ? cleanText(body.seo.title, 70)
-            : current.seo.title,
-        metaDescription:
-          body.seo && body.seo.metaDescription !== undefined
-            ? cleanText(body.seo.metaDescription, 160)
-            : current.seo.metaDescription,
-      },
-      content: {
-        intro:
-          body.content && body.content.intro !== undefined
-            ? cleanText(body.content.intro, LIMITS.introMaxLength)
-            : current.content.intro,
-        planningSections:
-          body.content && body.content.planningSections !== undefined
-            ? cleanSections(body.content.planningSections)
-            : current.content.planningSections,
-        faqs:
-          body.content && body.content.faqs !== undefined
-            ? cleanFaqs(body.content.faqs)
-            : current.content.faqs,
-      },
-      lastReviewedAt: current.lastReviewedAt,
-      reviewedBy: current.reviewedBy,
-      publishedAt: current.publishedAt,
-      updatedAt: now,
-    };
-
-    if (body.markReviewed === true) {
-      next.lastReviewedAt = now;
-      next.reviewedBy = (req.user && (req.user.email || req.user.id)) || 'admin';
+    const revisionProblem = locationRevisionProblem(body, current, 'trade-page editor');
+    if (revisionProblem) {
+      return res
+        .status(revisionProblem.status)
+        .json({ success: false, error: revisionProblem.error });
     }
-    if (next.status === PUBLICATION_STATES.published && !next.publishedAt) {
-      next.publishedAt = now;
+    if (!(await parentAllowsPromotion(city, body.status))) {
+      return res
+        .status(409)
+        .json({
+          success: false,
+          error:
+            'Make the parent location page public before publishing or piloting this trade page.',
+        });
     }
-    if (next.status !== PUBLICATION_STATES.published) {
-      next.publishedAt = null;
-    }
-
-    if (existing) {
-      await dbUnified.updateOne(
-        COLLECTIONS.locationCategoryPages,
-        { locationSlug: city.slug, categorySlug: category.slug },
-        next
-      );
-    } else {
-      await dbUnified.insertOne(COLLECTIONS.locationCategoryPages, {
-        id: dbUnified.uid ? dbUnified.uid() : `loccatpage_${key}`,
-        createdAt: now,
-        ...next,
-      });
+    const next = { ...filter, ...buildEditorialUpdate(body, current, req.user, false) };
+    const { confirmed, error } = await saveLocationRevision(
+      collection,
+      filter,
+      existing,
+      next,
+      `loccatpage_${key}`,
+      'The trade page save could not be confirmed. Your draft is still here.'
+    );
+    if (error) {
+      return res.status(409).json({ success: false, error });
     }
 
     if (locationRoutes && typeof locationRoutes.resetLocationDataCache === 'function') {
@@ -1001,6 +1077,7 @@ router.patch('/:slug/categories/:categorySlug', writeLimiter, csrfProtection, as
     );
 
     const data = await loadCategoryGateInputs();
+    data.categoryRecords.set(key, confirmed);
     return res.json({ success: true, data: describeCategory(city, category, data) });
   } catch (error) {
     logger.error('Could not update a city category page:', error);

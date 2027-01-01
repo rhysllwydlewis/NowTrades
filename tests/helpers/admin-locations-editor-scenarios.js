@@ -38,6 +38,7 @@ function record(overrides = {}) {
     indexingRequested: false,
     indexable: false,
     lastReviewedAt: null,
+    updatedAt: null,
     reviewedBy: null,
     supplierCount: 8,
     categoryCount: 4,
@@ -125,7 +126,13 @@ async function boot(options = {}) {
       };
     }
     if (init.method === 'PATCH') {
-      return { ok: true, json: async () => ({ success: true, data: item }) };
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          data: { ...item, updatedAt: '2027-01-01T00:00:00.000Z' },
+        }),
+      };
     }
     return { ok: true, json: async () => ({ success: true, data: item }) };
   };

@@ -48,7 +48,7 @@ router.get('/system-checks', apiLimiter, authRequired, roleRequired('admin'), as
     const rawLimit = parseInt(req.query.limit, 10);
     const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 30;
 
-    const runs = await getRecentRuns(limit);
+    const runs = await getRecentRuns(limit, { requireCurrent: true });
     return res.json({ runs, count: runs.length });
   } catch (err) {
     logger.error('GET /api/admin/system-checks error:', err.message);
