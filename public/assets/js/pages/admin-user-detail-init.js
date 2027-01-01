@@ -236,7 +236,7 @@
         <div class="ud-info-grid">
           <div class="ud-info-item"><div class="ud-info-label">Email</div><div class="ud-info-value">${esc(user.email || '—')}</div></div>
           <div class="ud-info-item"><div class="ud-info-label">Marketing opt-in</div><div class="ud-info-value">${user.marketingOptIn ? 'Yes' : 'No'}</div></div>
-          <div class="ud-info-item"><div class="ud-info-label">Subscription</div><div class="ud-info-value">${esc((user.subscription && user.subscription.tier) || 'free')} / ${esc((user.subscription && user.subscription.status) || 'active')}</div></div>
+          <div class="ud-info-item"><div class="ud-info-label">Subscription</div><div class="ud-info-value">${esc(user.subscription?.tier || 'free')} / ${esc(user.subscription?.status || 'active')}</div></div>
         </div>
         ${
           issues.length
