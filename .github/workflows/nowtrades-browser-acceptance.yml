@@ -241,6 +241,8 @@ jobs:
           tests/integration/announcements-routes.test.js
           tests/unit/notification-service-category-retention.test.js
           tests/unit/notifications-route-category-filter.test.js
+      - name: Verify explicit policy review check receipts
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/content-review-run-receipt.test.js tests/unit/content-review-tasks.test.js
       - name: Verify staff reset issuance and provider receipts
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/admin-password-reset-receipt.test.js
       - name: Verify independent moderation policy and held queue
