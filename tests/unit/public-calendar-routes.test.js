@@ -469,13 +469,11 @@ describe('PUT /api/public-calendar/events/:id — ownership', () => {
     });
     dbUnified.updateOne.mockResolvedValueOnce(false);
     const res = await withAuth(
-      request(app)
-        .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({
-          title: 'New show',
-          startDate: SAMPLE_EVENT.startDate,
-          expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
-        }),
+      request(app).put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`).send({
+        title: 'New show',
+        startDate: SAMPLE_EVENT.startDate,
+        expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+      }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(409);
@@ -964,13 +962,11 @@ describe('PUT /api/public-calendar/events/:id — updatedByUserId', () => {
 
   it('response includes updatedByUserId matching the caller', async () => {
     const res = await withAuth(
-      request(app)
-        .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({
-          title: 'New Title',
-          startDate: SAMPLE_EVENT.startDate,
-          expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
-        }),
+      request(app).put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`).send({
+        title: 'New Title',
+        startDate: SAMPLE_EVENT.startDate,
+        expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+      }),
       PUBLISHER_SUPPLIER_USER
     );
     expect(res.status).toBe(200);
@@ -979,13 +975,11 @@ describe('PUT /api/public-calendar/events/:id — updatedByUserId', () => {
 
   it('admin update also records updatedByUserId', async () => {
     const res = await withAuth(
-      request(app)
-        .put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`)
-        .send({
-          title: 'Admin Title',
-          startDate: SAMPLE_EVENT.startDate,
-          expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
-        }),
+      request(app).put(`/api/public-calendar/events/${SAMPLE_EVENT.id}`).send({
+        title: 'Admin Title',
+        startDate: SAMPLE_EVENT.startDate,
+        expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+      }),
       ADMIN_USER
     );
     expect(res.status).toBe(200);
@@ -1374,5 +1368,206 @@ describe('Public calendar admin management surfaces', () => {
     expect(res.status).toBe(200);
     expect(res.body.reports[0].eventTitle).toBe(SAMPLE_EVENT.title);
     expect(res.body.reports[0].eventSlug).toMatch(/^spring-trade-show-/);
+  });
+});
+
+describe('calendar venue and ticket price receipts', () => {
+  const endpoint = `/api/public-calendar/events/${SAMPLE_EVENT.id}`;
+  const stale = {
+    ...SAMPLE_EVENT,
+    status: 'published',
+    venueName: 'New hall',
+    townCity: 'Swansea',
+    county: 'Swansea',
+    postcode: 'SA1 1AA',
+    location: 'Old hall, Cardiff',
+    priceType: 'paid',
+    ticketPrice: 38,
+  };
+  const edit = (app, changes) =>
+    withAuth(
+      request(app)
+        .put(endpoint)
+        .send({ ...changes, expectedUpdatedAt: SAMPLE_EVENT.updatedAt }),
+      ADMIN_USER
+    );
+
+  it('prefers current structured venue in list, detail, search and ICS even with a stale legacy value', async () => {
+    const app = buildApp();
+    setupReadMock({ events: [stale] });
+    const list = await request(app)
+      .get('/api/public-calendar/events')
+      .query({ includePast: true, location: 'Swansea' })
+      .expect(200);
+    expect(list.body.events[0].location).toBe('New hall, Swansea, Swansea, SA1 1AA');
+    const detail = await request(app).get(endpoint).expect(200);
+    expect(detail.body.event.location).toBe(list.body.events[0].location);
+    const old = await request(app)
+      .get('/api/public-calendar/events')
+      .query({ includePast: true, location: 'Cardiff' })
+      .expect(200);
+    expect(old.body.events).toHaveLength(0);
+    const ics = await request(app).get(`${endpoint}/ics`).expect(200);
+    expect(ics.text).toContain('LOCATION:New hall\\, Swansea\\, Swansea\\, SA1 1AA');
+    expect(ics.text).not.toContain('Cardiff');
+  });
+
+  it('persists a new derived location after a structured edit and clears it when the whole address is removed', async () => {
+    const app = buildApp();
+    setupReadMock({ events: [stale] });
+    const updated = await edit(app, {
+      venueName: 'Different hall',
+      townCity: 'Newport',
+      county: '',
+      postcode: 'NP1 1AA',
+    }).expect(200);
+    expect(dbUnified.updateOne.mock.calls.at(-1)[2].$set.location).toBe(
+      'Different hall, Newport, NP1 1AA'
+    );
+    expect(updated.body.event.location).toBe('Different hall, Newport, NP1 1AA');
+    setupReadMock({ events: [stale] });
+    const cleared = await edit(app, {
+      venueName: '',
+      addressLine1: '',
+      addressLine2: '',
+      townCity: '',
+      county: '',
+      postcode: '',
+    }).expect(200);
+    expect(dbUnified.updateOne.mock.calls.at(-1)[2].$set.location).toBe('');
+    expect(cleared.body.event.location).toBe('');
+  });
+
+  it('keeps free-text-only legacy locations until explicitly replaced', async () => {
+    const app = buildApp();
+    setupReadMock({ events: [SAMPLE_EVENT] });
+    const kept = await edit(app, {
+      title: 'Updated title',
+      venueName: '',
+      townCity: '',
+      county: '',
+      postcode: '',
+    }).expect(200);
+    expect(kept.body.event.location).toBe('Manchester');
+    expect(dbUnified.updateOne.mock.calls.at(-1)[2].$set).not.toHaveProperty('location');
+    setupReadMock({ events: [stale] });
+    const text = await edit(app, { location: 'New free text venue' }).expect(200);
+    expect(text.body.event.location).toBe('New free text venue');
+    expect(dbUnified.updateOne.mock.calls.at(-1)[2].$set).toMatchObject({
+      location: 'New free text venue',
+      venueName: '',
+      townCity: '',
+      county: '',
+      postcode: '',
+    });
+  });
+
+  it.each(['free', 'unknown'])(
+    'clears old paid prices on change to %s and suppresses stale legacy prices',
+    async type => {
+      const app = buildApp();
+      setupReadMock({ events: [stale] });
+      const result = await edit(app, { priceType: type, ticketPrice: '' }).expect(200);
+      expect(dbUnified.updateOne.mock.calls.at(-1)[2].$set).toMatchObject({
+        priceType: type,
+        ticketPrice: null,
+      });
+      expect(result.body.event.ticketPrice).toBeNull();
+      setupReadMock({ events: [{ ...stale, priceType: type }] });
+      expect((await request(app).get(endpoint).expect(200)).body.event.ticketPrice).toBeNull();
+    }
+  );
+
+  it.each([
+    ['free', 'paid'],
+    ['free', 'donation'],
+    ['unknown', 'paid'],
+    ['unknown', 'donation'],
+  ])(
+    'does not resurrect an omitted legacy price when changing %s to %s',
+    async (type, nextType) => {
+      const app = buildApp();
+      const legacy = { ...stale, priceType: type };
+      setupReadMock({ events: [legacy] });
+      const result = await edit(app, { priceType: nextType }).expect(200);
+      const changes = dbUnified.updateOne.mock.calls.at(-1)[2].$set;
+      expect(result.body.event.ticketPrice).toBeNull();
+      setupReadMock({ events: [{ ...legacy, ...changes }] });
+      expect((await request(app).get(endpoint).expect(200)).body.event.ticketPrice).toBeNull();
+      expect(changes.ticketPrice).toBeNull();
+    }
+  );
+
+  it('retains a valid existing price when changing between paid and donation without an amount', async () => {
+    const app = buildApp();
+    setupReadMock({ events: [stale] });
+    const result = await edit(app, { priceType: 'donation' }).expect(200);
+    const changes = dbUnified.updateOne.mock.calls.at(-1)[2].$set;
+    setupReadMock({ events: [{ ...stale, ...changes }] });
+    expect(result.body.event.ticketPrice).toBe(38);
+    expect((await request(app).get(endpoint).expect(200)).body.event.ticketPrice).toBe(38);
+  });
+
+  it.each([
+    [0, 0],
+    ['12.34', 12.34],
+    ['', null],
+    [null, null],
+  ])('stores paid price %p as %p, including explicit clear', async (price, stored) => {
+    const app = buildApp();
+    setupReadMock({ events: [stale] });
+    const result = await edit(app, { priceType: 'paid', ticketPrice: price }).expect(200);
+    expect(result.body.event.ticketPrice).toBe(stored);
+    expect(dbUnified.updateOne.mock.calls.at(-1)[2].$set.ticketPrice).toBe(stored);
+  });
+
+  it('rejects invalid paid amounts and retains the current price', async () => {
+    const app = buildApp();
+    setupReadMock({ events: [stale] });
+    await edit(app, { priceType: 'paid', ticketPrice: '-1' }).expect(400);
+  });
+});
+
+describe('calendar file revision and cancellation', () => {
+  it('keeps a stable legacy UID, increments revision with the confirmed update, and exports cancellation without scheduling delivery', async () => {
+    const app = buildApp();
+    const endpoint = `/api/public-calendar/events/${SAMPLE_EVENT.id}`;
+    setupReadMock({ events: [{ ...SAMPLE_EVENT, slug: 'fixture-legacy-slug' }] });
+    const prior = await request(app).get(`${endpoint}/ics`).expect(200);
+    expect(prior.text).toContain('STATUS:CONFIRMED');
+    expect(prior.text).toContain('SEQUENCE:0');
+    expect(prior.text).toContain('DTSTAMP:20260101T000000Z');
+    const changed = await withAuth(
+      request(app).put(endpoint).send({
+        status: 'cancelled',
+        expectedUpdatedAt: SAMPLE_EVENT.updatedAt,
+      }),
+      ADMIN_USER
+    ).expect(200);
+    expect(changed.body.event.calendarSequence).toBe(1);
+    expect(dbUnified.updateOne.mock.calls.at(-1)[2].$set.calendarSequence).toBe(1);
+    setupReadMock({ events: [changed.body.event] });
+    const current = await request(app)
+      .get(`${endpoint}/ics`)
+      .set('Host', 'fixture.example.invalid')
+      .expect(200);
+    const bySlug = await request(app)
+      .get('/api/public-calendar/events/fixture-legacy-slug/ics')
+      .set('Host', 'fixture.example.invalid')
+      .expect(200);
+    expect(current.text).toEqual(bySlug.text);
+    expect(current.text).toContain(`UID:${SAMPLE_EVENT.id}@event-flow.co.uk`);
+    expect(current.text).toContain('METHOD:PUBLISH');
+    expect(current.text).toContain('STATUS:CANCELLED');
+    expect(current.text).toContain('SEQUENCE:1');
+    expect(current.text).toContain('SUMMARY:CANCELLED: Spring Trade Show');
+    const published = await withAuth(
+      request(app).put(endpoint).send({
+        status: 'published',
+        expectedUpdatedAt: changed.body.event.updatedAt,
+      }),
+      ADMIN_USER
+    ).expect(200);
+    expect(published.body.event.calendarSequence).toBe(2);
   });
 });

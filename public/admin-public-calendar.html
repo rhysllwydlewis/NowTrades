@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=e5bbe9f12f9c">
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=9e22e880ae39">
-  <link rel="stylesheet" href="/assets/css/admin-public-calendar.css?v=d2cd7a936e5a">
+  <link rel="stylesheet" href="/assets/css/admin-public-calendar.css?v=69f86a896dd9">
     <link rel="icon" href="/assets/nowtrades/tab-8d1881db107c.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/assets/nowtrades/tab-9acd1b59e0b0.svg">
     <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=bbb31db0b0e3">
@@ -115,13 +115,16 @@
         <div class="calendar-admin-form-grid">
           <div class="calendar-admin-field"><label for="eventFormTitle">Title *</label><input id="eventFormTitle" maxlength="200" required></div>
           <div class="calendar-admin-field"><label for="eventFormStatus">Status</label><select id="eventFormStatus"><option value="draft">Draft</option><option value="published">Published</option><option value="pending_review">Pending review</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option><option value="expired">Expired</option></select></div>
-          <div class="calendar-admin-field"><label for="eventFormStart">Start *</label><input id="eventFormStart" type="datetime-local" required></div>
-          <div class="calendar-admin-field"><label for="eventFormEnd">End</label><input id="eventFormEnd" type="datetime-local"></div>
+          <div class="calendar-admin-field"><label for="eventFormStart">Start (UK time) *</label><input id="eventFormStart" type="datetime-local" required></div>
+          <div class="calendar-admin-field"><label for="eventFormEnd">End (UK time)</label><input id="eventFormEnd" type="datetime-local"></div>
           <div class="calendar-admin-field"><label for="eventFormType">Event type</label><select id="eventFormType"><option>Trade Show</option><option>Training Course</option><option>Product Demonstration</option><option>Home Improvement Show</option><option>Site Visit</option><option>Open Day</option><option>Workshop</option><option>Networking Event</option><option>Online Event</option><option>Other</option></select></div>
           <div class="calendar-admin-field"><label for="eventFormVenue">Venue / organiser</label><input id="eventFormVenue" maxlength="160" placeholder="Venue name"></div>
+          <div class="calendar-admin-field"><label for="eventFormAddress1">Address line 1</label><input id="eventFormAddress1" maxlength="160"></div>
+          <div class="calendar-admin-field"><label for="eventFormAddress2">Address line 2</label><input id="eventFormAddress2" maxlength="160"></div>
           <div class="calendar-admin-field"><label for="eventFormTown">Town / city</label><input id="eventFormTown" maxlength="160"></div>
           <div class="calendar-admin-field"><label for="eventFormCounty">County</label><input id="eventFormCounty" maxlength="160"></div>
           <div class="calendar-admin-field"><label for="eventFormPostcode">Postcode</label><input id="eventFormPostcode" maxlength="20"></div>
+          <div class="calendar-admin-field"><label for="eventFormLocation">Location (free text)</label><input id="eventFormLocation" maxlength="200" placeholder="If no structured address"></div>
           <div class="calendar-admin-field"><label for="eventFormPriceType">Price type</label><select id="eventFormPriceType"><option value="unknown">Unknown</option><option value="free">Free</option><option value="paid">Paid</option><option value="donation">Donation</option></select></div>
           <div class="calendar-admin-field"><label for="eventFormTicketPrice">Ticket price (£)</label><input id="eventFormTicketPrice" type="number" min="0" step="0.01"></div>
           <div class="calendar-admin-field"><label for="eventFormBookingRequired">Booking required</label><select id="eventFormBookingRequired"><option value="false">No</option><option value="true">Yes</option></select></div>
@@ -142,6 +145,6 @@
   <footer class="admin-footer">
     <div class="footer-content"><span>NowTrades Admin</span><span>Shared calendar management</span></div>
   </footer>
-  <script src="/assets/js/pages/admin-public-calendar-init.js?v=7d6983ec9cac" defer></script>
+  <script src="/assets/js/pages/admin-public-calendar-init.js?v=95930bb3f41e" defer></script>
 </body>
 </html>

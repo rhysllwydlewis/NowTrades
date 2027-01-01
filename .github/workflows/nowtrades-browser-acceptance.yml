@@ -351,7 +351,7 @@ jobs:
       - name: Verify enquiry status and unavailable queue in the admin UI
         run: npx --no-install playwright test e2e/admin-enquiry-state-receipts.spec.js --project=chromium
       - name: Verify admin calendar revision and permission receipts
-        run: npx --no-install playwright test e2e/admin-calendar-revisions.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-calendar-revisions.spec.js e2e/admin-calendar-data.spec.js --project=chromium
       - name: Generate source inventory (not runtime coverage)
         run: QA_DIR=nowtrades-inventory node scripts/qa/inventory.cjs
       - name: Inventory served public fixture documents and assets

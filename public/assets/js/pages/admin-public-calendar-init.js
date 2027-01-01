@@ -9,7 +9,59 @@
   let eventTotal = 0;
   let eventLoadToken = 0;
   let modalTrigger = null;
+  let formBaseline = '';
+  let savingEvent = false;
+  let confirmingClose = false;
+  const UK_DATE_TIME = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
   const PAGE_SIZE = 25;
+  const LOCATION_INPUTS = {
+    venueName: 'eventFormVenue',
+    addressLine1: 'eventFormAddress1',
+    addressLine2: 'eventFormAddress2',
+    townCity: 'eventFormTown',
+    county: 'eventFormCounty',
+    postcode: 'eventFormPostcode',
+  };
+
+  function structuredLocation(event) {
+    return Object.keys(LOCATION_INPUTS)
+      .map(field => event[field])
+      .filter(Boolean)
+      .join(', ');
+  }
+
+  function locationFormFields() {
+    return Object.fromEntries(
+      Object.entries(LOCATION_INPUTS).map(([field, id]) => [
+        field,
+        document.getElementById(id).value.trim(),
+      ])
+    );
+  }
+
+  function syncLocationInput() {
+    document.getElementById('eventFormLocation').disabled = Boolean(
+      structuredLocation(locationFormFields())
+    );
+  }
+
+  function syncTicketPrice() {
+    const input = document.getElementById('eventFormTicketPrice');
+    input.disabled = !['paid', 'donation'].includes(
+      document.getElementById('eventFormPriceType').value
+    );
+    if (input.disabled) {
+      input.value = '';
+    }
+  }
 
   function esc(value) {
     return AdminShared.escapeHtml(value || '');
@@ -20,15 +72,44 @@
   }
 
   function toDatetimeLocal(iso) {
-    if (!iso) {
+    if (iso === null || iso === undefined || iso === '') {
       return '';
     }
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) {
       return '';
     }
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-    return local.toISOString().slice(0, 16);
+    const parts = Object.fromEntries(
+      UK_DATE_TIME.formatToParts(date).map(part => [part.type, part.value])
+    );
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  }
+
+  // Send new wall times to the server as UK local values. Preserve the exact
+  // stored instant for an unchanged field, including an explicit autumn DST fold.
+  function calendarDateInput(id, original) {
+    const value = document.getElementById(id).value;
+    if (!value) {
+      return { value: '', instant: null };
+    }
+    if (original && value === toDatetimeLocal(original)) {
+      return { value: original, instant: Date.parse(original) };
+    }
+    const utc = Date.parse(`${value}:00Z`);
+    const matches = [utc, utc - 3600000].filter(
+      candidate => Number.isFinite(candidate) && toDatetimeLocal(candidate) === value
+    );
+    return { value, instant: matches.length === 1 ? matches[0] : null };
+  }
+
+  function snapshotEventForm() {
+    return JSON.stringify(
+      Array.from(
+        document.querySelectorAll(
+          '#adminCalendarEventForm input, #adminCalendarEventForm select, #adminCalendarEventForm textarea'
+        )
+      ).map(control => [control.id, control.type === 'checkbox' ? control.checked : control.value])
+    );
   }
 
   function badge(value) {
@@ -181,7 +262,7 @@
                   <td>${formatDate(event.startDate)}</td>
                   <td>${esc(event.eventType || event.category || 'Other')}</td>
                   <td>${badge(event.status || 'published')}</td>
-                  <td>${esc(event.location || [event.townCity, event.county, event.postcode].filter(Boolean).join(', ') || '—')}</td>
+                  <td>${esc(structuredLocation(event) || event.location || '—')}</td>
                   <td>${Number(event.savesCount || 0)}</td>
                   <td><div class="calendar-admin-actions-inline">
                     <button class="ef-cta btn-sm" data-event-action="edit" data-id="${esc(event.id)}">Edit</button>
@@ -293,7 +374,8 @@
       if (status === 'cancelled') {
         const result = await AdminShared.showInputModal({
           title: 'Cancel event',
-          message: 'Add an optional cancellation reason that will appear on the event detail page.',
+          message:
+            'Add an optional public cancellation reason. This does not remove previously imported entries from external calendars.',
           label: 'Cancellation reason',
           required: false,
           confirmText: 'Cancel event',
@@ -328,6 +410,9 @@
   }
 
   function openEventModal(event = null) {
+    if (!document.getElementById('adminCalendarEventModal').hidden) {
+      return;
+    }
     editingEvent = event;
     document.getElementById('adminCalendarReviewLatest').hidden = true;
     document.getElementById('adminCalendarLatestSummary').hidden = true;
@@ -342,12 +427,15 @@
     document.getElementById('eventFormStart').value = toDatetimeLocal(event?.startDate);
     document.getElementById('eventFormEnd').value = toDatetimeLocal(event?.endDate);
     document.getElementById('eventFormType').value = event?.eventType || 'Other';
-    document.getElementById('eventFormVenue').value = event?.venueName || '';
-    document.getElementById('eventFormTown').value = event?.townCity || '';
-    document.getElementById('eventFormCounty').value = event?.county || '';
-    document.getElementById('eventFormPostcode').value = event?.postcode || '';
+    for (const [field, id] of Object.entries(LOCATION_INPUTS)) {
+      document.getElementById(id).value = event?.[field] || '';
+    }
+    document.getElementById('eventFormLocation').value =
+      event && !structuredLocation(event) ? event.location || '' : '';
+    syncLocationInput();
     document.getElementById('eventFormPriceType').value = event?.priceType || 'unknown';
     document.getElementById('eventFormTicketPrice').value = event?.ticketPrice ?? '';
+    syncTicketPrice();
     document.getElementById('eventFormBookingRequired').value = event?.bookingRequired
       ? 'true'
       : 'false';
@@ -358,6 +446,7 @@
     document.getElementById('eventFormDescription').value = event?.description || '';
     document.getElementById('eventFormCancelledReason').value = event?.cancelledReason || '';
     document.getElementById('adminCalendarEventFormError').style.display = 'none';
+    formBaseline = snapshotEventForm();
     document.getElementById('adminCalendarEventModal').hidden = false;
     document.body.style.overflow = 'hidden';
     document.getElementById('eventFormTitle').focus();
@@ -367,27 +456,58 @@
     document.getElementById('adminCalendarEventModal').hidden = true;
     document.body.style.overflow = '';
     editingEvent = null;
+    formBaseline = '';
     modalTrigger?.focus();
     modalTrigger = null;
   }
 
-  function eventFormBody() {
+  async function requestCloseEventModal() {
+    const modal = document.getElementById('adminCalendarEventModal');
+    if (modal.hidden || savingEvent || confirmingClose) {
+      return;
+    }
+    if (snapshotEventForm() === formBaseline) {
+      closeEventModal();
+      return;
+    }
+    if (typeof AdminShared.showConfirmModal !== 'function') {
+      return;
+    }
+    confirmingClose = true;
+    modal.setAttribute('aria-modal', 'false');
+    try {
+      const discard = await AdminShared.showConfirmModal({
+        title: 'Discard unsaved event?',
+        message: 'Your changes have not been saved.',
+        confirmText: 'Discard',
+        cancelText: 'Keep editing',
+        type: 'warning',
+      });
+      if (discard) {
+        closeEventModal();
+      }
+    } finally {
+      confirmingClose = false;
+      modal.setAttribute('aria-modal', 'true');
+    }
+  }
+
+  function eventFormBody(start, end) {
+    const locationFields = locationFormFields();
     const eventType = document.getElementById('eventFormType').value;
     return {
       title: document.getElementById('eventFormTitle').value,
       status: document.getElementById('eventFormStatus').value,
-      startDate: new Date(document.getElementById('eventFormStart').value).toISOString(),
-      endDate: document.getElementById('eventFormEnd').value
-        ? new Date(document.getElementById('eventFormEnd').value).toISOString()
-        : '',
+      startDate: start.value,
+      endDate: end.value,
       eventType,
       category: eventType,
-      venueName: document.getElementById('eventFormVenue').value,
-      townCity: document.getElementById('eventFormTown').value,
-      county: document.getElementById('eventFormCounty').value,
-      postcode: document.getElementById('eventFormPostcode').value,
+      ...locationFields,
+      ...(structuredLocation(locationFields)
+        ? {}
+        : { location: document.getElementById('eventFormLocation').value }),
       priceType: document.getElementById('eventFormPriceType').value,
-      ticketPrice: document.getElementById('eventFormTicketPrice').value,
+      ticketPrice: document.getElementById('eventFormTicketPrice').value || null,
       bookingRequired: document.getElementById('eventFormBookingRequired').value === 'true',
       externalBookingUrl: document.getElementById('eventFormBookingUrl').value,
       externalUrl: document.getElementById('eventFormBookingUrl').value,
@@ -400,21 +520,43 @@
 
   async function submitEventForm(e) {
     e.preventDefault();
+    if (savingEvent || confirmingClose) {
+      return;
+    }
     const errorEl = document.getElementById('adminCalendarEventFormError');
     const submitBtn = document.getElementById('adminCalendarEventSave');
+    const modal = document.getElementById('adminCalendarEventModal');
     errorEl.style.display = 'none';
-    const start = document.getElementById('eventFormStart').value;
-    const end = document.getElementById('eventFormEnd').value;
-    if (end && new Date(end) < new Date(start)) {
+    const start = calendarDateInput('eventFormStart', editingEvent?.startDate);
+    const end = calendarDateInput('eventFormEnd', editingEvent?.endDate);
+    if (!Number.isFinite(start.instant) || (end.value && !Number.isFinite(end.instant))) {
+      errorEl.textContent =
+        'Choose a valid UK start and end time outside the repeated or skipped clock-change hour.';
+      errorEl.style.display = 'block';
+      document
+        .getElementById(!Number.isFinite(start.instant) ? 'eventFormStart' : 'eventFormEnd')
+        .focus();
+      return;
+    }
+    if (end.value && end.instant < start.instant) {
       errorEl.textContent = 'End must be on or after the start date and time.';
       errorEl.style.display = 'block';
       document.getElementById('eventFormEnd').focus();
       return;
     }
-    submitBtn.disabled = true;
+    const body = eventFormBody(start, end);
+    savingEvent = true;
+    modal.setAttribute('aria-busy', 'true');
+    const controls = Array.from(
+      modal.querySelectorAll(
+        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)'
+      )
+    );
+    controls.forEach(control => {
+      control.disabled = true;
+    });
     submitBtn.textContent = 'Saving…';
     try {
-      const body = eventFormBody();
       const wasEditing = Boolean(editingEvent);
       const original = editingEvent;
       if (original) {
@@ -446,7 +588,11 @@
       }
       errorEl.style.display = 'block';
     } finally {
-      submitBtn.disabled = false;
+      savingEvent = false;
+      modal.setAttribute('aria-busy', 'false');
+      controls.forEach(control => {
+        control.disabled = false;
+      });
       submitBtn.textContent = 'Save event';
     }
   }
@@ -481,6 +627,9 @@
         'endDate',
         'eventType',
         'venueName',
+        'addressLine1',
+        'addressLine2',
+        'location',
         'townCity',
         'county',
         'postcode',
@@ -670,44 +819,64 @@
       .getElementById('adminCalendarRequireApproval')
       ?.addEventListener('change', handleApprovalToggle);
     document.getElementById('adminCalendarEventForm')?.addEventListener('submit', submitEventForm);
+    Object.values(LOCATION_INPUTS).forEach(id =>
+      document.getElementById(id)?.addEventListener('input', syncLocationInput)
+    );
+    document.getElementById('eventFormPriceType')?.addEventListener('change', syncTicketPrice);
     document
       .getElementById('adminCalendarReviewLatest')
       ?.addEventListener('click', reviewLatestEvent);
     document
       .getElementById('adminCalendarEventModalClose')
-      ?.addEventListener('click', closeEventModal);
-    document.getElementById('adminCalendarEventCancel')?.addEventListener('click', closeEventModal);
+      ?.addEventListener('click', requestCloseEventModal);
+    document
+      .getElementById('adminCalendarEventCancel')
+      ?.addEventListener('click', requestCloseEventModal);
     document.getElementById('adminCalendarEventModal')?.addEventListener('click', e => {
       if (e.target.id === 'adminCalendarEventModal') {
-        closeEventModal();
+        requestCloseEventModal();
       }
     });
-    document.addEventListener('keydown', e => {
-      const modal = document.getElementById('adminCalendarEventModal');
-      if (modal.hidden) {
-        return;
-      }
-      if (e.key === 'Escape') {
-        closeEventModal();
-      }
-      if (e.key !== 'Tab') {
-        return;
-      }
-      const focusable = [
-        ...modal.querySelectorAll(
-          'button:not([disabled]):not([hidden]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
-        ),
-      ];
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    });
+    document.addEventListener(
+      'keydown',
+      e => {
+        const modal = document.getElementById('adminCalendarEventModal');
+        if (
+          modal.hidden ||
+          confirmingClose ||
+          document.querySelector('.admin-modal-overlay[aria-modal="true"]')
+        ) {
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          requestCloseEventModal();
+          return;
+        }
+        if (e.key !== 'Tab') {
+          return;
+        }
+        const focusable = [
+          ...modal.querySelectorAll(
+            'button:not([disabled]):not([hidden]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+          ),
+        ].filter(control => control.tabIndex >= 0 && control.getClientRects().length);
+        if (!focusable.length) {
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      },
+      true
+    );
   }
 
   async function init() {

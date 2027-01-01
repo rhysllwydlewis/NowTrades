@@ -634,9 +634,32 @@
       ? `<a href="${esc(bookingUrl)}" target="_blank" rel="noopener noreferrer" class="pc-btn pc-btn-sm pc-btn-ghost">Book/info ↗</a>`
       : '';
     const detailLink = `<a href="/events/${encodeURIComponent(ev.slug || ev.id)}" class="pc-btn pc-btn-sm pc-btn-ghost">View details</a>`;
-    const icsLink = `<a href="/api/v1/public-calendar/events/${encodeURIComponent(ev.id)}/ics" class="pc-btn pc-btn-sm pc-btn-ghost">Download event</a>`;
+    const icsLink = `<a href="/api/v1/public-calendar/events/${encodeURIComponent(ev.id)}/ics" class="pc-btn pc-btn-sm pc-btn-ghost">Download .ics</a>`;
 
     return saveBtn + detailLink + icsLink + externalLink + editBtns;
+  }
+
+  function eventPriceBadge(ev) {
+    if (ev.priceType === 'free') {
+      return '<span class="pc-event-card__badge pc-event-card__badge--free">Free</span>';
+    }
+    if (
+      !['paid', 'donation'].includes(ev.priceType) ||
+      ev.ticketPrice === null ||
+      ev.ticketPrice === undefined ||
+      String(ev.ticketPrice).trim() === '' ||
+      !['string', 'number'].includes(typeof ev.ticketPrice)
+    ) {
+      return '';
+    }
+    const price = Number(ev.ticketPrice);
+    if (!Number.isFinite(price) || price < 0) {
+      return '';
+    }
+    const label = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(
+      price
+    );
+    return `<span class="pc-event-card__badge">${ev.priceType === 'donation' ? 'Donation ' : ''}${esc(label)}</span>`;
   }
 
   function eventBadges(ev) {
@@ -644,12 +667,7 @@
       ev.eventType || ev.category
         ? `<span class="pc-event-card__category">${esc(ev.eventType || ev.category)}</span>`
         : '';
-    const priceBadge =
-      ev.priceType === 'free'
-        ? '<span class="pc-event-card__badge pc-event-card__badge--free">Free</span>'
-        : ev.priceType === 'paid' && ev.ticketPrice
-          ? `<span class="pc-event-card__badge">£${esc(ev.ticketPrice)}</span>`
-          : '';
+    const priceBadge = eventPriceBadge(ev);
     const bookingBadge = ev.bookingRequired
       ? '<span class="pc-event-card__badge pc-event-card__badge--book">Booking required</span>'
       : '';
@@ -663,8 +681,10 @@
       : `<div class="pc-event-card__img-placeholder">${getCategoryEmoji(ev.eventType || ev.category)}</div>`;
 
     const locationText =
+      [ev.venueName, ev.addressLine1, ev.addressLine2, ev.townCity, ev.county, ev.postcode]
+        .filter(Boolean)
+        .join(', ') ||
       ev.location ||
-      [ev.venueName, ev.townCity, ev.county, ev.postcode].filter(Boolean).join(', ') ||
       (ev.isOnline ? 'Online event' : '');
 
     const dateStr = formatDate(ev.startDate);
@@ -675,7 +695,7 @@
         ${imgSection}
         <div class="pc-event-card__body">
           <div class="pc-event-card__badges">${eventBadges(ev)}</div>
-          ${ev.status === 'cancelled' ? '<div class="pc-event-card__cancelled">Cancelled</div>' : ''}
+          ${ev.status === 'cancelled' ? '<div class="pc-event-card__cancelled">Cancelled. Previously imported calendar entries need updating separately.</div>' : ''}
           <h3 class="pc-event-card__title">${esc(ev.title)}</h3>
           <div class="pc-event-card__meta">
             <span class="pc-event-card__meta-row">
