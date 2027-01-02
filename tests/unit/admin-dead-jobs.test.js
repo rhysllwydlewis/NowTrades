@@ -162,7 +162,8 @@ describe('Reports list', () => {
     expect(read('public/admin-moderation.html')).toContain(
       '<option value="reviewing">Reviewing</option>'
     );
-    expect(source).toMatch(/report\.status !== 'resolved' && report\.status !== 'dismissed'/);
+    expect(source).toContain("new Set(['pending', 'reviewing', 'open'])");
+    expect(source).toContain('isOpenReport(report)');
   });
 
   it('says how many reports are shown out of how many exist', () => {
