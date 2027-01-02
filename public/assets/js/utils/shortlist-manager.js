@@ -233,7 +233,7 @@ class ShortlistManager {
       const type = ShortlistManager.normalizeKey(item.type);
       const id = ShortlistManager.normalizeKey(item.id);
       if (this.hasItem(type, id)) {
-        return { success: true };
+        return { success: true, changed: false };
       }
       const result = await this.requestChange(generation, accountId, '/api/v1/shortlist', 'POST', {
         ...item,
@@ -246,17 +246,17 @@ class ShortlistManager {
           (await this.loadFromServer(generation)) &&
           this.hasItem(type, id)
         ) {
-          return { success: true };
+          return { success: true, changed: false };
         }
         return result;
       }
+      const receipt = result.payload.data?.item;
+      const changed = receipt?.type === type && receipt?.id === id;
       this.items.push(
-        decodeItem(
-          result.payload.data?.item || { ...item, type, id, addedAt: new Date().toISOString() }
-        )
+        decodeItem(receipt || { ...item, type, id, addedAt: new Date().toISOString() })
       );
       this.notifyListeners();
-      return { success: true };
+      return { success: true, changed };
     }, expectedAccountId);
   }
 
@@ -276,7 +276,7 @@ class ShortlistManager {
           (await this.loadFromServer(generation)) &&
           !this.hasItem(normalizedType, normalizedId)
         ) {
-          return { success: true };
+          return { success: true, changed: false };
         }
         return result;
       }
@@ -288,7 +288,12 @@ class ShortlistManager {
           )
       );
       this.notifyListeners();
-      return { success: true };
+      // The existing delete route only returns this success receipt after a
+      // persisted removal; a reconciliation/no-op response above is not one.
+      return {
+        success: true,
+        changed: result.payload.message === 'Item removed from shortlist',
+      };
     }, expectedAccountId);
   }
 

@@ -25,11 +25,11 @@ const templateCache = new Map();
 const ANONYMOUS_SANITIZER_COMMENT = '<!-- eventflow-anonymous-sanitizer: active -->';
 const GLOBAL_ANALYTICS_SCRIPTS = [
   '    <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>',
-  '    <script src="/assets/js/analytics-consent-upgrade.js?v=c370ec0931d6" defer></script>',
-  '    <script src="/assets/js/behaviour-analytics.js?v=c1b347af7540" defer></script>',
+  '    <script src="/assets/js/analytics-consent-upgrade.js?v=9e4cb8f9ea28" defer></script>',
+  '    <script src="/assets/js/behaviour-analytics.js?v=cf537036da07" defer></script>',
 ];
 const ADMIN_BEHAVIOUR_ANALYTICS_SCRIPT =
-  '    <script src="/assets/js/pages/admin-behaviour-analytics.js?v=81874a3e8f4c" defer></script>';
+  '    <script src="/assets/js/pages/admin-behaviour-analytics.js?v=5236b13ead87" defer></script>';
 const GOOGLE_ADS_ID_PATTERN = /^AW-[0-9]{5,20}$/;
 // Token-bearing routes: loading a third-party script here would send the
 // current URL (including the verification/reset token) to Google via the

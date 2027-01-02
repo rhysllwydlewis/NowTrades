@@ -19,7 +19,7 @@
     shortlist_add: 'Items shortlisted',
     shortlist_remove: 'Items removed',
     quote_request_started: 'Quote requests started',
-    quote_request_submitted: 'Quote requests sent',
+    quote_request_submitted: 'Quote response signals',
     supplier_profile_view: 'Supplier profile views',
     package_view: 'Package views',
     package_add_to_plan: 'Packages added to plan',
@@ -199,7 +199,7 @@
         ${buildKpi('◎', 'blue', 'Sessions', 'baSessions', 'Unique browser sessions')}
         ${buildKpi('◷', 'purple', 'Average active time', 'baActiveTime', 'Visible and focused time')}
         ${buildKpi('✓', 'green', 'Engaged sessions', 'baEngaged', '10 seconds or 2+ pages')}
-        ${buildKpi('★', 'amber', 'Conversions', 'baConversions', 'Completed key actions')}
+        ${buildKpi('★', 'amber', 'Conversions', 'baConversions', 'Measured action signals')}
         ${buildKpi('!', 'red', 'Browser errors', 'baErrors', 'Client-side error signals')}
       </div>
 

@@ -74,6 +74,7 @@ function executeBridge(pathname = '/suppliers') {
     CustomEvent,
     MutationObserver: undefined,
     URL,
+    URLSearchParams,
     Date,
     Set,
     Array,
@@ -187,6 +188,78 @@ describe('independent analytics privacy hardening', () => {
     }
   );
 
+  test('quote observer counts only confirmed new outcomes and never forwards receipt or recipient details', async () => {
+    const runtime = executeBridge('/suppliers');
+    const originalFetch = runtime.windowObject.fetch;
+    const track = jest.fn();
+    runtime.windowObject.EFAnalytics = { track };
+    runtime.listeners['document:DOMContentLoaded']();
+    const makeResponse = (payload, ok = true) => ({
+      ok,
+      clone: () => ({ json: async () => payload }),
+    });
+    const receipt = id => ({
+      success: true,
+      receiptOutcome: 'new',
+      data: { quoteRequestId: id, suppliersCount: 2, supplierIds: ['unrelated-fixture-recipient'] },
+      notes: 'fixture private notes',
+    });
+    const invoke = async (response, url = '/api/v1/quote-requests') => {
+      originalFetch.mockResolvedValueOnce(response);
+      const returned = await runtime.windowObject.fetch(url, {
+        method: 'POST',
+        body: JSON.stringify({ suppliers: ['fixture-request-only'], notes: 'fixture text' }),
+      });
+      expect(returned).toBe(response);
+      await new Promise(resolve => setImmediate(resolve));
+    };
+    await invoke(makeResponse(receipt('fixture-quote-a')));
+    await invoke(makeResponse({ ...receipt('fixture-quote-a'), receiptOutcome: 'replayed' }));
+    await invoke(makeResponse({ ...receipt('fixture-missed-ack'), receiptOutcome: 'replayed' }));
+    await invoke(makeResponse(receipt('fixture-quote-b')), '/api/quote-requests');
+    await invoke(makeResponse({ success: true, data: { quoteRequestId: 'no-outcome' } }));
+    await invoke(makeResponse({ ...receipt('fixture-failure'), success: false }));
+    await invoke(makeResponse(receipt('fixture-http-failure'), false));
+    await invoke(
+      makeResponse(receipt('fixture-other-origin')),
+      'https://inert-other.example/api/quote-requests'
+    );
+    await invoke({
+      ok: true,
+      clone() {
+        throw new Error('Fixture clone unavailable');
+      },
+    });
+    runtime.originalGetConsent.mockReturnValue({ analytics: false });
+    await invoke(makeResponse(receipt('fixture-no-consent')));
+
+    expect(track.mock.calls).toEqual([
+      [
+        'quote_request_submitted',
+        { conversionType: 'quote_request', source: 'confirmed_new_quote' },
+        { immediate: true },
+      ],
+      [
+        'quote_request_submitted',
+        { conversionType: 'quote_request', source: 'confirmed_new_quote' },
+        { immediate: true },
+      ],
+    ]);
+    const { buildDecisionSummary } = require('../../utils/behaviourAnalyticsDecision');
+    const summary = buildDecisionSummary(
+      track.mock.calls.map(([event, properties]) => ({
+        event,
+        properties,
+        sessionIdHash: 'fixture-session',
+      })),
+      { totals: { sessions: 1 } }
+    );
+    expect(summary.conversions.actionCount).toBe(2);
+    expect(summary.conversions.uniqueSessions).toBe(1);
+    expect(summary.entities.suppliers).toEqual([]);
+    expect(summary.entities.packages).toEqual([]);
+  });
+
   test('uses a new asset URL so browsers do not retain the pre-hardening bridge for a week', () => {
     const html = injectGlobalAnalyticsScripts(
       '<!doctype html><html><head></head><body></body></html>',
@@ -195,10 +268,10 @@ describe('independent analytics privacy hardening', () => {
 
     const bridgeVersion = createHash('sha256').update(SOURCE).digest('hex').slice(0, 12);
     expect(html).toContain(`/assets/js/analytics-consent-upgrade.js?v=${bridgeVersion}`);
-    expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=5');
-    expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=4');
-    expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=2');
-    expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=1');
+    expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=5"');
+    expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=4"');
+    expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=2"');
+    expect(html).not.toContain('/assets/js/analytics-consent-upgrade.js?v=1"');
 
     // A cached copy of the pre-advertising consent module would keep writing
     // records with no marketing decision, so its URL moves too.

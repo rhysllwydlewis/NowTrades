@@ -365,9 +365,11 @@
     if (state.queue.length > MAX_QUEUE_SIZE) {
       state.queue.splice(0, state.queue.length - MAX_QUEUE_SIZE);
     }
-    capturePostHog(cleanName, analyticsEvent);
+    if (!options?.firstPartyOnly) {
+      capturePostHog(cleanName, analyticsEvent);
+    }
 
-    if (options && options.immediate) {
+    if (options?.immediate) {
       flush(false);
     } else if (state.queue.length >= 10) {
       flush(false);
@@ -473,6 +475,52 @@
       : null;
   }
 
+  function shouldTrackExplicitClick(explicitEvent, page) {
+    return (
+      Boolean(explicitEvent) &&
+      !(page === 'suppliers' && /^(shortlist_add|shortlist_remove)$/.test(explicitEvent))
+    );
+  }
+
+  // Classify delegated text clicks without sending an event or changing consent.
+  // Keep the existing priority order and property shape for every page type.
+  function describeTextClick(text, dataset, entityContext, page) {
+    if (/add to (my )?plan/.test(text)) {
+      return {
+        event: 'package_add_to_plan',
+        properties: {
+          packageId: entityContext.packageId,
+          supplierId: entityContext.supplierId,
+          source: page,
+        },
+      };
+    }
+    if (page !== 'suppliers' && /shortlist|save supplier|save package/.test(text)) {
+      const itemType = page === 'package' ? 'package' : 'supplier';
+      return {
+        event: 'shortlist_add',
+        properties: {
+          itemType,
+          itemId: cleanIdentifier(
+            dataset.itemId ||
+              (itemType === 'package' ? entityContext.packageId : entityContext.supplierId) ||
+              ''
+          ),
+          supplierId: entityContext.supplierId,
+          packageId: entityContext.packageId,
+          source: page,
+        },
+      };
+    }
+    if (/request quote|send enquiry|contact supplier/.test(text)) {
+      return { event: 'enquiry_started', properties: { ...entityContext, source: page } };
+    }
+    if (/checkout|upgrade|subscribe/.test(text)) {
+      return { event: 'checkout_started', properties: { source: page } };
+    }
+    return null;
+  }
+
   function bindInteractionTracking() {
     document.addEventListener('click', event => {
       if (isSensitiveInteractionPage()) {
@@ -484,8 +532,8 @@
       }
 
       const entityContext = elementEntityContext(element);
-      const explicitEvent = cleanIdentifier(element.dataset && element.dataset.analyticsEvent);
-      if (explicitEvent) {
+      const explicitEvent = cleanIdentifier(element.dataset?.analyticsEvent);
+      if (shouldTrackExplicitClick(explicitEvent, pageType())) {
         track(explicitEvent, {
           eventLabel: cleanIdentifier(element.dataset.analyticsLabel || ''),
           itemType: cleanIdentifier(element.dataset.analyticsItemType || ''),
@@ -499,29 +547,9 @@
       const text = String(element.textContent || element.value || '')
         .trim()
         .toLowerCase();
-      if (/add to (my )?plan/.test(text)) {
-        track('package_add_to_plan', {
-          packageId: entityContext.packageId,
-          supplierId: entityContext.supplierId,
-          source: pageType(),
-        });
-      } else if (/shortlist|save supplier|save package/.test(text)) {
-        const itemType = pageType() === 'package' ? 'package' : 'supplier';
-        track('shortlist_add', {
-          itemType,
-          itemId: cleanIdentifier(
-            element.dataset.itemId ||
-              (itemType === 'package' ? entityContext.packageId : entityContext.supplierId) ||
-              ''
-          ),
-          supplierId: entityContext.supplierId,
-          packageId: entityContext.packageId,
-          source: pageType(),
-        });
-      } else if (/request quote|send enquiry|contact supplier/.test(text)) {
-        track('enquiry_started', { ...entityContext, source: pageType() });
-      } else if (/checkout|upgrade|subscribe/.test(text)) {
-        track('checkout_started', { source: pageType() });
+      const textEvent = describeTextClick(text, element.dataset, entityContext, pageType());
+      if (textEvent) {
+        track(textEvent.event, textEvent.properties);
       }
 
       if (element.tagName !== 'A' || !element.href) {
@@ -874,10 +902,13 @@
   }
 
   window.EFAnalytics = {
-    track: function (eventName, properties) {
+    track(eventName, properties) {
       return track(eventName, properties || {});
     },
-    flush: function () {
+    trackFirstParty(eventName, properties) {
+      return track(eventName, properties || {}, { firstPartyOnly: true });
+    },
+    flush() {
       flush(false);
     },
     hasAnalyticsConsent,

@@ -3,6 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { buildSummary } = require('../../utils/behaviourAnalytics');
+const { buildEntityPerformance } = require('../../utils/behaviourAnalyticsDecision');
 
 // Both bugs covered here share one root cause: canonical supplier profile
 // URLs (/supplier/name--token) never carry an ?id= query string -- the slug
@@ -54,7 +56,13 @@ function makeElement({ tagName = 'A', dataset = {}, href = '', textContent = '' 
   return el;
 }
 
-function loadBehaviourAnalytics({ pathname, search = '', supplierRoute } = {}) {
+function loadBehaviourAnalytics({
+  pathname,
+  search = '',
+  supplierRoute,
+  consent = () => true,
+  posthog,
+} = {}) {
   const code = fs.readFileSync(
     path.join(__dirname, '../../public/assets/js/behaviour-analytics.js'),
     'utf8'
@@ -74,7 +82,8 @@ function loadBehaviourAnalytics({ pathname, search = '', supplierRoute } = {}) {
         hostname: 'event-flow.co.uk',
       },
       EventFlowSupplierRoute: supplierRoute,
-      CookieConsent: { getConsent: () => ({ analytics: true }) },
+      CookieConsent: { getConsent: () => ({ analytics: consent() }) },
+      posthog,
       crypto: { randomUUID: () => 'test-session-id' },
       sessionStorage: {
         getItem: key => (key in sessionStore ? sessionStore[key] : null),
@@ -111,7 +120,11 @@ function loadBehaviourAnalytics({ pathname, search = '', supplierRoute } = {}) {
       if (String(url).includes('/behaviour/config')) {
         return {
           ok: true,
-          json: async () => ({ enabled: true, heartbeatSeconds: 15, posthog: { enabled: false } }),
+          json: async () => ({
+            enabled: true,
+            heartbeatSeconds: 15,
+            posthog: posthog ? { enabled: true, projectKey: 'fixture' } : { enabled: false },
+          }),
         };
       }
       return { ok: true, json: async () => ({}) };
@@ -182,5 +195,179 @@ describe('behaviour-analytics supplier id attribution on canonical URLs', () => 
     expect(clicked.properties.resultType).toBe('supplier');
     expect(clicked.properties.supplierId).toBe('sup_target');
     expect(clicked.properties.resultId).toBe('sup_target');
+  });
+});
+
+describe('first-party directory shortlist events', () => {
+  test('ignores generic and explicitly labelled shortlist clicks, retains confirmed event schema and separate provider behavior', async () => {
+    const posthog = { __SV: 1, init: jest.fn(), opt_in_capturing: jest.fn(), capture: jest.fn() };
+    const { sandbox, documentListeners } = loadBehaviourAnalytics({
+      pathname: '/suppliers',
+      posthog,
+    });
+    await sandbox.window.EFAnalytics.start();
+    const click = documentListeners.click[0];
+    click({ target: makeElement({ tagName: 'BUTTON', textContent: 'Open shortlist' }) });
+    click({
+      target: makeElement({
+        tagName: 'BUTTON',
+        textContent: 'Saved',
+        dataset: { analyticsEvent: 'shortlist_add' },
+      }),
+    });
+    click({
+      target: makeElement({
+        tagName: 'BUTTON',
+        textContent: 'Remove from shortlist',
+        dataset: { analyticsEvent: 'shortlist_remove' },
+      }),
+    });
+    const properties = {
+      itemType: 'supplier',
+      itemId: 'fixture-trade',
+      supplierId: 'fixture-trade',
+      source: 'suppliers',
+    };
+    expect(sandbox.window.EFAnalytics.trackFirstParty('shortlist_add', properties)).toBe(true);
+    expect(sandbox.window.EFAnalytics.trackFirstParty('shortlist_remove', properties)).toBe(true);
+    sandbox.window.EFAnalytics.track('result_clicked', {
+      resultType: 'supplier',
+      resultId: 'fixture-trade',
+    });
+    sandbox.window.EFAnalytics.flush();
+    const events = collectedEvents(sandbox.fetch).filter(event =>
+      event.event.startsWith('shortlist_')
+    );
+    expect(events.map(event => [event.event, event.properties])).toEqual([
+      ['shortlist_add', properties],
+      ['shortlist_remove', properties],
+    ]);
+    expect(posthog.capture).toHaveBeenCalledWith('result_clicked', expect.anything());
+    expect(posthog.capture.mock.calls.map(([name]) => name)).not.toContain('shortlist_add');
+    expect(posthog.capture.mock.calls.map(([name]) => name)).not.toContain('shortlist_remove');
+
+    const preceding = ['search_performed', 'supplier_profile_view', 'package_view'].map(
+      (event, index) => ({
+        event,
+        sessionIdHash: 'fixture-session',
+        timestamp: new Date(Date.now() - (6 - index) * 1000).toISOString(),
+        properties: {},
+      })
+    );
+    const converted = [
+      ...preceding,
+      ...events.map(event => ({ ...event, sessionIdHash: 'fixture-session' })),
+    ];
+    expect(
+      buildEntityPerformance(converted).suppliers.find(row => row.id === 'fixture-trade').saves
+    ).toBe(1);
+    expect(buildSummary(converted).funnel.find(row => row.key === 'save').sessions).toBe(1);
+    const removedOnly = converted.filter(event => event.event !== 'shortlist_add');
+    expect(buildSummary(removedOnly).funnel.find(row => row.key === 'save').sessions).toBe(0);
+    expect(
+      buildEntityPerformance(removedOnly).suppliers.find(row => row.id === 'fixture-trade').saves
+    ).toBe(0);
+  });
+
+  test.each([
+    ['/suppliers', 'Open shortlist', '', []],
+    ['/suppliers', 'Save supplier', 'shortlist_add', []],
+    ['/suppliers', 'Request quote', 'shortlist_remove', ['enquiry_started']],
+    ['/suppliers', 'Add to my plan and shortlist', '', ['package_add_to_plan']],
+    ['/suppliers', 'Save supplier', 'fixture_explicit', ['fixture_explicit']],
+    [
+      '/supplier/example',
+      'Remove from shortlist',
+      'shortlist_remove',
+      ['shortlist_remove', 'shortlist_add'],
+    ],
+    ['/package/example', 'Save package', '', ['shortlist_add']],
+    ['/suppliers', 'Checkout', '', ['checkout_started']],
+  ])(
+    'click classification preserves order and properties: %s / %s / %s',
+    async (pathname, textContent, analyticsEvent, expected) => {
+      const { sandbox, documentListeners } = loadBehaviourAnalytics({ pathname });
+      await sandbox.window.EFAnalytics.start();
+      sandbox.window.EFAnalytics.flush();
+      const baseline = collectedEvents(sandbox.fetch).length;
+      documentListeners.click[0]({
+        target: makeElement({
+          tagName: 'BUTTON',
+          textContent,
+          dataset: {
+            analyticsEvent,
+            analyticsLabel: 'fixture-label',
+            analyticsItemType: 'fixture-kind',
+            analyticsItemId: 'fixture-explicit-id',
+            itemId: 'fixture-item',
+            supplierId: 'fixture-trade',
+            packageId: 'fixture-service',
+          },
+        }),
+      });
+      sandbox.window.EFAnalytics.flush();
+      const events = collectedEvents(sandbox.fetch).slice(baseline);
+      const source = pathname.startsWith('/suppliers')
+        ? 'suppliers'
+        : pathname.startsWith('/package')
+          ? 'package'
+          : 'supplier';
+      const context = { supplierId: 'fixture-trade', packageId: 'fixture-service' };
+      const properties = {
+        fixture_explicit: {
+          eventLabel: 'fixture-label',
+          itemType: 'fixture-kind',
+          itemId: 'fixture-explicit-id',
+          ...context,
+          source: 'delegated_click',
+        },
+        shortlist_remove: {
+          eventLabel: 'fixture-label',
+          itemType: 'fixture-kind',
+          itemId: 'fixture-explicit-id',
+          ...context,
+          source: 'delegated_click',
+        },
+        shortlist_add: {
+          itemType: source === 'package' ? 'package' : 'supplier',
+          itemId: 'fixture-item',
+          ...context,
+          source,
+        },
+        enquiry_started: { ...context, source },
+        package_add_to_plan: { ...context, source },
+        checkout_started: { source },
+      };
+      expect(events.map(event => [event.event, event.properties])).toEqual(
+        expected.map(name => [name, properties[name]])
+      );
+    }
+  );
+
+  test('first-party event still requires current consent even after starting analytics', async () => {
+    let consent = true;
+    const { sandbox, documentListeners } = loadBehaviourAnalytics({
+      pathname: '/suppliers',
+      consent: () => consent,
+    });
+    await sandbox.window.EFAnalytics.start();
+    sandbox.window.EFAnalytics.flush();
+    const baseline = collectedEvents(sandbox.fetch).length;
+    consent = false;
+    documentListeners.click[0]({
+      target: makeElement({
+        tagName: 'BUTTON',
+        textContent: 'Request quote',
+        dataset: { analyticsEvent: 'fixture_explicit' },
+      }),
+    });
+    expect(
+      sandbox.window.EFAnalytics.trackFirstParty('shortlist_add', {
+        itemType: 'supplier',
+        itemId: 'fixture-trade',
+      })
+    ).toBe(false);
+    sandbox.window.EFAnalytics.flush();
+    expect(collectedEvents(sandbox.fetch).slice(baseline)).toEqual([]);
   });
 });

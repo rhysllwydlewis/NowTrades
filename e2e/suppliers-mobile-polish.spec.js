@@ -294,3 +294,271 @@ test.describe('Suppliers page mobile polish', () => {
     });
   });
 });
+
+async function shortlistAnalyticsFixture(
+  page,
+  baseURL,
+  { analytics = true, authenticated = true } = {}
+) {
+  const origin = new URL(baseURL).origin;
+  const consent = encodeURIComponent(
+    JSON.stringify({
+      v: 2,
+      essential: true,
+      functional: false,
+      analytics,
+      marketing: false,
+    })
+  );
+  await page.context().addCookies([
+    { name: 'eventflow_cookie_consent', value: consent, url: origin },
+    { name: 'csrf', value: 'fixture', url: origin },
+  ]);
+  const item = {
+    type: 'supplier',
+    id: MOCK_SUPPLIERS.data.results[0].id,
+    name: 'Fixture business',
+  };
+  const fixture = { item, items: [], writes: [], events: [], response: null, gate: null };
+  await page.route('**/*', async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin !== origin) return route.abort();
+    if (!url.pathname.startsWith('/api/')) return route.continue();
+    if (url.pathname.endsWith('/auth/me')) {
+      return route.fulfill(
+        authenticated
+          ? {
+              json: {
+                user: {
+                  id: 'fixture-account',
+                  role: 'customer',
+                  name: 'Fixture Account',
+                  verified: true,
+                },
+              },
+            }
+          : { status: 401, json: { error: 'Fixture signed out' } }
+      );
+    }
+    if (url.pathname.endsWith('/csrf-token'))
+      return route.fulfill({ json: { csrfToken: 'fixture' } });
+    if (url.pathname === '/api/v2/search/suppliers') return route.fulfill({ json: MOCK_SUPPLIERS });
+    if (url.pathname.endsWith('/analytics/behaviour/config'))
+      return route.fulfill({
+        json: { enabled: true, heartbeatSeconds: 60, posthog: { enabled: false } },
+      });
+    if (url.pathname.endsWith('/analytics/behaviour/collect')) {
+      fixture.events.push(...req.postDataJSON().events);
+      return route.fulfill({ json: { success: true } });
+    }
+    if (url.pathname === '/api/v1/shortlist' && req.method() === 'GET')
+      return route.fulfill({ json: { success: true, data: { items: fixture.items } } });
+    if (url.pathname.startsWith('/api/v1/shortlist') && req.method() !== 'GET') {
+      fixture.writes.push(req.method());
+      if (fixture.gate) await fixture.gate;
+      // No shortlist operation reaches a server; only this local response fixture is used.
+      return route.fulfill(fixture.response ?? { status: 503, json: { error: 'Fixture refusal' } });
+    }
+    if (req.method() !== 'GET')
+      return route.fulfill({ status: 400, json: { error: 'Fixture blocks writes' } });
+    return route.fulfill({ json: { data: [], items: [], counts: {} } });
+  });
+  await page.goto('/suppliers');
+  await expect(page.locator('.sp-card')).toHaveCount(2);
+  await page.evaluate(async () => window.shortlistManager.ready);
+  if (analytics) {
+    await expect
+      .poll(async () => {
+        await page.evaluate(() => window.EFAnalytics?.flush());
+        return fixture.events.some(event => event.event === 'page_view');
+      })
+      .toBe(true);
+  }
+  return fixture;
+}
+
+function shortlistEvents(fixture) {
+  return fixture.events.filter(event => /^shortlist_(add|remove)$/.test(event.event));
+}
+
+test('directory shortlist analytics records only confirmed consented transitions', async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fixture = await shortlistAnalyticsFixture(page, baseURL);
+  const toggle = page.locator('.sp-card .btn-shortlist').first();
+  const flush = () => page.evaluate(() => window.EFAnalytics.flush());
+  const expected = {
+    itemType: 'supplier',
+    itemId: fixture.item.id,
+    supplierId: fixture.item.id,
+    source: 'suppliers',
+  };
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+  let resume;
+  fixture.gate = new Promise(resolve => {
+    resume = resolve;
+  });
+  fixture.response = { json: { success: true, data: { item: fixture.item } } };
+  await toggle.click();
+  await expect.poll(() => fixture.writes.length).toBe(1);
+  await expect(toggle).toBeDisabled();
+  await flush();
+  expect(shortlistEvents(fixture)).toHaveLength(0);
+  fixture.items = [fixture.item];
+  resume();
+  fixture.gate = null;
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toBeEnabled();
+  await flush();
+  await expect
+    .poll(() => shortlistEvents(fixture).map(event => [event.event, event.properties]))
+    .toEqual([['shortlist_add', expected]]);
+
+  fixture.response = { json: { success: true, message: 'Item removed from shortlist' } };
+  fixture.items = [];
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toBeEnabled();
+  await flush();
+  await expect
+    .poll(() => shortlistEvents(fixture).map(event => [event.event, event.properties]))
+    .toEqual([
+      ['shortlist_add', expected],
+      ['shortlist_remove', expected],
+    ]);
+
+  fixture.response = { status: 409, json: { success: false, error: 'Item already in shortlist' } };
+  fixture.items = [fixture.item];
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toBeEnabled();
+  fixture.response = {
+    status: 404,
+    json: { success: false, error: 'Item not found in shortlist' },
+  };
+  fixture.items = [];
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toBeEnabled();
+
+  fixture.response = { status: 503, json: { success: false, error: 'Fixture refusal' } };
+  await toggle.click();
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  // A legacy success without an exact item or removal receipt is not
+  // confirmed transition evidence, even if the existing local UI changes.
+  fixture.response = { json: { success: true } };
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toBeEnabled();
+  await page.locator('#shortlist-float-btn').click();
+  await expect(page.getByRole('dialog', { name: 'Shortlist' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close shortlist' }).click();
+  await flush();
+  await expect.poll(() => fixture.writes.length).toBe(7);
+  expect(shortlistEvents(fixture)).toHaveLength(2);
+});
+
+for (const variant of [
+  'no consent',
+  'signed out',
+  'revoked before confirmation',
+  'revoked and regranted before confirmation',
+]) {
+  test(`directory shortlist analytics emits no event with ${variant}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const fixture = await shortlistAnalyticsFixture(page, baseURL, {
+      analytics: variant !== 'no consent',
+      authenticated: variant !== 'signed out',
+    });
+    const toggle = page.locator('.sp-card .btn-shortlist').first();
+    fixture.response = { json: { success: true, data: { item: fixture.item } } };
+    if (variant.startsWith('revoked')) {
+      let resume;
+      fixture.gate = new Promise(resolve => {
+        resume = resolve;
+      });
+      await toggle.click();
+      await expect.poll(() => fixture.writes.length).toBe(1);
+      await page.evaluate(() => window.CookieConsent.revokeConsent());
+      if (variant === 'revoked and regranted before confirmation') {
+        // Synthetic consent renewal; all collection and external requests are intercepted.
+        await page.context().addCookies([
+          {
+            name: 'eventflow_cookie_consent',
+            value: encodeURIComponent(
+              JSON.stringify({
+                v: 2,
+                essential: true,
+                functional: false,
+                analytics: true,
+                marketing: false,
+              })
+            ),
+            url: new URL(baseURL).origin,
+          },
+        ]);
+        await page.evaluate(() =>
+          window.dispatchEvent(
+            new CustomEvent('cookieConsentChanged', {
+              detail: { analytics: true },
+            })
+          )
+        );
+        await expect
+          .poll(async () => {
+            await page.evaluate(() => window.EFAnalytics.flush());
+            return fixture.events.filter(event => event.event === 'page_view').length;
+          })
+          .toBe(2);
+      }
+      resume();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await expect(toggle).toBeEnabled();
+      if (variant === 'revoked and regranted before confirmation') {
+        // Wait for a later synthetic event; the earlier event, if present, must
+        // have drained in the same or a preceding batch.
+        await page.evaluate(() => {
+          window.EFAnalytics.trackFirstParty('page_view', {});
+          window.EFAnalytics.flush();
+        });
+        await expect
+          .poll(() => fixture.events.filter(event => event.event === 'page_view').length)
+          .toBe(3);
+      }
+    } else {
+      await toggle.click();
+      if (variant === 'signed out') {
+        await expect(page).toHaveURL(/\/auth\?.*intent=save/);
+        expect(fixture.writes).toEqual([]);
+      } else {
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+        expect(fixture.writes).toEqual(['POST']);
+      }
+    }
+    await page.evaluate(() => window.EFAnalytics?.flush());
+    expect(shortlistEvents(fixture)).toEqual([]);
+    if (variant === 'revoked and regranted before confirmation') {
+      // The newly consented session can still measure a new confirmed action.
+      fixture.gate = null;
+      fixture.response = { json: { success: true, message: 'Item removed from shortlist' } };
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      await expect(toggle).toBeEnabled();
+      await page.evaluate(() => window.EFAnalytics.flush());
+      await expect
+        .poll(() => shortlistEvents(fixture).map(event => event.event))
+        .toEqual(['shortlist_remove']);
+    }
+  });
+}

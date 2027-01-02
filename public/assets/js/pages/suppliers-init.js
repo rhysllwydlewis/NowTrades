@@ -10,7 +10,7 @@ import {
   trackResultClick,
   trackShortlistAdd,
 } from '../utils/analytics.js?v=1.0.1';
-import shortlistManager from '../utils/shortlist-manager.js?v=801b2c0baf00';
+import shortlistManager from '../utils/shortlist-manager.js?v=efa17fd18692';
 
 // HTML escaping utility
 function escapeHtml(unsafe) {
@@ -610,6 +610,14 @@ async function searchSuppliers(filters, page = 1, signal = null) {
 // Initialize suppliers page
 function initSuppliersPage() {
   const resultsContainer = document.getElementById('results');
+  let shortlistConsentEpoch = 0;
+  // A later consent grant must not attribute a request begun before the
+  // intervening revocation to the newly consented analytics session.
+  window.addEventListener('cookieConsentChanged', event => {
+    if (event.detail?.analytics !== true) {
+      shortlistConsentEpoch += 1;
+    }
+  });
   const resultCountEl = document.getElementById('resultCount');
   const appliedSortEl = document.getElementById('applied-sort-indicator');
   const activeFiltersChipsEl = document.getElementById('active-filters-chips');
@@ -1040,6 +1048,9 @@ function initSuppliersPage() {
             return;
           }
           const isActive = shortlistManager.hasItem('supplier', supplierId);
+          const generation = shortlistManager.generation;
+          const analyticsConsented = window.EFAnalytics?.hasAnalyticsConsent?.() === true;
+          const consentEpoch = shortlistConsentEpoch;
           const item = {
             type: 'supplier',
             id: supplierId,
@@ -1062,6 +1073,22 @@ function initSuppliersPage() {
               'error'
             );
             return;
+          }
+          if (
+            analyticsConsented &&
+            consentEpoch === shortlistConsentEpoch &&
+            result.changed === true &&
+            shortlistManager.generation === generation &&
+            shortlistManager.hasItem('supplier', supplierId) === !isActive
+          ) {
+            // Only the existing consented first-party stream, never the
+            // optional provider or a generic click on a shortlist control.
+            window.EFAnalytics?.trackFirstParty?.(isActive ? 'shortlist_remove' : 'shortlist_add', {
+              itemType: 'supplier',
+              itemId: supplierId,
+              supplierId,
+              source: 'suppliers',
+            });
           }
           if (!isActive) {
             trackShortlistAdd('supplier', supplierId);

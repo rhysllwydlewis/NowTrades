@@ -99,6 +99,44 @@ describe('behaviour analytics decision summary', () => {
     );
   });
 
+  test('unlinked quote response signals are measured globally but never attributed from page or client IDs', () => {
+    const quoteSignals = [
+      {
+        event: 'quote_request_submitted',
+        sessionIdHash: 'fixture-session',
+        properties: { supplierId: 'unconfirmed-trade', packageId: 'unconfirmed-service' },
+      },
+      {
+        event: 'quote_request_submitted',
+        sessionIdHash: 'fixture-session',
+        pagePath: '/supplier/another-trade',
+        properties: {},
+      },
+      {
+        event: 'enquiry_submitted',
+        sessionIdHash: 'fixture-session',
+        properties: { supplierId: 'confirmed-trade', packageId: 'confirmed-service' },
+      },
+    ];
+    const result = buildDecisionSummary(quoteSignals, { totals: { sessions: 1 } });
+    expect(result.conversions.byType.find(row => row.event === 'quote_request_submitted')).toEqual({
+      event: 'quote_request_submitted',
+      label: 'Quote response signals (unassigned)',
+      count: 2,
+    });
+    expect(result.conversions.uniqueSessions).toBe(1);
+    expect(result.entities.suppliers).toEqual([
+      expect.objectContaining({ id: 'confirmed-trade', enquiries: 1, leadSessions: 1 }),
+    ]);
+    expect(result.entities.packages).toEqual([
+      expect.objectContaining({ id: 'confirmed-service', enquiries: 1, leadSessions: 1 }),
+    ]);
+    expect(result.definitions.marketplace).toContain(
+      'Quote recipient and service attribution are unavailable'
+    );
+    expect(result.definitions.conversions).toContain('repeated acknowledgements');
+  });
+
   test('groups the live homepage separately from version preview paths', () => {
     const rows = buildHomepagePerformance(baseSummary);
     expect(rows).toEqual(
