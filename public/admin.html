@@ -230,10 +230,12 @@
         <details class="adh-exports">
           <summary>Direct downloads</summary>
           <div class="adh-card__actions">
-            <button id="downloadUsersCsv" type="button" class="adh-btn adh-btn--sm">Users (CSV)</button>
-            <button id="downloadMarketingCsv" type="button" class="adh-btn adh-btn--sm">Marketing list</button>
+            <button id="downloadUsersCsv" type="button" class="adh-btn adh-btn--sm">All users (CSV)</button>
+            <button id="downloadMarketingCsv" type="button" class="adh-btn adh-btn--sm">Marketing contacts (CSV)</button>
             <button id="downloadAllJson" type="button" class="adh-btn adh-btn--sm">Selected data (JSON)</button>
           </div>
+          <p class="small">Users CSV is unfiltered. Marketing CSV includes eligible opted-in contacts. JSON: users, trade businesses, services, plans, notes, events, threads and message records (not a backup).</p>
+          <p id="directExportStatus" class="small" role="status"></p>
         </details>
       </section>
 
@@ -322,7 +324,8 @@
 <script src="/assets/js/utils/sentry-browser-init.js?v=9e634fe01eeb" defer></script>
 <script src="/assets/js/pages/admin-exchange-nav.js?v=185edd0cf086" defer></script>
 <script src="/assets/js/utils/admin-stripe-reporting.js?v=7b368b8d1cf6" defer></script>
-<script src="/assets/js/pages/admin-init.js?v=c846b649c52a" defer></script>
+<script src="/assets/js/utils/admin-report-export.js?v=d18b0a14cefb" defer></script>
+<script src="/assets/js/pages/admin-init.js?v=9014090330db" defer></script>
 <script src="/assets/js/admin-features.js?v=18.7.0" defer></script>
 <script src="/assets/js/pages/admin-messages-init.js?v=7324132c3d2b" defer></script>
 

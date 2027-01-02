@@ -61,6 +61,7 @@ const {
   stripMessageBody,
   withoutPrivateText,
 } = require('../utils/adminExportSanitizer');
+const { readCurrentExportRows } = require('../services/adminExportReads.service');
 const { runActionPrompts, notifyCronChanged } = require('../services/actionPromptScheduler');
 const { boundedCronExpression } = require('../utils/actionPromptCron');
 const {
@@ -514,40 +515,45 @@ function getTimeAgo(timestamp) {
  * their metadata.
  */
 router.get('/export/all', authRequired, roleRequired('admin'), async (req, res) => {
-  const readClean = async (collection, clean = stripSecretFields) =>
-    ((await dbUnified.read(collection)) || []).map(record => clean(record));
-  const payload = {
-    exportedAt: new Date().toISOString(),
-    users: await readClean('users'),
-    suppliers: await readClean('suppliers'),
-    packages: await readClean('packages'),
-    plans: await readClean('plans'),
-    notes: await readClean('notes', withoutPrivateText(['text'])),
-    events: await readClean('events'),
-    threads: await readClean('threads', withoutPrivateText(['lastMessage', 'messages'])),
-    messages: await readClean('messages', stripMessageBody),
-  };
-  await auditLog({
-    adminId: req.user.id,
-    adminEmail: req.user.email,
-    action: AUDIT_ACTIONS.DATA_EXPORT,
-    targetType: 'export',
-    targetId: 'export-all',
-    details: {
-      format: 'json',
-      counts: Object.fromEntries(
-        Object.entries(payload)
-          .filter(([, value]) => Array.isArray(value))
-          .map(([key, value]) => [key, value.length])
-      ),
-    },
-    ipAddress: req.ip,
-    userAgent: req.get('user-agent'),
-  });
-  const json = JSON.stringify(payload, null, 2);
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="ef-export.json"');
-  res.send(json);
+  try {
+    const readClean = async (collection, clean = stripSecretFields) =>
+      (await readCurrentExportRows(collection)).map(record => clean(record));
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      users: await readClean('users'),
+      suppliers: await readClean('suppliers'),
+      packages: await readClean('packages'),
+      plans: await readClean('plans'),
+      notes: await readClean('notes', withoutPrivateText(['text'])),
+      events: await readClean('events'),
+      threads: await readClean('threads', withoutPrivateText(['lastMessage', 'messages'])),
+      messages: await readClean('messages', stripMessageBody),
+    };
+    await auditLog({
+      adminId: req.user.id,
+      adminEmail: req.user.email,
+      action: AUDIT_ACTIONS.DATA_EXPORT,
+      targetType: 'export',
+      targetId: 'export-all',
+      details: {
+        format: 'json',
+        counts: Object.fromEntries(
+          Object.entries(payload)
+            .filter(([, value]) => Array.isArray(value))
+            .map(([key, value]) => [key, value.length])
+        ),
+      },
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    const json = JSON.stringify(payload, null, 2);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="ef-export.json"');
+    return res.send(json);
+  } catch {
+    logger.warn('Selected data export unavailable');
+    return res.status(503).json({ error: 'Selected data export unavailable' });
+  }
 });
 
 /**

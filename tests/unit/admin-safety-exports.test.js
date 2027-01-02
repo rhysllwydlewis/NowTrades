@@ -159,6 +159,18 @@ describe('adminExportSanitizer', () => {
   });
 });
 
+const STRICT_EXPORT_READ = { throwOnError: true, requireCurrent: true };
+const SELECTED_COLLECTIONS = [
+  'users',
+  'suppliers',
+  'packages',
+  'plans',
+  'notes',
+  'events',
+  'threads',
+  'messages',
+];
+
 describe('GET /export/all', () => {
   const adminRouter = require('../../routes/admin');
   const app = express();
@@ -205,6 +217,70 @@ describe('GET /export/all', () => {
       })
     );
   });
+  it('reads exactly the eight current collections and preserves an authoritative empty export', async () => {
+    dbUnified.read.mockResolvedValue([]);
+    const res = await request(app).get('/api/admin/export/all');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-disposition']).toBe('attachment; filename="ef-export.json"');
+    const body = JSON.parse(res.text);
+    const { exportedAt, ...payload } = body;
+    expect(Number.isFinite(Date.parse(exportedAt))).toBe(true);
+    expect(payload).toEqual(Object.fromEntries(SELECTED_COLLECTIONS.map(name => [name, []])));
+    expect(dbUnified.read.mock.calls).toEqual(
+      SELECTED_COLLECTIONS.map(name => [name, STRICT_EXPORT_READ])
+    );
+    expect(auditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetId: 'export-all',
+        details: {
+          format: 'json',
+          counts: Object.fromEntries(SELECTED_COLLECTIONS.map(name => [name, 0])),
+        },
+      })
+    );
+  });
+
+  it.each(SELECTED_COLLECTIONS)(
+    'does not attach or record an export if current %s read fails',
+    async failed => {
+      dbUnified.read.mockImplementation(name =>
+        name === failed
+          ? Promise.reject(new Error('Fixture current collection unavailable'))
+          : Promise.resolve(collections[name] || [])
+      );
+      const res = await request(app).get('/api/admin/export/all');
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: 'Selected data export unavailable' });
+      expect(res.headers['content-disposition']).toBeUndefined();
+      expect(auditLog).not.toHaveBeenCalled();
+      expect(dbUnified.read).toHaveBeenCalledWith(failed, STRICT_EXPORT_READ);
+    }
+  );
+
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['non-array', {}],
+    ['null record', [null]],
+    ['non-record', ['fixture']],
+    ['array record', [[]]],
+    ['sparse record', Array(1)],
+  ])(
+    'rejects malformed late selected export data (%s), not a false empty attachment',
+    async (_name, malformed) => {
+      dbUnified.read.mockImplementation(name =>
+        Promise.resolve(name === 'messages' ? malformed : collections[name] || [])
+      );
+      const res = await request(app).get('/api/admin/export/all');
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: 'Selected data export unavailable' });
+      expect(res.headers['content-disposition']).toBeUndefined();
+      expect(auditLog).not.toHaveBeenCalled();
+      expect(dbUnified.read.mock.calls).toEqual(
+        SELECTED_COLLECTIONS.map(name => [name, STRICT_EXPORT_READ])
+      );
+    }
+  );
 });
 
 describe('user management routes', () => {
@@ -282,6 +358,122 @@ describe('user management routes', () => {
     expect(res.text).toContain(`"'@a@example.test"`);
     expect(auditLog).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'data_export', targetId: 'users-export' })
+    );
+  });
+
+  it('keeps current Users CSV fields and filtered scope exactly, including the legacy route', async () => {
+    dbUnified.read.mockResolvedValue([
+      {
+        id: 'u1',
+        name: 'Fixture One',
+        email: 'one@example.test',
+        role: 'customer',
+        verified: true,
+        marketingOptIn: true,
+        createdAt: '2027-01-01',
+        passwordHash: 'fixture-omitted',
+      },
+      {
+        id: 'u2',
+        name: 'Fixture Two',
+        email: 'two@example.test',
+        role: 'supplier',
+        verified: false,
+      },
+    ]);
+    const res = await request(app).get('/api/admin/users/export?ids=u1');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-disposition']).toBe('attachment; filename="ef-users.csv"');
+    expect(res.text).toBe(
+      '﻿"id","name","email","role","verified","marketingOptIn","createdAt","lastLoginAt"\r\n"u1","Fixture One","one@example.test","customer","yes","yes","2027-01-01",""'
+    );
+    expect(dbUnified.read.mock.calls).toEqual([['users', STRICT_EXPORT_READ]]);
+    expect(auditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetId: 'users-export',
+        details: { format: 'csv', rows: 1, filtered: true },
+      })
+    );
+  });
+
+  it('distinguishes a confirmed empty Users CSV from unavailable rows', async () => {
+    dbUnified.read.mockResolvedValue([]);
+    const res = await request(app).get('/api/admin/users-export');
+    expect(res.status).toBe(200);
+    expect(res.text).toBe(
+      '﻿"id","name","email","role","verified","marketingOptIn","createdAt","lastLoginAt"'
+    );
+    expect(dbUnified.read.mock.calls).toEqual([['users', STRICT_EXPORT_READ]]);
+    expect(auditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetId: 'users-export',
+        details: { format: 'csv', rows: 0, filtered: false },
+      })
+    );
+  });
+
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['non-array', {}],
+    ['null member', [null]],
+    ['non-record', ['fixture']],
+    ['array member', [[]]],
+    ['sparse record', Array(1)],
+  ])(
+    'denies malformed current Users CSV data (%s) on both existing aliases',
+    async (_name, malformed) => {
+      dbUnified.read.mockResolvedValue(malformed);
+      for (const route of ['/api/admin/users-export', '/api/admin/users/export?ids=u1']) {
+        const res = await request(app).get(route);
+        expect(res.status).toBe(503);
+        expect(res.body).toEqual({ error: 'Users export unavailable' });
+        expect(res.headers['content-disposition']).toBeUndefined();
+      }
+      expect(auditLog).not.toHaveBeenCalled();
+      expect(dbUnified.read.mock.calls).toEqual([
+        ['users', STRICT_EXPORT_READ],
+        ['users', STRICT_EXPORT_READ],
+      ]);
+    }
+  );
+
+  it('denies failed current Users CSV reads and keeps existing marketing reads strict', async () => {
+    dbUnified.read.mockRejectedValue(new Error('Fixture unavailable'));
+    const refused = await request(app).get('/api/admin/users-export');
+    expect(refused.status).toBe(503);
+    expect(refused.headers['content-disposition']).toBeUndefined();
+    expect(auditLog).not.toHaveBeenCalled();
+    expect(dbUnified.read.mock.calls).toEqual([['users', STRICT_EXPORT_READ]]);
+
+    dbUnified.read.mockClear();
+    dbUnified.read.mockImplementation(name => Promise.resolve(name === 'users' ? [] : null));
+    const marketingRefused = await request(app).get('/api/admin/marketing-export');
+    expect(marketingRefused.status).toBe(500);
+    expect(marketingRefused.headers['content-disposition']).toBeUndefined();
+    expect(auditLog).not.toHaveBeenCalled();
+    expect(dbUnified.read.mock.calls).toEqual([
+      ['users', STRICT_EXPORT_READ],
+      ['newsletterSubscribers', STRICT_EXPORT_READ],
+    ]);
+
+    dbUnified.read.mockClear();
+    dbUnified.read.mockResolvedValue([]);
+    const marketingEmpty = await request(app).get('/api/admin/marketing-export');
+    expect(marketingEmpty.status).toBe(200);
+    expect(marketingEmpty.headers['content-disposition']).toBe(
+      'attachment; filename="ef-marketing.csv"'
+    );
+    expect(marketingEmpty.text).toBe('﻿"name","email","role"');
+    expect(dbUnified.read.mock.calls).toEqual([
+      ['users', STRICT_EXPORT_READ],
+      ['newsletterSubscribers', STRICT_EXPORT_READ],
+    ]);
+    expect(auditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetId: 'marketing-export',
+        details: { format: 'csv', rows: 0 },
+      })
     );
   });
 
