@@ -231,7 +231,7 @@ test.describe('markup before JavaScript loads', () => {
       await openPage(page, path);
       const desktop = page.getByRole('navigation', { name: 'Main navigation' });
       const tradePage = path === '/' || path === '/suppliers';
-    expect(await paths(desktop.locator('a[href]:visible'))).toEqual(tradePage ? tradePrimary : primary);
+      expect(await paths(desktop.locator('a[href]:visible'))).toEqual(tradePage ? tradePrimary : primary);
       await desktop.locator('.ef-nav-more > summary').click();
       expect(await paths(desktop.locator('a[href]:visible'))).toEqual(tradePage ? tradeMenu : menu);
       expect(await paths(footer(page).locator('a[href]:visible'))).toEqual(expect.arrayContaining(footerLinks));

@@ -22,7 +22,7 @@ body .back-to-top {display:none !important}
 .nt-site-footer .nt-site-footer-inner {width:92%; margin-inline:auto; padding-inline:0; max-width:none}
 .nt-site-footer nav ul {display:grid; gap:.2rem}
 .nt-site-footer nav ul[hidden] {display:none !important}
-.nt-site-footer nav li a {min-height:2rem; line-height:1.35}
+.nt-site-footer nav li a {min-height:44px; line-height:1.35}
 .nt-site-footer .nt-site-footer-top span {position:static; background:none; box-shadow:none}
 .nt-site-footer .nt-site-footer-meta {flex-wrap:wrap}
 @media(min-width:1151px){

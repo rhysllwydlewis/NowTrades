@@ -53,7 +53,7 @@
     for (const trade of trades) {
       try {
         const reviews = await fetchList(
-          '/api/v1/suppliers/' + encodeURIComponent(trade.id) + '/reviews?perPage=1',
+          `/api/v1/suppliers/${encodeURIComponent(trade.id)}/reviews?perPage=1`,
           body => body.reviews, 5000
         );
         const review = reviews[0];
@@ -63,8 +63,8 @@
         }
         const href = window.EventFlowSupplierLink.supplierProfileHref(trade);
         const quote = el('blockquote');
-        const excerpt = comment.length > 240 ? comment.slice(0,237).trimEnd() + '…' : comment;
-        quote.append(el('p', '“' + excerpt + '”'), link(trade.name, href + '#sp-section-reviews'));
+        const excerpt = comment.length > 240 ? `${comment.slice(0, 237).trimEnd()}…` : comment;
+        quote.append(el('p', `“${excerpt}”`), link(trade.name, `${href}#sp-section-reviews`));
         grid.append(quote);
         section.hidden = false;
       } catch {
@@ -141,9 +141,8 @@
       count > 0
     ) {
       text.append(
-        link(`★ ${rating.toFixed(1)} (${count} reviews)`, `${href}#sp-section-reviews`, 'nt-rating')
+        link(`★ ${rating.toFixed(1)} (${count} ${count === 1 ? 'review' : 'reviews'})`, `${href}#sp-section-reviews`, 'nt-rating')
       );
-
     }
     if (s.location) {
       text.append(
@@ -225,6 +224,7 @@
       // The ranked directory strips the approval flag from eligible public records.
       (s.approved === true || (s.approved === undefined && s.publicProfilePath)) &&
       !s.isTest &&
+      s.ownershipStatus !== 'unclaimed' &&
       known.has(s.category)
     );
   }
@@ -318,8 +318,11 @@
         return [];
       }
     }
-    function suggestions(towns = []) {
-      const places = Array.from(new Set([...towns, ...recent(), ...defaults])).slice(0,5);
+    let nearbyTowns = [];
+    function suggestions() {
+      const places = nearbyTowns.length
+        ? nearbyTowns.slice(0, 5)
+        : Array.from(new Set([...recent(), ...defaults])).slice(0, 5);
       areaLinks.replaceChildren(...places.map(town => link(town, searchHref(form.elements.category.value,town))));
     }
     function remember(town) {
@@ -365,11 +368,14 @@
         const local = places.filter(place => distance(place) <= 35).sort((a,b)=>distance(a)-distance(b));
         const covered = local.filter(place => place.listed);
         if (!local.length) {
+          nearbyTowns = [];
+          suggestions();
           feedback.textContent = 'Enter a town or postcode above to search your area.';
           return;
         }
         const matches = covered.length ? covered : local;
-        suggestions(matches.map(place => place.name));
+        nearbyTowns = matches.map(place => place.name);
+        suggestions();
         input.value = matches[0].name;
         refreshQuickLinks();
         feedback.textContent = covered.length

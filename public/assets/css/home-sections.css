@@ -50,6 +50,10 @@
   .nt-home #nt-search button {font-size:1rem;border-radius:8px;gap:9px;margin-top:3px;height:44px}
   .nt-home #nt-search button svg {width:20px}
 }
+@media(min-width:721px) and (max-width:880px) {
+  .nt-home .nt-hero-copy .nt-quick-search > span {display:none}
+  .nt-home .nt-hero-copy .nt-quick-search {gap:6px;font-size:.8rem}
+}
 @media(min-width:721px) and (max-width:1215px) {
   .nt-home .nt-hero .nt-hero-grid > .nt-hero-copy:first-child {padding:28px 0 78px;transform:none}
 }

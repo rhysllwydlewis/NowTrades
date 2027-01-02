@@ -47,11 +47,16 @@ function selected() {
 }
 
 function addMatch(trade) {
-  if (!trade?.id || choices.has(trade.id) || (trade.approved !== true && !(trade.approved === undefined && trade.publicProfilePath)) || trade.isTest ||
-      !trade.ownerUserId || !trade.name || trade.category !== fields.trade.value) {
+  const published = trade?.approved === true ||
+    (trade?.approved === undefined && trade?.publicProfilePath);
+  if (
+    !published || trade.isTest || trade.ownershipStatus === 'unclaimed' ||
+    !trade.ownerUserId || !trade.name || typeof trade.id !== 'string' || !trade.id ||
+    choices.has(trade.id) || trade.category !== fields.trade.value
+  ) {
     return;
   }
-  choices.set(trade.id,trade);
+  choices.set(trade.id, trade);
   const row = document.createElement('div');
   const label = document.createElement('label');
   const box = document.createElement('input');
@@ -77,20 +82,20 @@ function addMatch(trade) {
 }
 
 async function findMatches(nextPage) {
-  const params = new URLSearchParams({category:fields.trade.value,page:nextPage,limit:20});
+  const params = new URLSearchParams({ category: fields.trade.value, page: nextPage, limit: 20 });
   const area = fields.area.value.trim();
   if (!area) {
     throw new Error('Enter your town or full postcode.');
   }
   const code = area.toUpperCase().replace(/\s/g, '');
   if (/^(?:GIR0AA|[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2})$/.test(code)) {
-    params.set('postcode',code);
-    params.set('maxDistance',25);
-    params.set('sortBy','distance');
+    params.set('postcode', code);
+    params.set('maxDistance', 25);
+    params.set('sortBy', 'distance');
   } else {
     params.set('location', area);
   }
-  const result = await fetch('/api/v2/search/suppliers?' + params, {
+  const result = await fetch(`/api/v2/search/suppliers?${params}`, {
     cache: 'no-store',
     ...(typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(15000) } : {}),
   });
@@ -100,7 +105,7 @@ async function findMatches(nextPage) {
   if (!result.ok) {
     throw new Error('Unable to check for matches. Please try again.');
   }
-  const {data} = await result.json();
+  const { data } = await result.json();
   if (!Array.isArray(data?.results)) {
     throw new Error('Unable to check for matches. Please try again.');
   }
@@ -143,10 +148,10 @@ async function compress(file) {
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff';
-    ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    for (const quality of [.82,.65,.45]) {
-      const body = canvas.toDataURL('image/jpeg',quality).split(',')[1];
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.82, 0.65, 0.45]) {
+      const body = canvas.toDataURL('image/jpeg', quality).split(',')[1];
       if (body && body.length <= 240000) {
         return body;
       }
@@ -168,8 +173,12 @@ async function submitJob() {
   for (const file of fields.pictures.files) {
     photos.push(await compress(file));
   }
-  const suppliers = selected().map(({id,name,category})=>({supplierId:id,supplierName:name,category}));
-  const payload = {suppliers,location:fields.area.value.trim()};
+  const suppliers = selected().map(({ id, name, category }) => ({
+    supplierId: id,
+    supplierName: name,
+    category,
+  }));
+  const payload = { suppliers, location: fields.area.value.trim() };
   for (const key of ['eventType','eventDate','notes','budget','name','email','phone']) {
     payload[key] = fields[key].value.trim();
   }
@@ -186,7 +195,7 @@ async function submitJob() {
   document.getElementById('nt-review-job').textContent = '';
   document.getElementById('nt-matches').textContent = '';
   showStep(3);
-  statusLine.textContent = `Request sent to ${suppliers.map(s=>s.supplierName).join(', ')}. Look out for replies by email or phone.`;
+  statusLine.textContent = `Request sent to ${suppliers.map(s => s.supplierName).join(', ')}. Look out for replies by email or phone.`;
 }
 
 function reviewSelection() {
@@ -195,10 +204,10 @@ function reviewSelection() {
     throw new Error('Select between one and ten businesses.');
   }
   document.getElementById('nt-review-job').textContent = [
-    fields.trade.value, fields.eventType.value,fields.area.value,fields.eventDate.value,
+    fields.trade.value, fields.eventType.value, fields.area.value, fields.eventDate.value,
   ].filter(Boolean).join(' · ');
   document.getElementById('nt-confirm-list').textContent =
-    'Your job details, photos and contact information will be shared with ' + trades.map(t => t.name).join(', ') + '.';
+    `Your job details, photos and contact information will be shared with ${trades.map(t => t.name).join(', ')}.`;
   showStep(2);
 }
 
@@ -209,11 +218,11 @@ async function runStep(action) {
   pending = true;
   const current = steps[stage];
   current.disabled = true;
-  form.setAttribute('aria-busy','true');
+  form.setAttribute('aria-busy', 'true');
   statusLine.textContent = stage === 2 ? 'Sending request…' : 'Checking local businesses…';
   try {
     await action();
-  } catch(error) {
+  } catch (error) {
     const uncertain = stage === 2 && ['TimeoutError','AbortError','TypeError'].includes(error.name);
     statusLine.textContent = uncertain
       ? 'We could not confirm delivery. Check for a reply before sending again.'
@@ -228,7 +237,7 @@ async function runStep(action) {
 
 for (const option of document.getElementById('nt-category').options) {
   if (option.value) {
-    fields.trade.add(new Option(option.text,option.value));
+    fields.trade.add(new Option(option.text, option.value));
   }
 }
 form.addEventListener('submit', event => {
@@ -238,12 +247,15 @@ form.addEventListener('submit', event => {
     runStep(actions[stage]);
   }
 });
-more.addEventListener('click',() => runStep(() => findMatches(page+1)));
-reset.addEventListener('click',() => showStep(0));
+more.addEventListener('click', () => runStep(() => findMatches(page + 1)));
+reset.addEventListener('click', () => showStep(0));
+function previousStep() {
+  showStep(stage - 1);
+}
 for (const back of form.querySelectorAll('[data-back]')) {
-  back.addEventListener('click',() => showStep(stage-1));
+  back.addEventListener('click', previousStep);
 }
 form.hidden = false;
 document.getElementById('nt-brief-fallback').hidden = true;
-window.addEventListener('hashchange',reveal);
+window.addEventListener('hashchange', reveal);
 reveal();

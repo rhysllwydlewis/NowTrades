@@ -20,28 +20,28 @@
     button.textContent = name;
     function expand(open) {
       list.hidden = !open;
-      button.setAttribute('aria-expanded',String(open));
+      button.setAttribute('aria-expanded', String(open));
     }
     function layout() {
       title.replaceChildren(compact.matches ? button : name);
       expand(!compact.matches || list.contains(document.activeElement));
     }
     button.addEventListener('click', () => expand(list.hidden));
-    compact.addEventListener('change',layout);
+    compact.addEventListener('change', layout);
     layout();
   }
 
   function compactCookies() {
     const text = document.getElementById('cookie-consent-description');
-    if (text) {
+    if (text && text.querySelector('strong')) {
       text.textContent = 'We use essential cookies. Optional cookies remember preferences and measure site use and advertising.';
     }
     const preferences = document.getElementById('cookie-consent-manage');
-    if (preferences) {
+    if (preferences && preferences.textContent !== 'Manage') {
       preferences.textContent = 'Manage';
     }
   }
   const observer = new MutationObserver(compactCookies);
-  observer.observe(document.body,{childList:true});
+  observer.observe(document.body, { childList: true });
   compactCookies();
 })();

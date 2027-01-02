@@ -509,22 +509,37 @@ router.get('/amenities', searchCacheMiddleware({ fixedTtl: 86400 }), async (req,
 
 // Browser-side distance calculations need public city centres only. No visitor
 // coordinates or private supplier base addresses are sent to this endpoint.
-router.get('/places', async (req, res) => {
+router.get('/places', searchCacheMiddleware({ fixedTtl: 300 }), async (req, res) => {
   try {
     const registry = require('../services/locationRegistry.service');
-    const listings = await dbUnified.read('suppliers');
+    const { canAppearInDirectory } = require('../services/seoEligibility.service');
+    const [listings, users] = await Promise.all([
+      searchService.getCachedCollection('suppliers:all', 'suppliers'),
+      dbUnified.read('users'),
+    ]);
+    const validOwnerIds = new Set(
+      users.flatMap(user => [user?.id, user?._id]).filter(Boolean).map(String)
+    );
     const covered = new Set();
     for (const listing of listings) {
-      if (listing.approved === true && !listing.isTest && VALID_CATEGORIES.includes(listing.category)
-        && typeof listing.location === 'string') {
+      if (
+        listing?.approved === true &&
+        !listing.isTest &&
+        VALID_CATEGORIES.includes(listing.category) &&
+        typeof listing.location === 'string' &&
+        canAppearInDirectory(listing, { validOwnerIds }).eligible
+      ) {
+        // The directory's town filter compares the public location string.
         covered.add(listing.location.trim().toLowerCase());
       }
     }
-    const places = registry.listCities().filter(city => city.type === 'city').map(city => ({
-      name: city.name,
-      ...city.centre,
-      listed: covered.has(city.name.toLowerCase()),
-    }));
+    const places = registry.listCities()
+      .filter(city => city.type === 'city')
+      .map(city => ({
+        name: city.name,
+        ...city.centre,
+        listed: covered.has(city.name.toLowerCase()),
+      }));
     res.set('Cache-Control', 'public, max-age=300');
     return res.json({ places });
   } catch {

@@ -113,7 +113,8 @@ test('homepage quote selects real recipients, retains a failed brief and sends o
   matches = [
     trade, { ...trade, id: 'two', name: 'Second trade' },
     { ...trade, id: 'test', isTest: true }, { ...trade, id: 'hidden', approved: false },
-    { ...trade, id: 'unclaimed', ownerUserId: null },
+    { ...trade, id: 'missing-owner', ownerUserId: null },
+    { ...trade, id: 'unclaimed', ownershipStatus: 'unclaimed' },
   ];
   await next();
   const boxes = brief.getByRole('checkbox');
