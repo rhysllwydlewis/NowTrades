@@ -36,13 +36,19 @@ window.fetch = url => {
   const u = String(url);
   if (u.includes('/auth/me')) return json({ user: { id: 'a1', role: scenario === 'non-admin' ? 'customer' : 'admin', name: 'Rhys Lewis', email: 'a@example.test' } });
   if (u.includes('/users/summary')) return json({ total: scenario === 'many-users' ? 40 : 2, newLast7: scenario === 'many-users' ? 25 : 1, suppliers: { total: 1 }, bySignup: {}, byVerification: {}, issueCount: 0 });
-  if (u.includes('/admin/metrics')) return scenario === 'metrics-fail' ? fail() : json({ counts: { usersTotal: 2, suppliersTotal: 1, packagesTotal: 5, activePackages: 2, signupsLast7Days: scenario === 'many-users' ? 25 : 1, signupsLast30Days: scenario === 'many-users' ? 37 : 3 } });
+  if (u.includes('/admin/metrics')) return scenario === 'metrics-fail' ? fail() : json({ counts: { usersTotal: 2, suppliersTotal: 1, packagesTotal: 5, activePackages: 2, ...(scenario === 'pending-counts' ? { pendingSuppliers: 0, pendingPackages: 2 } : scenario === 'malformed-counts' ? { pendingSuppliers: '0', pendingPackages: -1 } : {}), signupsLast7Days: scenario === 'many-users' ? 25 : 1, signupsLast30Days: scenario === 'many-users' ? 37 : 3 } });
   if (u.includes('/overview/queue-counts')) {
     if (scenario === 'slow-reports') {
       return new Promise(resolve => {
         resolveReports = () => resolve(json({ counts: { photos: 0, reviews: 0, reports: 0, suppliers: 0 } }));
       });
     }
+    if (scenario === 'queue-outage') return fail();
+    if (scenario === 'queue-refused') return json({ success: false, counts: { photos: 1, reviews: 0, reports: 0, suppliers: 0 } });
+    if (scenario === 'queue-error') return json({ error: 'Fixture', counts: { photos: 1, reviews: 0, reports: 0, suppliers: 0 } });
+    if (scenario === 'missing-queue-counts') return json({});
+    if (scenario === 'bad-queue-projection') return json({ counts: [] });
+    if (scenario === 'bad-queue-members') return json({ counts: { photos: '0', reviews: -1, reports: 1.5, suppliers: 0 } });
     const quiet = scenario === 'quiet';
     return json({ counts: {
       photos: scenario === 'photos-fail' ? null : quiet ? 0 : 2,
@@ -73,6 +79,7 @@ function snapshot() {
     summaryHidden: d.querySelector('.adh-summary').hidden,
     heroActionsHidden: d.querySelector('.adh-hero__actions').hidden,
     changeNotes: [t('totalSuppliersChange'), t('totalPackagesChange')],
+    pendingBadges: [t('pendingSuppliersCount'), t('pendingPackagesCount')],
     greeting: t('adhGreeting'), next: t('adhNext'),
     primary: [t('adhPrimary'), d.getElementById('adhPrimary').getAttribute('href')],
     serviceSummary: t('totalPackagesCount'),
@@ -98,7 +105,7 @@ if (scenario === 'slow-reports') {
     await waitFor(() => resolveReports && next() === 'Checking what needs you…');
     mid = next();
     if (resolveReports) resolveReports();
-    await waitFor(() => next() === 'Nothing is waiting for you.');
+    await waitFor(() => next() === 'No items in the four queues below.');
     snapshot();
   })();
 } else {
@@ -276,7 +283,7 @@ describe('the dashboard script, run against a faked server', () => {
 
   test('says so when nothing is waiting', () => {
     const out = runDashboard('quiet');
-    expect(out.next).toBe('Nothing is waiting for you.');
+    expect(out.next).toBe('No items in the four queues below.');
     expect(out.primary).toEqual(['Open Users Centre', '/admin-users']);
   });
 
@@ -285,8 +292,9 @@ describe('the dashboard script, run against a faked server', () => {
     expect(reports.reports).toBe('—');
     const photos = runDashboard('photos-fail');
     expect(photos.photos).toBe('—');
+    expect(photos.next).toContain('Some counts are unavailable.');
     const quietButBroken = runDashboard('reports-fail');
-    expect(quietButBroken.next).not.toBe('Nothing is waiting for you.');
+    expect(quietButBroken.next).not.toBe('No items in the four queues below.');
   });
 
   test('recent users are drawn once, in five columns, with the sign-up detail built in', () => {
@@ -305,7 +313,7 @@ describe('the dashboard script, failure and edge cases', () => {
   test('does not claim a count failed while the other counts are still loading', () => {
     const out = runDashboard('slow-reports');
     expect(out.mid).toBe('Checking what needs you…');
-    expect(out.next).toBe('Nothing is waiting for you.');
+    expect(out.next).toBe('No items in the four queues below.');
   });
 
   test('a non-admin sees nothing of the dashboard and is told why', () => {
@@ -327,6 +335,35 @@ describe('the dashboard script, failure and edge cases', () => {
     expect(out.status).toBe('Dashboard loaded with warnings.');
     expect(out.analytics).toContain('Platform totals could not be loaded');
     expect(out.changeNotes).toEqual(['—', '—']);
+  });
+
+  test('only a confirmed zero approval queue may be described as empty', () => {
+    expect(runDashboard('ok').changeNotes).toEqual(['—', '—']);
+    const confirmed = runDashboard('pending-counts');
+    expect(confirmed.changeNotes).toEqual(['None awaiting approval', '2 pending']);
+    expect(confirmed.pendingBadges).toEqual(['0', '2']);
+    const malformed = runDashboard('malformed-counts');
+    expect(malformed.changeNotes).toEqual(['—', '—']);
+    expect(malformed.pendingBadges).toEqual(['—', '—']);
+    expect(malformed.status).toBe('Dashboard loaded with warnings.');
+  });
+
+  test.each([
+    'queue-outage',
+    'queue-refused',
+    'queue-error',
+    'missing-queue-counts',
+    'bad-queue-projection',
+  ])('unconfirmed compact queue receipt %s is unknown', scenario => {
+    const out = runDashboard(scenario);
+    expect([out.photos, out.reviews, out.reports, out.suppliers]).toEqual(['—', '—', '—', '—']);
+    expect(out.next).toContain('Some queue counts could not be loaded');
+  });
+
+  test('only safe nonnegative integer counts in the paired projection are confirmed', () => {
+    const out = runDashboard('bad-queue-members');
+    expect([out.photos, out.reviews, out.reports, out.suppliers]).toEqual(['—', '—', '—', '0']);
+    expect(out.next).toContain('Some queue counts could not be loaded');
   });
 
   test('signup counts are not capped at the 20 users the table loads', () => {

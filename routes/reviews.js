@@ -612,29 +612,17 @@ router.get(
  * GET /api/admin/reviews
  */
 router.get('/admin/reviews', applyAuthRequired, applyRoleRequired('admin'), async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
-    const { supplierId } = req.query;
-
-    if (!supplierId) {
+    const { supplierId, page, perPage } = req.query;
+    if (typeof supplierId !== 'string' || !supplierId.trim()) {
       return res.status(400).json({ error: 'supplierId query parameter is required' });
     }
-
-    // Get all reviews for the supplier (not just approved ones)
-    const result = await reviewsSystem.getSupplierReviews(supplierId, {
-      approvedOnly: false, // Admin sees all reviews
-    });
-
-    res.json({
-      success: true,
-      count: result.reviews.length,
-      reviews: result.reviews,
-    });
+    const result = await reviewsSystem.getSupplierAdminReviews(supplierId, { page, perPage });
+    return res.json({ success: true, count: result.reviews.length, ...result });
   } catch (error) {
     logger.error('Get admin reviews error:', error);
-    res.status(500).json({
-      error: 'Failed to get reviews',
-      details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
-    });
+    return res.status(500).json({ error: 'Failed to get reviews' });
   }
 });
 

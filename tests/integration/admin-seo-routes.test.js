@@ -83,6 +83,7 @@ const keywordPlannerIngestion = require('../../services/keywordPlannerIngestion.
 const keywordCsvImport = require('../../services/keywordCsvImport.service');
 const gscIngestion = require('../../services/gscIngestion.service');
 const seoInsights = require('../../services/seoInsights.service');
+const googleSearchConsole = require('../../services/googleSearchConsole.service');
 const seoDataStore = require('../../services/seoDataStore');
 const seoRoutes = require('../../routes/admin-seo');
 
@@ -108,6 +109,12 @@ describe('admin-seo routes', () => {
     const response = await request(app).get('/api/v2/admin/seo/status').expect(200);
     expect(response.body.data.gscConfigured).toBe(false);
     expect(response.body.data.googleAdsConfigured).toBe(false);
+    expect(response.body.data.sources.map(row => row.state)).toEqual([
+      'not_configured',
+      'not_configured',
+      'never_synced',
+    ]);
+    expect(googleSearchConsole.fetchQueryPerformance).not.toHaveBeenCalled();
   });
 
   it('POST /ingest/keyword-planner returns 409 with a clear message when Google Ads is not configured', async () => {
