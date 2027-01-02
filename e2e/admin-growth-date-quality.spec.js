@@ -91,7 +91,17 @@ async function fixture(page) {
       return route.fulfill({
         json: {
           revenue: { mrr: 20, activeSubscriptions: 2 },
-          churn: { churnRate: '0.00' },
+          // A fully confirmed subscription receipt keeps the growth fixture's
+          // unrelated Overview freshness dependency available.
+          churn: {
+            source: 'stored_subscription_snapshot',
+            activeAtStart: 2,
+            canceled: 0,
+            retained: 2,
+            unknownRecords: 0,
+            coverage: 'complete',
+            churnRate: '0.00',
+          },
         },
       });
     if (p.endsWith('/summary'))

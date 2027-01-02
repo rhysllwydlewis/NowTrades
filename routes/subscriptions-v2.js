@@ -805,18 +805,28 @@ router.get('/admin/subscriptions', authRequired, roleRequired('admin'), async (r
 });
 
 router.get('/admin/revenue', authRequired, roleRequired('admin'), async (_req, res) => {
-  const [mrr, churnRate, stats] = await Promise.all([
+  // Independent, stored-report reads must not hide another confirmed receipt.
+  const reports = await Promise.allSettled([
     paymentService.calculateMRR(),
     paymentService.calculateChurnRate(30),
     subscriptionService.getSubscriptionStats(),
   ]);
-  res.json({
+  const [mrr, churnRate, stats] = reports.map(report =>
+    report.status === 'fulfilled' ? (report.value ?? null) : null
+  );
+  if (!mrr && !churnRate && !stats) {
+    return res.status(503).json({ success: false, error: 'Subscription reports unavailable' });
+  }
+  return res.json({
     success: true,
-    revenue: {
-      mrr: mrr.totalMRR,
-      mrrByPlan: mrr.byPlan,
-      activeSubscriptions: mrr.activeSubscriptions,
-    },
+    coverage: mrr && churnRate && stats ? 'complete' : 'partial',
+    revenue: mrr
+      ? {
+          mrr: mrr.totalMRR,
+          mrrByPlan: mrr.byPlan,
+          activeSubscriptions: mrr.activeSubscriptions,
+        }
+      : null,
     churn: churnRate,
     subscriptionStats: stats,
   });

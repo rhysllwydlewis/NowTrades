@@ -9,6 +9,7 @@ const dbUnified = require('../db-unified');
 const logger = require('../utils/logger');
 const { getSafeStripeSecretKey } = require('../utils/previewSafety');
 const { uid } = require('../store');
+const { summarizeSubscriptionChurn } = require('./subscriptionChurnReporting.service');
 
 // Initialize Stripe only if configured
 let stripe = null;
@@ -392,30 +393,7 @@ async function calculateMRR() {
  */
 async function calculateChurnRate(days = 30) {
   const subscriptions = await dbUnified.read('subscriptions', { throwOnError: true, requireCurrent: true });
-  const cutoffDate = new Date();
-  cutoffDate.setDate(cutoffDate.getDate() - days);
-
-  const activeAtStart = subscriptions.filter(sub => {
-    const createdDate = new Date(sub.createdAt);
-    return createdDate < cutoffDate && (sub.status === 'active' || sub.status === 'trialing');
-  });
-
-  const canceled = subscriptions.filter(sub => {
-    if (!sub.canceledAt) {
-      return false;
-    }
-    const canceledDate = new Date(sub.canceledAt);
-    return canceledDate >= cutoffDate;
-  });
-
-  const churnRate = activeAtStart.length > 0 ? (canceled.length / activeAtStart.length) * 100 : 0;
-
-  return {
-    period: `${days} days`,
-    activeAtStart: activeAtStart.length,
-    canceled: canceled.length,
-    churnRate: churnRate.toFixed(2),
-  };
+  return summarizeSubscriptionChurn(subscriptions, days);
 }
 
 module.exports = {

@@ -239,10 +239,12 @@ describe('Stripe Analytics — Payment Service MRR (mocked dbUnified)', () => {
     expect(result).toHaveProperty('churnRate');
   });
 
-  it('calculateChurnRate returns 0% churn when no subscriptions were canceled', async () => {
-    // No subscriptions have canceledAt in the mock
+  it('calculateChurnRate reports unknown history instead of an invented zero', async () => {
+    // The fixture records have no creation or cancellation timestamps.
     const result = await paymentService.calculateChurnRate(30);
-    expect(parseFloat(result.churnRate)).toBe(0);
+    expect(result.churnRate).toBeNull();
+    expect(result.unknownRecords).toBe(4);
+    expect(result.coverage).toBe('partial');
   });
 
   it('calculateChurnRate detects canceled subscriptions within period', async () => {
@@ -277,7 +279,8 @@ describe('Stripe Analytics — Payment Service MRR (mocked dbUnified)', () => {
 
     const result = await paymentService.calculateChurnRate(30);
     expect(result.canceled).toBe(1);
-    expect(parseFloat(result.churnRate)).toBeGreaterThan(0);
+    expect(result.activeAtStart).toBe(2);
+    expect(result.churnRate).toBe('50.00');
   });
 });
 
