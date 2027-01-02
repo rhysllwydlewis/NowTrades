@@ -27,6 +27,9 @@ const POPULAR_TRADE_TILES = Object.freeze([
   'landscaping',
   'tiling',
   'handyman',
+  'building',
+  'plastering',
+  'windows-doors',
 ]);
 const HOMEPAGE_MEDIA_TARGETS = ['hero', 'collage', 'general'];
 

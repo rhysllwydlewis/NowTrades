@@ -41,13 +41,7 @@
     try {
       const response = await AdminShared.api('/api/admin/payments');
       const summary = response?.summary;
-      const totals = [
-        'totalRevenue',
-        'monthRevenue',
-        'totalTransactions',
-        'activeSubscriptions',
-        'refundedTotal',
-      ];
+      const totals = ['totalTransactions', 'activeSubscriptions'];
       if (
         !Array.isArray(response?.items) ||
         !totals.every(key => Number.isFinite(summary?.[key])) ||
@@ -61,6 +55,41 @@
     } catch (error) {
       console.error('Error loading payments:', error);
       return null;
+    }
+  }
+
+  function confirmedLocalRevenue(summary) {
+    const basis = summary?.revenueBasis;
+    return (
+      basis?.source === 'local_ledger' &&
+      basis.status === 'confirmed' &&
+      basis.currency === 'gbp' &&
+      /^\d{4}-(0[1-9]|1[0-2])$/.test(basis.calendarMonthUtc || '') &&
+      [
+        'totalRevenue',
+        'monthRevenue',
+        'refundedTotal',
+        'undatedRefundTotal',
+        'undatedIncomeTotal',
+      ].every(key => Number.isFinite(summary[key])) &&
+      summary.undatedIncomeTotal >= 0 &&
+      summary.undatedRefundTotal >= 0 &&
+      summary.refundedTotal >= summary.undatedRefundTotal &&
+      Object.values(summary.revenueByMonth || {}).every(Number.isFinite)
+    );
+  }
+
+  function formatRecordMoney(value, currency) {
+    if (!Number.isFinite(value) || typeof currency !== 'string' || !/^[a-z]{3}$/i.test(currency)) {
+      return 'N/A';
+    }
+    try {
+      return new Intl.NumberFormat('en-GB', {
+        style: 'currency',
+        currency: currency.toUpperCase(),
+      }).format(value);
+    } catch {
+      return 'N/A';
     }
   }
 
@@ -107,44 +136,64 @@
     return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
   }
 
-  /**
-   * Render statistics cards.
-   *
-   * The headline numbers are for the whole business and come from the server: revenue is what
-   * paid invoices brought in less refunds, active subscriptions are real subscriptions, and
-   * neither moves with the table filters. Live Stripe data adds the last 30 days, net of refunds.
-   */
-  function renderStats(summary, stripeAnalytics) {
-    const stats = summary;
-    const undatedRefunds = Number(stats.undatedRefundTotal) || 0;
-    const useStripe =
-      stripeAnalytics?.available && typeof stripeAnalytics.netRevenueLast30Days === 'number';
-
-    const setText = (elementId, text) => {
-      const element = document.getElementById(elementId);
+  // Headline figures describe the recorded local ledger, not Stripe's rolling
+  // window. Counts remain usable even when sterling totals cannot be confirmed.
+  function renderStats(stats, stripeAnalytics) {
+    const confirmed = confirmedLocalRevenue(stats);
+    const setText = (id, value) => {
+      const element = document.getElementById(id);
       if (element) {
-        element.textContent = text;
+        element.textContent = value;
       }
     };
-
-    setText('totalRevenue', formatPounds(stats.totalRevenue));
+    setText('totalRevenue', confirmed ? formatPounds(stats.totalRevenue) : 'N/A');
+    setText('monthRevenue', confirmed ? formatPounds(stats.monthRevenue) : 'N/A');
     setText('activeSubscriptions', String(stats.activeSubscriptions));
     setText('totalTransactions', String(stats.totalTransactions));
-    setText('monthRevenue', formatPounds(stats.monthRevenue));
-
-    const refunded =
-      stats.refundedTotal > 0 ? `, ${formatPounds(stats.refundedTotal)} refunded` : '';
-    setText('revenueChange', `All time, after refunds${refunded}`);
     setText('subscriptionChange', 'Active and trialing subscriptions');
     setText('transactionChange', 'All payment records');
-    setText(
-      'monthChange',
-      undatedRefunds > 0
-        ? `Dated net this month; ${formatPounds(undatedRefunds)} refunds have no confirmed date`
-        : useStripe
-          ? `This month. Stripe, last 30 days: ${formatPounds(stripeAnalytics.netRevenueLast30Days)}`
-          : 'This month, after refunds'
-    );
+
+    if (confirmed) {
+      const refunded =
+        stats.refundedTotal > 0 ? `, ${formatPounds(stats.refundedTotal)} refunded` : '';
+      setText('revenueChange', `Recorded local net receipts${refunded}`);
+      const undated = undatedReceiptsNote(stats);
+      setText(
+        'monthChange',
+        `${stats.revenueBasis.calendarMonthUtc} UTC · ${undated ? 'Partial · ' : ''}dated net receipts${undated}`
+      );
+    } else {
+      const reason = stats.revenueBasis?.status === 'amount_unconfirmed' ? 'amount' : 'currency';
+      setText('revenueChange', `Local receipt ${reason} unconfirmed; total unavailable`);
+      setText('monthChange', 'Calendar-month total unavailable');
+    }
+
+    renderStripeRollingReceipts(stripeAnalytics);
+  }
+
+  function undatedReceiptsNote(stats) {
+    const notes = [];
+    if (stats.undatedIncomeTotal > 0) {
+      notes.push(`${formatPounds(stats.undatedIncomeTotal)} receipts have no confirmed date`);
+    }
+    if (stats.undatedRefundTotal > 0) {
+      notes.push(`${formatPounds(stats.undatedRefundTotal)} refunds have no confirmed date`);
+    }
+    return notes.length ? `; ${notes.join('; ')}` : '';
+  }
+
+  function renderStripeRollingReceipts(stripeAnalytics) {
+    const element = document.getElementById('providerRollingReceipts');
+    if (!element) {
+      return;
+    }
+    // The provider rolling-window receipt is separate from the currency and
+    // dates in the local ledger. Legacy scalar provider figures are unconfirmed.
+    const provider = window.AdminStripeReporting;
+    const providerAvailable = provider?.hasCompleteReport(stripeAnalytics);
+    element.textContent = providerAvailable
+      ? `Stripe net receipts (rolling 30 days): ${provider.formatRows(stripeAnalytics.chargeTotals, 'netMinor', 'No captured charges').join('; ')}`
+      : 'Stripe net receipts (rolling 30 days): N/A';
   }
 
   /**
@@ -153,19 +202,31 @@
   function renderRevenueChart(summary) {
     const stats = summary;
     const ctx = document.getElementById('revenueChart');
-    if (!ctx || typeof Chart !== 'function') {
+    if (!ctx) {
       return;
     }
 
-    // Destroy existing chart
-    if (revenueChart) {
-      revenueChart.destroy();
+    revenueChart?.destroy();
+    revenueChart = null;
+    const confirmed = confirmedLocalRevenue(stats);
+    ctx.hidden = !confirmed;
+    const evidence = document.getElementById('revenueChartEvidence');
+    if (evidence) {
+      const undated = undatedReceiptsNote(stats);
+      evidence.textContent = confirmed
+        ? undated
+          ? `Partial dated series${undated}`
+          : ''
+        : 'Local revenue series unavailable.';
+    }
+    if (!confirmed || typeof Chart !== 'function') {
+      return;
     }
 
-    // Get last 12 months
+    // Use the reported UTC calendar month rather than the browser clock.
     const months = [];
     const revenues = [];
-    const now = new Date();
+    const now = new Date(`${stats.revenueBasis.calendarMonthUtc}-01T00:00:00Z`);
 
     for (let i = 11; i >= 0; i--) {
       const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
@@ -186,7 +247,7 @@
         labels: months,
         datasets: [
           {
-            label: stats.undatedRefundTotal > 0 ? 'Dated net revenue (£)' : 'Revenue (£)',
+            label: 'Dated local net receipts (£)',
             data: revenues,
             borderColor: 'rgb(59, 130, 246)',
             backgroundColor: 'rgba(59, 130, 246, 0.1)',
@@ -323,13 +384,16 @@
         });
         const group = payment.statusGroup in statusLabels ? payment.statusGroup : 'pending';
         // A subscription payment's money is recorded on its invoice, so some have no amount here
+        const amountCurrency = Object.hasOwn(payment, 'amountCurrency')
+          ? payment.amountCurrency
+          : payment.currency;
         const amountCell =
           payment.amount === null
             ? '<span class="small" title="The amount is recorded on the invoice">See invoice</span>'
-            : formatPounds(payment.amount);
+            : formatRecordMoney(payment.amount, amountCurrency);
         const refundNote =
           payment.refundedAmount > 0
-            ? `<br><span class="small">${formatPounds(payment.refundedAmount)} refunded</span>`
+            ? `<br><span class="small">${formatRecordMoney(payment.refundedAmount, amountCurrency)} refunded</span>`
             : '';
 
         const statusLabel =
@@ -385,6 +449,14 @@
     plansChart?.destroy();
     revenueChart = null;
     plansChart = null;
+    const chart = document.getElementById('revenueChart');
+    if (chart) {
+      chart.hidden = true;
+    }
+    const evidence = document.getElementById('revenueChartEvidence');
+    if (evidence) {
+      evidence.textContent = 'Local revenue series unavailable.';
+    }
     renderPaymentsTable([], 'Payment records unavailable');
     const status = document.getElementById('paymentsCount');
     if (status) {
@@ -400,17 +472,27 @@
     if (request !== generation) {
       return;
     }
-    const connected = stripe?.available === true;
-    const disabled = stripe?.available === false && stripe.status === 'not_configured';
+    const provider = window.AdminStripeReporting?.reportState(stripe) || 'unknown';
+    const connected = provider === 'available';
+    const disabled = provider === 'disabled';
     const indicator = document.getElementById('stripeStatus');
     if (indicator) {
-      indicator.textContent = connected ? 'Connected' : disabled ? 'Not configured' : 'Unavailable';
+      indicator.textContent = connected
+        ? 'Connected'
+        : disabled
+          ? 'Not configured'
+          : provider === 'partial'
+            ? 'Incomplete'
+            : provider === 'unknown'
+              ? 'Unknown'
+              : 'Unavailable';
       indicator.style.background = connected ? '#dcfce7' : '#fef3c7';
       indicator.style.color = connected ? '#166534' : '#92400e';
     }
     if (!data) {
       latest = null;
       showUnavailable();
+      renderStripeRollingReceipts(stripe);
       if (announce) {
         AdminShared.showToast('Payment records unavailable', 'error');
       }
@@ -423,7 +505,12 @@
       if (connected || disabled) {
         AdminShared.showToast('Payment records refreshed', 'success');
       } else {
-        AdminShared.showToast('Payment records refreshed; Stripe unavailable', 'warning');
+        AdminShared.showToast(
+          provider === 'partial'
+            ? 'Payment records refreshed; Stripe incomplete'
+            : 'Payment records refreshed; Stripe unavailable',
+          'warning'
+        );
       }
     }
   }

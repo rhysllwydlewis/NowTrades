@@ -167,3 +167,67 @@ test('confirmed ticket changes refresh canonical order while preserving the open
   await expect(queue.getByRole('row').first()).toContainText('First synthetic');
   expect([writes, lists]).toEqual([2, 4]);
 });
+
+for (const width of [390, 1440]) {
+  test(`ticket tier filters and details distinguish confirmed Free from unknown at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const rows = [
+      make('Confirmed Free', { accountTier: 'free' }),
+      make('Confirmed Pro', { accountTier: 'pro' }),
+      make('Confirmed Pro Plus', { accountTier: 'pro_plus' }),
+      make('Missing tier'),
+      make('Null tier', { accountTier: null }),
+      make('Legacy tier', { accountTier: 'old-plan' }),
+      make('Malformed tier', { accountTier: {} }),
+    ];
+    const writes = [];
+    await page.route('**/*', route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin !== origin) return route.abort();
+      if (url.pathname === '/admin-tickets')
+        return route.fulfill({ path: 'public/admin-tickets.html', contentType: 'text/html' });
+      if (
+        scripts.includes(url.pathname) ||
+        (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
+      )
+        return route.fulfill({ path: `public${url.pathname}` });
+      if (request.method() !== 'GET') {
+        writes.push(request.method());
+        return route.fulfill({ status: 400, json: { error: 'Synthetic read-only fixture' } });
+      }
+      if (url.pathname === '/api/admin/tickets') return route.fulfill({ json: { items: rows } });
+      return route.fulfill({ json: { items: [] } });
+    });
+    await page.goto(`${origin}/admin-tickets`);
+    const queue = page.locator('#ticketsContainer tbody');
+    const row = name =>
+      queue.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
+    await expect(queue.getByRole('row')).toHaveCount(7);
+    await expect(row('Confirmed Free').locator('.tier-badge--free')).toHaveText('Free');
+    await expect(row('Confirmed Pro').locator('.tier-badge--pro')).toHaveText('Pro');
+    await expect(row('Confirmed Pro Plus').locator('.tier-badge--pro_plus')).toHaveText('Pro Plus');
+    for (const name of ['Missing tier', 'Null tier', 'Legacy tier', 'Malformed tier']) {
+      await expect(row(name).getByText('Unknown tier', { exact: true })).toBeVisible();
+      await expect(row(name).locator('.tier-badge--free')).toHaveCount(0);
+    }
+    await page.locator('#tierFilter').selectOption('free');
+    await expect(queue.getByRole('row')).toHaveCount(1);
+    await expect(row('Confirmed Free')).toBeVisible();
+    await row('Confirmed Free').getByRole('button', { name: 'Manage' }).click();
+    await expect(page.locator('.ticket-modal__meta')).toContainText('Account tier: Free');
+    await page.locator('.ticket-modal .modal-close').click();
+    await page.locator('#tierFilter').selectOption('unknown');
+    await expect(queue.getByRole('row')).toHaveCount(4);
+    await row('Missing tier').getByRole('button', { name: 'Manage' }).click();
+    await expect(page.locator('.ticket-modal__meta')).toContainText('Account tier: Unknown');
+    await expect(page.locator('.ticket-modal__meta .tier-badge--free')).toHaveCount(0);
+    await page.locator('.ticket-modal .modal-close').click();
+    await page.locator('#tierFilter').selectOption('pro');
+    await expect(queue.getByRole('row')).toHaveCount(1);
+    await expect(row('Confirmed Pro')).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+}

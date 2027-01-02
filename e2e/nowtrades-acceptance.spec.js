@@ -51,7 +51,12 @@ test.describe('NowTrades responsive public pages', () => {
         await expect(more.getByRole('link', { name: 'Trade Calendar', exact: true })).toBeVisible();
         await expect(more.getByRole('link', { name: 'Help & FAQ', exact: true })).toHaveAttribute('href', '/faq');
         const footer = page.getByRole('contentinfo');
-        await expect(footer.getByRole('link', { name: 'Community Guidelines' })).toBeVisible();
+        if (source === '/') {
+          await expect(footer.getByRole('link', { name: 'Report a problem' })).toHaveAttribute('href', '/legal#illegal-content');
+          await expect(footer.getByRole('link', { name: 'Community', exact: true })).toHaveAttribute('href', '/community');
+        } else {
+          await expect(footer.getByRole('link', { name: 'Community Guidelines' })).toBeVisible();
+        }
         await expect(footer.getByRole('link', { name: 'Data Rights' })).toHaveAttribute('href', '/data-rights');
         await expect(footer.getByRole('link', { name: 'VEXI', exact: true })).toBeVisible();
       }

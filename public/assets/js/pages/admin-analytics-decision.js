@@ -2,7 +2,19 @@
 (function () {
   const SUMMARY_ENDPOINT = '/api/v1/analytics/behaviour/admin/summary';
   const HOMEPAGE_MANAGER_ENDPOINT = '/api/v1/admin/homepage/manager';
-  const state = { current: null, previous: null, status: null, manager: null, report: null };
+  const state = {
+    current: null,
+    previous: null,
+    status: null,
+    manager: null,
+    report: null,
+    currentCoverage: null,
+    previousCoverage: null,
+    comparisonTiming: null,
+  };
+  // Separate server summaries are cached independently for 15s. Allow a
+  // small disclosed boundary drift, but never compare materially shifted windows.
+  const MAX_COMPARISON_DRIFT_MS = 30000;
 
   function escapeHtml(value) {
     return String(value === undefined || value === null ? '' : value)
@@ -13,16 +25,19 @@
       .replace(/'/g, '&#039;');
   }
 
-  function numeric(value) {
-    return Number(value) || 0;
+  function knownMetric(value) {
+    return Number.isFinite(value) && value >= 0;
   }
 
   function formatNumber(value) {
-    return new Intl.NumberFormat('en-GB').format(numeric(value));
+    return knownMetric(value) ? new Intl.NumberFormat('en-GB').format(value) : '—';
   }
 
   function formatDuration(seconds) {
-    const total = Math.max(0, Math.round(numeric(seconds)));
+    if (!knownMetric(seconds)) {
+      return '—';
+    }
+    const total = Math.round(seconds);
     if (total < 60) {
       return `${total}s`;
     }
@@ -32,72 +47,69 @@
   }
 
   function formatPercent(value) {
-    return `${numeric(value).toFixed(1)}%`;
-  }
-
-  async function fetchJson(url) {
-    const response = await fetch(url, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) {
-      const payload = await response.json().catch(() => ({}));
-      throw new Error(payload.error || `Request failed (${response.status})`);
-    }
-    return response.json();
+    return knownMetric(value) ? `${value.toFixed(1)}%` : '—';
   }
 
   function reportingDays() {
     return Number(document.getElementById('behaviourAnalyticsRange')?.value) || 30;
   }
 
-  function formatDate(value) {
-    const timestamp = Date.parse(value);
-    return Number.isFinite(timestamp)
-      ? new Date(timestamp).toLocaleDateString('en-GB', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-        })
-      : 'an unknown date';
+  function requestedPreviousWindow() {
+    if (state.previous?.window) {
+      return state.previous.window;
+    }
+    const end = Date.parse(state.current.window.start);
+    return {
+      start: new Date(end - state.current.periodDays * 86400000).toISOString(),
+      end: new Date(end).toISOString(),
+    };
   }
 
-  function comparisonCoverage(previous, days) {
-    const retentionDays = numeric(state.status?.status?.retentionDays);
-    const earliestEventAt = state.status?.status?.earliestEventAt;
-    const previousStart = previous?.window?.start;
+  function coverageRange(label, window, coverage, confirmed = true) {
+    const fmt = state.report.coverageDate;
+    const requested = `${label}: requested ${fmt(window.start)} to ${fmt(window.end)} UTC`;
+    if (!confirmed) {
+      return `${requested} · report not confirmed`;
+    }
+    if (coverage.state === 'unknown' || coverage.state === 'none') {
+      return `${requested} · ${coverage.state === 'none' ? 'no confirmed retained coverage' : 'retained coverage unknown'}`;
+    }
+    return `${requested} · retained ${fmt(coverage.start)} to ${fmt(coverage.end)} UTC (${coverage.state})`;
+  }
 
-    if (retentionDays > 0 && retentionDays < days * 2) {
-      return {
-        available: false,
-        reason: `Analytics retention is ${retentionDays} days, but two complete ${days}-day windows require ${days * 2} days.`,
-      };
+  function comparisonTiming(current, previous) {
+    if (!previous) {
+      return { state: 'unavailable', gapMs: null, usable: false };
     }
+    const gapMs = Date.parse(current.window.start) - Date.parse(previous.window.end);
+    if (!Number.isFinite(gapMs)) {
+      return { state: 'unavailable', gapMs: null, usable: false };
+    }
+    const usable = Math.abs(gapMs) <= MAX_COMPARISON_DRIFT_MS;
+    return {
+      state: usable ? (gapMs === 0 ? 'adjacent' : 'near-adjacent') : 'misaligned',
+      gapMs,
+      usable,
+    };
+  }
 
-    const earliestTimestamp = Date.parse(earliestEventAt);
-    const previousStartTimestamp = Date.parse(previousStart);
-    if (!Number.isFinite(previousStartTimestamp)) {
-      return {
-        available: false,
-        reason: 'The previous reporting window could not be verified.',
-      };
+  function timingNote(timing) {
+    if (!timing.gapMs) {
+      return '';
     }
-    if (!Number.isFinite(earliestTimestamp)) {
-      return {
-        available: false,
-        reason:
-          'No retained analytics history is available for a complete previous-period comparison.',
-      };
-    }
-    if (earliestTimestamp > previousStartTimestamp) {
-      return {
-        available: false,
-        reason: `Stored analytics begins ${formatDate(earliestEventAt)}. A complete comparison requires history from ${formatDate(previousStart)}.`,
-      };
-    }
+    const seconds = Math.abs(timing.gapMs) / 1000;
+    const boundary = `${seconds}s ${timing.gapMs < 0 ? 'overlap' : 'gap'}`;
+    return timing.usable
+      ? `Comparison windows near-adjacent: ${boundary} (actual report boundaries shown).`
+      : `Previous reporting window is not adjacent: ${boundary}; comparison withheld.`;
+  }
 
-    return { available: true, reason: '' };
+  function canCompare() {
+    return (
+      state.currentCoverage?.state === 'full' &&
+      state.previousCoverage?.state === 'full' &&
+      state.comparisonTiming?.usable === true
+    );
   }
 
   function buildSection() {
@@ -107,7 +119,7 @@
     section.setAttribute('aria-labelledby', 'analyticsDecisionTitle');
     section.innerHTML = `
       <div class="analytics-decision-header">
-        <div><h2 id="analyticsDecisionTitle">Period comparison</h2><p id="analyticsReportWindow" aria-live="polite"></p></div>
+        <div><h2 id="analyticsDecisionTitle">Period comparison</h2><p id="analyticsReportWindow" aria-live="polite"></p><div id="analyticsCoverageSummary" aria-live="polite"></div></div>
         <button id="analyticsExportCsv" disabled type="button" class="btn-secondary">Export current period CSV</button>
       </div>
       <div id="analyticsComparisonGrid" class="analytics-comparison-grid" aria-label="Current versus previous period"><div class="analytics-decision-empty">Loading period comparison…</div></div>
@@ -147,8 +159,8 @@
   }
 
   function delta(current, previous, lowerIsBetter) {
-    const currentValue = numeric(current);
-    const previousValue = numeric(previous);
+    const currentValue = current;
+    const previousValue = previous;
     if (previousValue === 0) {
       return {
         label: currentValue === 0 ? 'No change' : 'New activity',
@@ -164,12 +176,29 @@
   }
 
   function comparisonCard(label, current, previous, formatter, lowerIsBetter, comparisonAvailable) {
-    const change = comparisonAvailable ? delta(current, previous, lowerIsBetter) : null;
-    return `<article class="analytics-comparison-card" data-tone="${change?.tone || 'neutral'}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(formatter(current))}</strong><small>${
-      comparisonAvailable
+    const currentKnown = knownMetric(current);
+    const comparable = comparisonAvailable && currentKnown && knownMetric(previous);
+    const change = comparable ? delta(current, previous, lowerIsBetter) : null;
+    return `<article class="analytics-comparison-card" data-tone="${change?.tone || 'neutral'}"><span>${escapeHtml(label)}</span><strong>${currentKnown ? escapeHtml(formatter(current)) : '—'}</strong><small>${
+      comparable
         ? `<b>${escapeHtml(change.label)}</b> vs previous period · ${escapeHtml(formatter(previous))}`
-        : 'Previous period is outside retained analytics data'
+        : comparisonAvailable
+          ? 'Metric unavailable for comparison'
+          : 'Comparison unavailable'
     }</small></article>`;
+  }
+
+  function comparisonUnavailableReason(currentCoverage) {
+    if (currentCoverage === 'partial') {
+      return 'Current figures reflect partial retained history only.';
+    }
+    if (currentCoverage !== 'full') {
+      return 'Current retained coverage is unavailable; summary figures are withheld.';
+    }
+    if (state.comparisonTiming.state === 'misaligned') {
+      return 'Previous reporting window is not adjacent; comparison withheld.';
+    }
+    return 'Previous retained coverage is incomplete or unavailable.';
   }
 
   function renderComparisons(current, previous) {
@@ -178,15 +207,20 @@
       return;
     }
     const days = current.periodDays;
-    const coverage = comparisonCoverage(previous, days);
-    const comparisonAvailable = coverage.available;
+    const currentCoverage = state.currentCoverage.state;
+    const comparisonAvailable = canCompare();
     const currentTotals = current.totals || {};
-    const previousTotals = previous.totals || {};
+    const previousTotals = previous?.totals || {};
     const currentConversions = current.decision?.conversions || {};
-    const previousConversions = previous.decision?.conversions || {};
+    const previousConversions = previous?.decision?.conversions || {};
+    const currentUsable = currentCoverage === 'full' || currentCoverage === 'partial';
     const warning = comparisonAvailable
       ? ''
-      : `<div class="analytics-decision-empty analytics-comparison-warning"><strong>Previous ${days}-day comparison unavailable.</strong> ${escapeHtml(coverage.reason)} Current figures remain valid.</div>`;
+      : `<div class="analytics-decision-empty analytics-comparison-warning"><strong>Previous ${days}-day comparison unavailable.</strong> ${comparisonUnavailableReason(currentCoverage)}</div>`;
+    if (!currentUsable) {
+      grid.innerHTML = warning;
+      return;
+    }
     grid.innerHTML =
       warning +
       [
@@ -251,7 +285,11 @@
     if (!container) {
       return;
     }
-    const rows = Array.isArray(conversions.byType) ? conversions.byType : [];
+    if (!Array.isArray(conversions.byType)) {
+      container.textContent = 'Conversion data unavailable for this period.';
+      return;
+    }
+    const rows = conversions.byType;
     container.innerHTML = rows.length
       ? rows
           .map(
@@ -276,7 +314,11 @@
     if (!container) {
       return;
     }
-    const rows = Array.isArray(decision?.homepagePerformance) ? decision.homepagePerformance : [];
+    if (!Array.isArray(decision?.homepagePerformance)) {
+      container.textContent = 'Homepage behaviour data unavailable for this period.';
+      return;
+    }
+    const rows = decision.homepagePerformance;
     container.innerHTML = rows.length
       ? `<table class="analytics-decision-table"><thead><tr><th>Homepage path</th><th>Views</th><th>Sessions</th><th>Avg active</th><th>Engaged</th><th>Exit</th><th>Bounce</th></tr></thead><tbody>${rows.map(row => `<tr><td><strong>${escapeHtml(row.label)}</strong><small>${escapeHtml((row.paths || []).join(', '))}</small></td><td>${formatNumber(row.views)}</td><td>${formatNumber(row.sessions)}</td><td>${formatDuration(row.avgActiveSeconds)}</td><td>${formatPercent(row.engagedRate)}</td><td>${formatPercent(row.exitRate)}</td><td>${formatPercent(row.bounceRate)}</td></tr>`).join('')}</tbody></table>`
       : '<div class="analytics-decision-empty">No homepage behaviour data in this period.</div>';
@@ -293,7 +335,11 @@
     if (!container) {
       return;
     }
-    const data = Array.isArray(rows) ? rows : [];
+    if (!Array.isArray(rows)) {
+      container.textContent = `Measured ${type} data unavailable for this period.`;
+      return;
+    }
+    const data = rows;
     container.innerHTML = data.length
       ? `<table class="analytics-decision-table"><thead><tr><th>${type === 'supplier' ? 'Supplier' : 'Package'}</th><th>Views</th><th>Saves</th><th>Enquiries</th><th>Rate</th></tr></thead><tbody>${data.map(row => `<tr><td><a href="${escapeHtml(entityLink(type, row.id))}" target="_blank" rel="noopener noreferrer">${escapeHtml(row.id)}</a><small>${formatNumber(row.sessions)} measured sessions</small></td><td>${formatNumber(row.views)}</td><td>${formatNumber(row.saves)}</td><td>${formatNumber(row.enquiries)}</td><td>${formatPercent(row.enquiryRate)}</td></tr>`).join('')}</tbody></table>`
       : `<div class="analytics-decision-empty">No ${escapeHtml(type)} IDs were attached to measured actions in this period.</div>`;
@@ -331,7 +377,8 @@
     if (
       !state.current ||
       state.report !== window.AdminBehaviourReport ||
-      state.current.periodDays !== reportingDays()
+      state.current.periodDays !== reportingDays() ||
+      !['full', 'partial'].includes(state.currentCoverage?.state)
     ) {
       return;
     }
@@ -341,6 +388,48 @@
       ['period', 'days', periodDays, ''],
       ['period', 'start_utc_inclusive', period.start, ''],
       ['period', 'end_utc_exclusive', period.end, ''],
+      ['period', 'retained_coverage_state', state.currentCoverage.state, ''],
+      [
+        'period',
+        'available_start_utc_inclusive',
+        new Date(state.currentCoverage.start).toISOString(),
+        '',
+      ],
+      [
+        'period',
+        'available_end_utc_exclusive',
+        new Date(state.currentCoverage.end).toISOString(),
+        '',
+      ],
+      [
+        'period',
+        'coverage_note',
+        'Observed retained records only; collection continuity not verified',
+        '',
+      ],
+      ['previous_period', 'requested_start_utc_inclusive', requestedPreviousWindow().start, ''],
+      ['previous_period', 'requested_end_utc_exclusive', requestedPreviousWindow().end, ''],
+      ['previous_period', 'report_confirmed', Boolean(state.previous), ''],
+      ['previous_period', 'comparison_alignment', state.comparisonTiming.state, ''],
+      ['previous_period', 'boundary_gap_ms', state.comparisonTiming.gapMs ?? '', ''],
+      ['previous_period', 'comparison_available', canCompare(), ''],
+      ['previous_period', 'retained_coverage_state', state.previousCoverage.state, ''],
+      [
+        'previous_period',
+        'available_start_utc_inclusive',
+        state.previousCoverage.start === null
+          ? ''
+          : new Date(state.previousCoverage.start).toISOString(),
+        '',
+      ],
+      [
+        'previous_period',
+        'available_end_utc_exclusive',
+        state.previousCoverage.end === null
+          ? ''
+          : new Date(state.previousCoverage.end).toISOString(),
+        '',
+      ],
     ];
     Object.entries(state.current.totals || {}).forEach(([key, value]) =>
       rows.push(['totals', key, value, ''])
@@ -363,7 +452,7 @@
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `nowtrades-analytics-${periodDays}-days-${period.end.slice(0, 10)}.csv`;
+    link.download = `nowtrades-analytics-${periodDays}-days-${state.currentCoverage.state === 'partial' ? 'partial-' : ''}${period.end.slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -371,10 +460,15 @@
   }
 
   function render() {
-    if (!state.current || !state.previous) {
+    if (!state.current) {
       return;
     }
     renderComparisons(state.current, state.previous);
+    const covered = ['full', 'partial'].includes(state.currentCoverage.state);
+    if (!covered) {
+      clearDetails('Retained coverage unavailable for this period.');
+      return;
+    }
     renderConversions(state.current.decision);
     renderHomepage(state.current.decision);
     renderEntities(
@@ -393,12 +487,20 @@
   function clearResults(label) {
     state.current = null;
     state.previous = null;
+    state.currentCoverage = null;
+    state.previousCoverage = null;
+    state.comparisonTiming = null;
     const button = document.getElementById('analyticsExportCsv');
     button.disabled = true;
     button.removeAttribute('title');
     document.getElementById('analyticsReportWindow').textContent = label;
+    document.getElementById('analyticsCoverageSummary').textContent = '';
+    document.getElementById('analyticsComparisonGrid').textContent = label;
+    clearDetails(label);
+  }
+
+  function clearDetails(label) {
     [
-      'analyticsComparisonGrid',
       'analyticsConversionBreakdown',
       'analyticsHomepageTable',
       'analyticsSupplierPerformance',
@@ -412,7 +514,13 @@
   }
 
   async function load(report) {
-    if (!report || state.report === report || !ensureSection()) {
+    if (
+      !report ||
+      state.report === report ||
+      window.AdminOverviewActive === false ||
+      document.visibilityState !== 'visible' ||
+      !ensureSection()
+    ) {
       return;
     }
     state.report = report;
@@ -425,22 +533,38 @@
     try {
       const [current, previousPayload, manager] = await Promise.all([
         report.read,
-        fetchJson(
-          `${SUMMARY_ENDPOINT}?days=${encodeURIComponent(days)}&offsetDays=${encodeURIComponent(days)}`
-        ),
-        fetchJson(HOMEPAGE_MANAGER_ENDPOINT).catch(() => null),
+        report
+          .fetchJson(
+            `${SUMMARY_ENDPOINT}?days=${encodeURIComponent(days)}&offsetDays=${encodeURIComponent(days)}`
+          )
+          .catch(() => null),
+        report.fetchJson(HOMEPAGE_MANAGER_ENDPOINT).catch(() => null),
       ]);
       if (report !== window.AdminBehaviourReport) {
         return;
       }
-      state.previous = report.confirmedSummary(previousPayload, days, days);
+      try {
+        state.previous = report.confirmedSummary(previousPayload, days, days);
+      } catch {
+        state.previous = null;
+      }
       state.current = current.summary;
       state.status = current.status;
       state.manager = manager;
+      const reportEnd = state.current.window.end;
+      state.currentCoverage = report.retainedCoverage(
+        state.current.window,
+        current.status.status,
+        reportEnd
+      );
+      state.previousCoverage = state.previous
+        ? report.retainedCoverage(state.previous.window, current.status.status, reportEnd)
+        : { state: 'unknown', start: null, end: null };
+      state.comparisonTiming = comparisonTiming(state.current, state.previous);
       render();
       const button = document.getElementById('analyticsExportCsv');
-      section.dataset.freshness = manager ? 'available' : 'partial';
-      button.disabled = false;
+      section.dataset.freshness = manager && canCompare() ? 'available' : 'partial';
+      button.disabled = !['full', 'partial'].includes(state.currentCoverage.state);
       const { start, end } = state.current.window;
       const dateTime = new Intl.DateTimeFormat('en-GB', {
         timeZone: 'UTC',
@@ -449,7 +573,25 @@
       });
       document.getElementById('analyticsReportWindow').textContent =
         `${state.current.periodDays} days: ${dateTime.format(new Date(start))} to ${dateTime.format(new Date(end))} UTC`;
-      button.title = `${start} to ${end} (UTC, end exclusive)`;
+      button.title = `${start} to ${end} (UTC, end exclusive; ${state.currentCoverage.state} retained coverage)`;
+      const coverageSummary = document.getElementById('analyticsCoverageSummary');
+      coverageSummary.textContent = [
+        coverageRange('Current', state.current.window, state.currentCoverage),
+        coverageRange(
+          'Previous',
+          requestedPreviousWindow(),
+          state.previousCoverage,
+          Boolean(state.previous)
+        ),
+        timingNote(state.comparisonTiming),
+        'Retained records do not establish uninterrupted collection.',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      button.textContent =
+        state.currentCoverage.state === 'partial'
+          ? 'Export partial period CSV'
+          : 'Export current period CSV';
     } catch (error) {
       if (report !== window.AdminBehaviourReport) {
         return;

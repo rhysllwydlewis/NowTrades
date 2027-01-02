@@ -1036,3 +1036,25 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Distinct current approval and verification signals, aligned without forced wraps. */
+#supplierStatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+#supplierStatus .badge {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.trade-detail-status-pill {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

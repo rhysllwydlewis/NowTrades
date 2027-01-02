@@ -10,6 +10,8 @@
 
   let supplierData = null;
   let verificationAuditLoaded = false;
+  let supplierLoadGeneration = 0;
+  let verificationAuditGeneration = 0;
 
   // Tab switching
   let apDiagnosticsLoaded = false;
@@ -24,7 +26,7 @@
       // Smooth scroll to top of tab content area
       tabEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       // Lazy-load verification audit only once
-      if (tab === 'verification' && !verificationAuditLoaded) {
+      if (tab === 'verification' && supplierData && !verificationAuditLoaded) {
         loadVerificationAudit();
       }
       // Lazy-load action-prompt diagnostics only once
@@ -34,26 +36,123 @@
     });
   });
 
+  // All status displays consume one confirmed resource. Keep workflow, identity
+  // verification and public listing approval explicitly separate.
+  const WORKFLOW = {
+    unverified: ['Unverified', 'secondary'],
+    pending_review: ['Pending Review', 'warning'],
+    pending: ['Pending Review', 'warning'],
+    needs_changes: ['Needs Changes', 'warning'],
+    approved: ['Approved', 'success'],
+    rejected: ['Rejected', 'danger'],
+    suspended: ['Suspended', 'danger'],
+  };
+  function workflowState(raw, identity) {
+    if (raw === 'verified') {
+      return 'approved';
+    }
+    if (typeof raw === 'string' && Object.hasOwn(WORKFLOW, raw)) {
+      return raw;
+    }
+    if (raw !== null && raw !== undefined && raw !== '') {
+      return 'unknown';
+    }
+    return identity === 'verified' ? 'approved' : identity === 'not-verified' ? 'unverified' : 'unknown';
+  }
+
+  function confirmedBoolean(value, positive, negative) {
+    return value === true ? positive : value === false ? negative : 'unknown';
+  }
+
+  function disagree(left, right) {
+    return left !== null && right !== null && left !== right;
+  }
+
+  function describeStatus(data) {
+    const listing = confirmedBoolean(data.approved, 'approved', 'not-approved');
+    const identity = confirmedBoolean(data.verified, 'verified', 'not-verified');
+    const workflow = workflowState(data.verificationStatus, identity);
+    const expectedApproved = workflow === 'unknown' ? null : workflow === 'approved';
+    const listingApproved = listing === 'unknown' ? null : listing === 'approved';
+    const identityVerified = identity === 'unknown' ? null : identity === 'verified';
+    const mismatch = disagree(listingApproved, expectedApproved) ||
+      disagree(identityVerified, expectedApproved) || disagree(listingApproved, identityVerified);
+    return { listing, identity, workflow, mismatch, workflowLabel: WORKFLOW[workflow]?.[0] || 'Unknown' };
+  }
+
+  function publishTradeSnapshot(state, supplier = null, status = null) {
+    document.dispatchEvent(new CustomEvent('admin-trade-detail-snapshot', {
+      detail: { state, supplier, status },
+    }));
+  }
+
+  function invalidateVerificationAudit(message) {
+    verificationAuditGeneration++;
+    verificationAuditLoaded = false;
+    const timeline = document.getElementById('verificationTimeline');
+    if (timeline) {
+      timeline.textContent = message;
+    }
+  }
+
+  function setHeaderReady(ready) {
+    for (const id of ['editSupplierBtn', 'deleteSupplierBtn']) {
+      const button = document.getElementById(id);
+      if (button) {
+        button.disabled = !ready;
+      }
+    }
+    if (!ready) {
+      document.querySelectorAll('.verification-actions button').forEach(button => {
+        button.disabled = true;
+      });
+    }
+  }
+
   // Load supplier data
   async function loadSupplier() {
+    const request = ++supplierLoadGeneration;
     const header = document.getElementById('supplierHeader');
+    const statusEl = document.getElementById('supplierStatus');
+    supplierData = null;
+    setHeaderReady(false);
+    statusEl.textContent = 'Loading approval and verification…';
+    document.getElementById('supplierMeta').replaceChildren();
+    invalidateVerificationAudit('Loading verification history…');
+    publishTradeSnapshot('loading');
     if (header) {
       header.classList.add('is-loading');
     }
     try {
       const response = await AdminShared.api(`/api/admin/suppliers/${supplierId}`);
-      supplierData = response.supplier || response;
-      if (supplierData?.id !== supplierId) {
+      if (request !== supplierLoadGeneration) {
+        return false;
+      }
+      const snapshot = response.supplier || response;
+      if (snapshot?.id !== supplierId) {
         throw new Error('Trade details could not be confirmed.');
       }
-      renderSupplier();
+      supplierData = snapshot;
+      const status = describeStatus(snapshot);
+      setHeaderReady(true);
+      renderSupplier(status);
+      publishTradeSnapshot('available', snapshot, status);
+      if (document.getElementById('verification')?.classList.contains('active')) {
+        loadVerificationAudit();
+      }
       loadPackages();
       loadPhotos();
       loadReviews();
       loadAnalytics();
       return true;
     } catch (err) {
+      if (request !== supplierLoadGeneration) {
+        return false;
+      }
       supplierData = null;
+      setHeaderReady(false);
+      publishTradeSnapshot('unavailable');
+      invalidateVerificationAudit('Verification history unavailable. Reload trade details.');
       loadAnalytics();
       document.getElementById('profileHealthScore').textContent = '—';
       document.getElementById('profileHealthChecklist').replaceChildren();
@@ -63,28 +162,30 @@
       }
       console.error('Failed to load supplier:', err);
       AdminShared.showToast('Failed to load supplier details', 'error');
-      if (header) {
-        header.innerHTML =
-          '<h1 id="supplierName">Trade details unavailable</h1><p class="empty-state-card">Failed to load supplier. <button type="button" id="retryLoadSupplierBtn" style="background:none;border:none;color:#4f46e5;cursor:pointer;padding:0;text-decoration:underline;font-size:inherit;">Retry</button></p>';
-        header
-          .querySelector('#retryLoadSupplierBtn')
-          ?.addEventListener('click', () => location.reload());
-      }
+      document.getElementById('supplierName').textContent = 'Trade details unavailable';
+      statusEl.textContent = 'Approval and verification unavailable. ';
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.id = 'retryLoadSupplierBtn';
+      retry.className = 'ef-cta btn btn-secondary';
+      retry.textContent = 'Retry';
+      retry.addEventListener('click', loadSupplier);
+      statusEl.appendChild(retry);
       return false;
     } finally {
-      if (header) {
+      if (request === supplierLoadGeneration && header) {
         header.classList.remove('is-loading');
       }
     }
   }
 
-  function renderSupplier() {
+  function renderSupplier(status) {
     if (!supplierData) {
       return;
     }
 
-    renderSupplierStatus();
-    renderSupplierMetadata();
+    renderSupplierStatus(status);
+    renderSupplierMetadata(status);
     renderProfileHealth();
     renderVerificationControls();
     renderBusinessInfo();
@@ -93,32 +194,29 @@
     renderCalendarOverride();
   }
 
-  function renderSupplierStatus() {
-    document.getElementById('supplierName').textContent = supplierData.name || 'Unknown Supplier';
-
-    let statusHtml = '';
-    const vs =
-      supplierData.verificationStatus || (supplierData.verified ? 'approved' : 'unverified');
-
-    const STATE_BADGE = {
-      unverified: '<span class="badge badge-secondary">Unverified</span>',
-      pending_review: '<span class="badge badge-warning">Pending Review</span>',
-      needs_changes: '<span class="badge badge-warning">Needs Changes</span>',
-      approved: '<span class="badge badge-success">Approved</span>',
-      verified: '<span class="badge badge-success">Approved</span>', // legacy
-      rejected: '<span class="badge badge-danger">Rejected</span>',
-      suspended: '<span class="badge badge-danger">Suspended</span>',
-    };
-    statusHtml += `${STATE_BADGE[vs] || `<span class="badge badge-secondary">${vs}</span>`} `;
-
-    if (supplierData.approved) {
-      statusHtml += '<span class="badge badge-info">Listing Active</span>';
-    }
-
-    document.getElementById('supplierStatus').innerHTML = statusHtml;
+  function statusBadge(label, tone) {
+    return `<span class="badge badge-${tone}">${AdminShared.escapeHtml(label)}</span>`;
   }
 
-  function renderSupplierMetadata() {
+  function renderSupplierStatus(status) {
+    document.getElementById('supplierName').textContent = supplierData.name || 'Unknown Supplier';
+    const listing = {
+      approved: ['Listing approved', 'success'],
+      'not-approved': ['Listing not approved', 'secondary'],
+      unknown: ['Listing approval unknown', 'warning'],
+    }[status.listing];
+    const workflow = status.mismatch
+      ? ['Verification mismatch', 'warning']
+      : [`Verification: ${status.workflowLabel}`, WORKFLOW[status.workflow]?.[1] || 'secondary'];
+    document.getElementById('supplierStatus').innerHTML =
+      statusBadge(...listing) + statusBadge(...workflow);
+  }
+
+  function renderSupplierMetadata(status) {
+    const verified = { verified: 'Yes', 'not-verified': 'No', unknown: 'Unknown' }[status.identity];
+    const verifiedAt = status.identity === 'verified' && supplierData.verifiedAt && Number.isFinite(Date.parse(supplierData.verifiedAt))
+      ? ` (${new Date(supplierData.verifiedAt).toLocaleDateString('en-GB', { timeZone: 'Europe/London' })})`
+      : '';
     const metaHtml = `
       <div class="supplier-meta-item">
         <strong>ID:</strong> ${AdminShared.escapeHtml(String(supplierData.id || supplierData._id || ''))}
@@ -128,14 +226,10 @@
       </div>
       ${supplierData.description_short || supplierData.blurb ? `<div class="supplier-meta-item supplier-meta-description"><strong>Description:</strong> ${AdminShared.escapeHtml(supplierData.description_short || supplierData.blurb || '')}</div>` : ''}
       <div class="supplier-meta-item">
-        <strong>Verified:</strong> ${
-          supplierData.verified
-            ? `<span style="color: #047857;">Yes</span> ${supplierData.verifiedAt ? `(${new Date(supplierData.verifiedAt).toLocaleDateString('en-GB', { timeZone: 'Europe/London' })})` : ''}`
-            : '<span style="color: #dc2626;">No</span>'
-        }
+        <strong>Identity verified:</strong> ${verified}${verifiedAt}
       </div>
       <div class="supplier-meta-item">
-        <strong>Verification Status:</strong> ${AdminShared.escapeHtml(supplierData.verificationStatus || 'unverified')}
+        <strong>Verification status:</strong> ${status.workflowLabel}${status.mismatch ? ' (record mismatch)' : ''}
       </div>
       ${supplierData.verificationNotes ? `<div class="supplier-meta-item"><strong>Verification Notes:</strong> ${AdminShared.escapeHtml(supplierData.verificationNotes)}</div>` : ''}
       <div class="supplier-meta-item">
@@ -157,8 +251,8 @@
     if (verifyBtn) {
       if (stateForButtons === 'approved' || stateForButtons === 'verified') {
         verifyBtn.disabled = true;
-        verifyBtn.textContent = 'Already Approved';
-        verifyBtn.title = 'This supplier has already been approved';
+        verifyBtn.textContent = 'Verification recorded';
+        verifyBtn.title = 'The verification workflow records approval';
       } else {
         verifyBtn.disabled = false;
         verifyBtn.textContent = 'Verify trade business';
@@ -545,77 +639,180 @@
     }
   }
 
-  async function loadPhotos() {
+  function safeSupplierPhotoUrl(value, allowExternal = false) {
+    const raw = typeof value === 'string' ? value.trim() : '';
+    if (
+      !/^(https?:\/\/|\/(?![/\\]))/i.test(raw) ||
+      raw.includes('\\') ||
+      [...raw].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
+    ) {
+      return '';
+    }
     try {
-      const response = await AdminShared.api(`/api/admin/photos?supplierId=${supplierId}`);
-      const photos = response.photos || [];
+      const url = new URL(raw, window.location.origin);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+        return '';
+      }
+      return !allowExternal && url.origin !== window.location.origin ? '' : url.href;
+    } catch {
+      return '';
+    }
+  }
 
-      if (photos.length === 0) {
-        document.getElementById('photoGallery').innerHTML =
-          '<div class="empty-state-card"><p>No photos yet</p></div>';
+  function renderSupplierPhoto(photo) {
+    const item = document.createElement('div');
+    item.className = 'photo-item';
+    const urls = [
+      ...new Set(
+        [
+          safeSupplierPhotoUrl(photo?.thumbnail),
+          safeSupplierPhotoUrl(photo?.url, true),
+          safeSupplierPhotoUrl(photo?.large),
+        ].filter(Boolean)
+      ),
+    ];
+    const image = document.createElement('img');
+    image.alt = 'Supplier photo';
+    image.loading = 'lazy';
+    function nextImage() {
+      const url = urls.shift();
+      if (url) {
+        image.src = url;
         return;
       }
+      const placeholder = document.createElement('div');
+      placeholder.className = 'photo-placeholder';
+      placeholder.textContent = 'Image unavailable';
+      image.replaceWith(placeholder);
+    }
+    image.addEventListener('error', nextImage);
+    item.append(image);
+    nextImage();
 
-      const html = photos
-        .map(photo => {
-          // Sanitise photo URL — only allow http/https URLs
-          const safeUrl =
-            photo.url && /^https?:\/\//i.test(photo.url) ? AdminShared.escapeHtml(photo.url) : '';
-          return `
-        <div class="photo-item">
-          ${safeUrl ? `<img src="${safeUrl}" alt="Supplier photo" loading="lazy">` : '<div class="photo-placeholder">No image</div>'}
-          <div class="photo-actions">
-            <button class="ef-cta btn btn-small btn-danger" data-action="deletePhoto" data-url="${AdminShared.escapeHtml(String(photo.url || ''))}">Delete</button>
-          </div>
-        </div>
-      `;
-        })
-        .join('');
-      document.getElementById('photoGallery').innerHTML = html;
+    const actions = document.createElement('div');
+    actions.className = 'photo-actions';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'ef-cta btn btn-small btn-danger';
+    remove.dataset.action = 'deletePhoto';
+    remove.dataset.url = typeof photo?.url === 'string' ? photo.url : '';
+    remove.disabled = !remove.dataset.url;
+    remove.textContent = 'Delete';
+    actions.append(remove);
+    item.append(actions);
+    return item;
+  }
+
+  async function loadPhotos() {
+    const gallery = document.getElementById('photoGallery');
+    try {
+      const response = await AdminShared.api(
+        `/api/admin/photos?supplierId=${encodeURIComponent(supplierId)}`
+      );
+      if (!Array.isArray(response.photos)) {
+        throw new Error('Photo records unavailable');
+      }
+      if (!response.photos.length) {
+        gallery.innerHTML = '<div class="empty-state-card"><p>No photos yet</p></div>';
+        return;
+      }
+      gallery.replaceChildren(...response.photos.map(renderSupplierPhoto));
     } catch (err) {
       console.error('Failed to load photos:', err);
-      document.getElementById('photoGallery').innerHTML =
+      gallery.innerHTML =
         '<div class="empty-state-card"><span class="empty-icon">⚠︎</span><p>Failed to load photos</p></div>';
     }
   }
 
-  async function loadReviews() {
-    try {
-      const response = await AdminShared.api(`/api/admin/reviews?supplierId=${supplierId}`);
-      const reviews = response.reviews || [];
+  let reviewPage = 1;
+  let reviewLoadVersion = 0;
+  const reviewPageSize = 10;
+  const reviewLabels = {
+    approved: 'Approved',
+    pending: 'Pending',
+    rejected: 'Rejected',
+    changes_requested: 'Changes requested',
+    disputed: 'Disputed',
+    dispute_approved: 'Dispute approved',
+    dispute_rejected: 'Dispute rejected',
+    other: 'Unrecognised state',
+  };
 
-      if (reviews.length === 0) {
-        document.getElementById('reviewsList').innerHTML =
-          '<div class="empty-state-card"><p>No reviews yet</p></div>';
+  function reviewMarkup(review) {
+    const validRating = Number.isFinite(review.rating) && review.rating >= 1 && review.rating <= 5;
+    const rating = validRating ? Math.round(review.rating) : null;
+    const stars = validRating
+      ? `<div class="stars-gold" aria-label="${rating} out of 5 stars">${'★'.repeat(rating)}${'<span style="opacity:0.25">★</span>'.repeat(5 - rating)}</div>`
+      : '<span class="small">Rating unavailable</span>';
+    const label = reviewLabels[review.moderationState] || reviewLabels.other;
+    const published = review.approved === true;
+    return `
+      <div class="border-bottom-pad">
+        <div class="flex-between-start">
+          <div>
+            <strong>${AdminShared.escapeHtml(review.userName || 'Anonymous')}</strong>
+            <span class="small"> • ${AdminShared.escapeHtml(AdminShared.formatDate(review.createdAt))}</span>
+            <div class="small">${AdminShared.escapeHtml(label)} · ${published ? 'Published' : 'Not published'}</div>
+          </div>
+          ${stars}
+        </div>
+        <p>${AdminShared.escapeHtml(review.comment || '')}</p>
+      </div>`;
+  }
+
+  async function loadReviews(page = reviewPage) {
+    const version = ++reviewLoadVersion;
+    const list = document.getElementById('reviewsList');
+    const previous = document.getElementById('reviewsPrevious');
+    const next = document.getElementById('reviewsNext');
+    const status = document.getElementById('reviewsPageStatus');
+    previous.disabled = true;
+    next.disabled = true;
+    status.textContent = 'Loading…';
+    list.textContent = 'Loading reviews…';
+    try {
+      const params = new URLSearchParams({
+        supplierId,
+        page: String(page),
+        perPage: String(reviewPageSize),
+      });
+      const response = await AdminShared.api(`/api/admin/reviews?${params}`);
+      if (version !== reviewLoadVersion) {
         return;
       }
-
-      const html = reviews
-        .map(review => {
-          const rating = Math.min(5, Math.max(0, Math.round(review.rating || 0)));
-          const starsHtml =
-            '★'.repeat(rating) + '<span style="opacity:0.25">★</span>'.repeat(5 - rating);
-          return `
-        <div class="border-bottom-pad">
-          <div class="flex-between-start">
-            <div>
-              <strong>${AdminShared.escapeHtml(review.userName || 'Anonymous')}</strong>
-              <span class="small"> • ${new Date(review.createdAt).toLocaleDateString('en-GB', { timeZone: 'Europe/London' })}</span>
-            </div>
-            <div class="stars-gold" aria-label="${rating} out of 5 stars">${starsHtml}</div>
-          </div>
-          <p>${AdminShared.escapeHtml(review.comment || '')}</p>
-        </div>
-      `;
-        })
-        .join('');
-      document.getElementById('reviewsList').innerHTML = html;
-    } catch (err) {
-      console.error('Failed to load reviews:', err);
-      document.getElementById('reviewsList').innerHTML =
-        '<div class="empty-state-card"><span class="empty-icon">⚠︎</span><p>Failed to load reviews</p></div>';
+      const { reviews, pagination } = response;
+      if (
+        !Array.isArray(reviews) ||
+        !Number.isSafeInteger(pagination?.page) ||
+        !Number.isSafeInteger(pagination.total) ||
+        !Number.isSafeInteger(pagination.totalPages)
+      ) {
+        throw new Error('Review history unavailable');
+      }
+      reviewPage = pagination.page;
+      previous.disabled = !pagination.hasPrev;
+      next.disabled = !pagination.hasNext;
+      status.textContent = `Page ${pagination.page} of ${pagination.totalPages} · ${pagination.total} total`;
+      list.innerHTML = reviews.length
+        ? reviews.map(reviewMarkup).join('')
+        : '<div class="empty-state-card"><p>No reviews yet</p></div>';
+    } catch {
+      if (version !== reviewLoadVersion) {
+        return;
+      }
+      status.textContent = 'Review history unavailable';
+      list.innerHTML =
+        '<div class="empty-state-card"><p>Failed to load reviews. Refresh to try again.</p></div>';
     }
   }
+
+  document
+    .getElementById('reviewsPrevious')
+    ?.addEventListener('click', () => loadReviews(reviewPage - 1));
+  document
+    .getElementById('reviewsNext')
+    ?.addEventListener('click', () => loadReviews(reviewPage + 1));
+  document.getElementById('reviewsRefresh')?.addEventListener('click', () => loadReviews());
 
   function formatQualityScore(score) {
     return Number.isFinite(score) && score >= 0 && score <= 100 ? `${score}/100` : '—';
@@ -647,11 +844,19 @@
       return;
     }
 
+    const request = ++verificationAuditGeneration;
     verificationAuditLoaded = true;
+    container.textContent = 'Loading verification history…';
 
     try {
       const data = await AdminShared.api(`/api/admin/suppliers/${supplierId}/audit`);
-      const entries = data.audit || [];
+      if (request !== verificationAuditGeneration) {
+        return;
+      }
+      if (!Array.isArray(data.audit)) {
+        throw new Error('Verification history unavailable');
+      }
+      const entries = data.audit;
 
       if (entries.length === 0) {
         container.innerHTML = '<p class="timeline-empty">No verification events recorded yet.</p>';
@@ -707,8 +912,11 @@
         })
         .join('');
     } catch (err) {
-      console.error('Failed to load verification audit:', err);
-      container.innerHTML = '<p class="timeline-empty">Unable to load verification history.</p>';
+      if (request === verificationAuditGeneration) {
+        verificationAuditLoaded = false;
+        console.error('Failed to load verification audit:', err);
+        container.innerHTML = '<p class="timeline-empty">Unable to load verification history.</p>';
+      }
     }
   }
 
@@ -1476,6 +1684,9 @@
 
   // Load badge counts
   AdminShared.loadBadgeCounts?.();
+
+  // Refresh the same resource instead of keeping separate status snapshots.
+  window.refreshDashboardData = loadSupplier;
 
   // Initial load
   loadSupplier();

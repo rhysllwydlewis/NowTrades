@@ -97,21 +97,9 @@ test.describe('Admin UX - No Native Dialogs', () => {
       });
     });
 
-    await page.route('**/api/admin/photos/pending*', route => {
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ photos: [] }),
-      });
-    });
-
-    await page.route('**/api/admin/reviews/pending*', route => {
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ reviews: [] }),
-      });
-    });
+    await page.route('**/api/admin/overview/queue-counts', route =>
+      route.fulfill({ json: { counts: { photos: 0, reviews: 0, reports: 0, suppliers: 0 } } })
+    );
 
     // Set up listener for native dialogs - should NOT appear
     page.on('dialog', async dialog => {
@@ -190,21 +178,9 @@ test.describe('Admin UX - Input Modal Functionality', () => {
       });
     });
 
-    await page.route('**/api/admin/photos/pending*', route => {
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ photos: [] }),
-      });
-    });
-
-    await page.route('**/api/admin/reviews/pending*', route => {
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ reviews: [] }),
-      });
-    });
+    await page.route('**/api/admin/overview/queue-counts', route =>
+      route.fulfill({ json: { counts: { photos: 0, reviews: 0, reports: 0, suppliers: 0 } } })
+    );
 
     // Prevent native dialogs
     page.on('dialog', async dialog => {

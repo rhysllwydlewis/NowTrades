@@ -116,90 +116,66 @@ describe('Stripe Analytics — Graceful Degradation (no Stripe configured)', () 
   });
 });
 
-describe('Stripe Analytics — Analytics Calculation (unit with mocked Stripe data)', () => {
-  it('totalRevenue sums amount_captured (not amount) across charges', () => {
-    // Simulate the calculation from admin.js /stripe-analytics
-    const totalRevenue = MOCK_CHARGES.reduce((sum, charge) => {
-      return sum + (charge.amount_captured || 0);
-    }, 0);
-    // ch_001: 2999, ch_002: 4999, ch_003: 0 (refunded) = 7998 pence = £79.98
-    expect(totalRevenue).toBe(7998);
-    expect(totalRevenue / 100).toBeCloseTo(79.98);
-  });
-
-  it('activeSubscriptions count includes trialing but not past_due', () => {
-    // The admin analytics counts all subscriptions returned by stripe.subscriptions.list
-    // which is filtered by status=active at API level — so all returned are counted
-    const activeCount = MOCK_SUBSCRIPTIONS.length; // All returned subscriptions
-    expect(activeCount).toBe(4);
-
-    // But subscription breakdown separates statuses
-    const breakdown = {
-      active: MOCK_SUBSCRIPTIONS.filter(s => s.status === 'active').length,
-      trialing: MOCK_SUBSCRIPTIONS.filter(s => s.status === 'trialing').length,
-      past_due: MOCK_SUBSCRIPTIONS.filter(s => s.status === 'past_due').length,
-    };
-    expect(breakdown.active).toBe(2);
-    expect(breakdown.trialing).toBe(1);
-    expect(breakdown.past_due).toBe(1);
-  });
-
-  it('availableBalance converts from pence to pounds', () => {
-    const availableBalance =
-      MOCK_BALANCE.available && MOCK_BALANCE.available.length > 0
-        ? MOCK_BALANCE.available[0].amount / 100
-        : 0;
-    expect(availableBalance).toBe(1500); // £1500
-  });
-
-  it('recentCharges slice returns at most 10 entries', () => {
-    const many = Array.from({ length: 15 }, (_, i) => ({
-      id: `ch_${i}`,
-      amount: 2999,
-      currency: 'gbp',
+describe('Stripe Analytics — Analytics Calculation (actual reporting service mocked Stripe)', () => {
+  const { readAdminStripeReport } = require('../../services/adminStripeReporting');
+  const now = Math.floor(Date.now() / 1000);
+  function report() {
+    const charges = MOCK_CHARGES.map((row, index) => ({
+      ...row,
+      created: now - (index + 1) * SECONDS_PER_DAY,
       status: 'succeeded',
-      created: Date.now(),
-      description: 'Test',
-      customer: 'cus_0',
+      paid: true,
+      amount_captured: row.amount,
+      amount_refunded: index === 2 ? row.amount : 0,
     }));
-    const recent = many.slice(0, 10);
-    expect(recent).toHaveLength(10);
+    const list = data => async () => ({ data, has_more: false });
+    return readAdminStripeReport(
+      {
+        charges: { list: list(charges) },
+        subscriptions: {
+          list: list(MOCK_SUBSCRIPTIONS.map(row => ({ ...row, created: now - SECONDS_PER_DAY }))),
+        },
+        customers: {
+          list: list([
+            { id: 'cus_001', created: now - SECONDS_PER_DAY },
+            { id: 'cus_002', created: now - SECONDS_PER_DAY },
+          ]),
+        },
+        balance: { retrieve: async () => MOCK_BALANCE },
+      },
+      now
+    );
+  }
+  it('gross capture, refunds and net are actual separate receipt totals', async () => {
+    const data = await report();
+    expect(data.chargeTotals).toEqual([
+      {
+        currency: 'gbp',
+        minorUnitExponent: 2,
+        grossMinor: 10997,
+        refundedMinor: 2999,
+        netMinor: 7998,
+      },
+    ]);
+    expect(data.netRevenueLast30Days).toBeCloseTo(79.98);
   });
-
-  it('analytics shape has all required keys', () => {
-    // Simulate building the analytics object
-    const analytics = {
-      available: true,
-      totalRevenue: 79.98,
-      monthRevenue: 79.98,
-      activeSubscriptions: MOCK_SUBSCRIPTIONS.length,
-      totalCharges: MOCK_CHARGES.length,
-      newCustomers: 3,
+  it('provider active count excludes trialing and past due', async () => {
+    expect(await report()).toMatchObject({
+      activeSubscriptions: 2,
+      subscriptionBreakdown: { active: 2, trialing: 1, past_due: 1 },
+    });
+  });
+  it('confirmed balance, window, and counts', async () => {
+    expect(await report()).toMatchObject({
       availableBalance: 1500,
       pendingBalance: 50,
-      currency: 'gbp',
-      recentCharges: MOCK_CHARGES.slice(0, 10),
-      subscriptionBreakdown: {
-        active: 2,
-        trialing: 1,
-        past_due: 1,
-      },
-    };
-
-    expect(analytics).toHaveProperty('available', true);
-    expect(analytics).toHaveProperty('totalRevenue');
-    expect(analytics).toHaveProperty('monthRevenue');
-    expect(analytics).toHaveProperty('activeSubscriptions');
-    expect(analytics).toHaveProperty('totalCharges');
-    expect(analytics).toHaveProperty('newCustomers');
-    expect(analytics).toHaveProperty('availableBalance');
-    expect(analytics).toHaveProperty('pendingBalance');
-    expect(analytics).toHaveProperty('currency');
-    expect(analytics).toHaveProperty('recentCharges');
-    expect(analytics).toHaveProperty('subscriptionBreakdown');
-    expect(analytics.subscriptionBreakdown).toHaveProperty('active');
-    expect(analytics.subscriptionBreakdown).toHaveProperty('trialing');
-    expect(analytics.subscriptionBreakdown).toHaveProperty('past_due');
+      newCustomers: 2,
+      totalCharges: 3,
+      successfulCharges: 3,
+      reportAvailable: true,
+      status: 'complete',
+      window: { from: now - 30 * 86400, to: now, basis: 'charge_created_at' },
+    });
   });
 });
 

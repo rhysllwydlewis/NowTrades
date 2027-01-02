@@ -339,7 +339,30 @@ describe('F4 supplier photo Delete', () => {
     const page = source('public/assets/js/pages/admin-supplier-detail-init.js');
     expect(page).not.toMatch(/api\/admin\/photos\/\$\{id\}`, 'DELETE'/);
     expect(page).toMatch(/\/api\/photos\/delete\?type=supplier&id=/);
-    expect(page).toMatch(/data-action="deletePhoto" data-url=/);
+    // The renderer now builds a real button instead of an HTML string. Keep its
+    // original photo address (not the thumbnail/large preview) on the same
+    // action button and verify that the handler consumes that exact address.
+    const renderer = page.slice(
+      page.indexOf('function renderSupplierPhoto('),
+      page.indexOf('async function loadPhotos(')
+    );
+    expect(renderer).toContain("const remove = document.createElement('button');");
+    expect(renderer).toContain("remove.dataset.action = 'deletePhoto';");
+    expect(renderer).toContain(
+      "remove.dataset.url = typeof photo?.url === 'string' ? photo.url : '';"
+    );
+    expect(renderer).toContain('remove.disabled = !remove.dataset.url;');
+    expect(renderer).toContain('actions.append(remove);');
+    const handlerStart = page.indexOf("else if (action === 'deletePhoto')");
+    const handler = page.slice(
+      handlerStart,
+      page.indexOf("document.getElementById('approveBtn')", handlerStart)
+    );
+    expect(handler).toContain('const photoUrl = btn.dataset.url;');
+    expect(handler).toContain(
+      '/api/photos/delete?type=supplier&id=${encodeURIComponent(supplierId)}&photoUrl=${encodeURIComponent(photoUrl)}'
+    );
+    expect(handler).toMatch(/photoUrl\)\}`,\s*'DELETE'/);
   });
 
   it('the route the page now calls exists and accepts an admin', () => {
@@ -358,8 +381,12 @@ describe('F5 Settings maintenance switch', () => {
     const action = handler.slice(handler.indexOf('safeAction('), handler.indexOf('loadingText'));
     expect(action).not.toMatch(/updateMaintenanceButton|loadMaintenanceMode/);
     const after = handler.slice(handler.indexOf('loadingText'));
-    expect(after).toMatch(/updateMaintenanceButton\(newState\)/);
+    expect(action).toMatch(/message:\s*reviewed\.message/);
+    expect(action).toMatch(/duration: reviewed\.duration/);
+    expect(handler).toMatch(/const newState = !reviewed\.enabled/);
+    expect(after).not.toMatch(/updateMaintenanceButton\(newState\)/);
     expect(after).toMatch(/await loadMaintenanceMode\(\)/);
+    expect(after).toMatch(/updateMaintenanceButton\(\)/);
   });
 
   it('disableButton restores the original markup, not just its text', () => {

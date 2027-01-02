@@ -1,12 +1,22 @@
 import { expect, test } from '@playwright/test';
+import { providerReport } from './helpers/stripe-report-fixture';
 
 const origin = 'https://payment-report.test';
 const localScripts = [
   '/assets/js/utils/admin-tabs.js',
+  '/assets/js/utils/admin-stripe-reporting.js',
   '/assets/js/pages/admin-payments-init.js',
   '/assets/js/pages/admin-analytics-init.js',
 ];
 const summary = {
+  revenueBasis: {
+    source: 'local_ledger',
+    calendarMonthUtc: '2027-01',
+    currency: 'gbp',
+    status: 'confirmed',
+  },
+  undatedIncomeTotal: 0,
+  undatedRefundTotal: 0,
   totalRevenue: 0,
   monthRevenue: 0,
   totalTransactions: 0,
@@ -114,3 +124,56 @@ for (const first of ['overview', 'payments']) {
     }
   });
 }
+
+test('provider net receipts stay separate from local accounting amounts', async ({ page }) => {
+  const { state } = await fixture(page);
+  state.stripe = providerReport(true);
+  await page.goto(origin + '/admin-analytics?tab=payments');
+  await expect(page.locator('#stripeStatus')).toHaveText('Connected');
+  await expect(page.locator('#monthRevenue')).toHaveText('£0.00');
+  await expect(page.locator('#monthChange')).toContainText('2027-01 UTC');
+  await expect(page.locator('#monthChange')).not.toContainText('Stripe');
+  await expect(page.locator('#providerRollingReceipts')).toHaveText(
+    'Stripe net receipts (rolling 30 days): £120.00; JPY 800; USD 18.00'
+  );
+  state.stripe = { available: false, reportAvailable: false, status: 'incomplete' };
+  await page.locator('#refreshBtn').click();
+  await expect(page.locator('#stripeStatus')).toHaveText('Incomplete');
+  await expect(page.locator('#monthRevenue')).toHaveText('£0.00');
+  await expect(page.locator('#monthChange')).not.toContainText('USD');
+  await expect(page.locator('#providerRollingReceipts')).toHaveText(
+    'Stripe net receipts (rolling 30 days): N/A'
+  );
+});
+
+test('contradictory provider currency and empty charge evidence never display as connected', async ({
+  page,
+}) => {
+  const { state } = await fixture(page);
+  state.stripe = providerReport(true);
+  await page.goto(origin + '/admin-analytics?tab=payments');
+  await expect(page.locator('#stripeStatus')).toHaveText('Connected');
+  for (const corrupt of [
+    report => {
+      report.chargeTotals = [];
+    },
+    report => {
+      report.chargeTotals.find(row => row.currency === 'usd').minorUnitExponent = 0;
+    },
+  ]) {
+    state.stripe = providerReport(true);
+    corrupt(state.stripe);
+    await page.locator('#refreshBtn').click();
+    await expect(page.locator('#stripeStatus')).toHaveText('Unknown');
+    await expect(page.locator('#monthRevenue')).toHaveText('£0.00');
+    await expect(page.locator('#monthChange')).not.toContainText('Stripe');
+    await expect(page.locator('#providerRollingReceipts')).toHaveText(
+      'Stripe net receipts (rolling 30 days): N/A'
+    );
+    state.stripe = providerReport(true);
+    await page.locator('#refreshBtn').click();
+    await expect(page.locator('#stripeStatus')).toHaveText('Connected');
+    await expect(page.locator('#monthChange')).not.toContainText('Stripe');
+    await expect(page.locator('#providerRollingReceipts')).toContainText('JPY 800; USD 18.00');
+  }
+});
