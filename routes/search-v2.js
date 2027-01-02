@@ -507,6 +507,48 @@ router.get('/amenities', searchCacheMiddleware({ fixedTtl: 86400 }), async (req,
   }
 });
 
+// Browser-side distance calculations need public city centres only. No visitor
+// coordinates or private supplier base addresses are sent to this endpoint.
+router.get('/places', searchCacheMiddleware({ fixedTtl: 300 }), async (req, res) => {
+  try {
+    const registry = require('../services/locationRegistry.service');
+    const { canAppearInDirectory } = require('../services/seoEligibility.service');
+    const [listings, users] = await Promise.all([
+      searchService.getCachedCollection('suppliers:all', 'suppliers'),
+      dbUnified.read('users'),
+    ]);
+    const validOwnerIds = new Set(
+      users.flatMap(user => [user?.id, user?._id]).filter(Boolean).map(String)
+    );
+    const covered = new Set();
+    for (const listing of listings) {
+      if (
+        listing?.approved === true &&
+        !listing.isTest &&
+        VALID_CATEGORIES.includes(listing.category) &&
+        typeof listing.location === 'string' &&
+        canAppearInDirectory(listing, { validOwnerIds }).eligible
+      ) {
+        // The directory's town filter compares the public location string.
+        covered.add(listing.location.trim().toLowerCase());
+      }
+    }
+    // Match the directory's substring filter, including locations like "Plymouth, Devon".
+    const locations = [...covered];
+    const places = registry.listCities()
+      .filter(city => city.type === 'city')
+      .map(city => ({
+        name: city.name,
+        ...city.centre,
+        listed: locations.some(location => location.includes(city.name.toLowerCase())),
+      }));
+    res.set('Cache-Control', 'public, max-age=300');
+    return res.json({ places });
+  } catch {
+    return res.status(503).json({ error: 'Please enter your town or postcode.' });
+  }
+});
+
 /**
  * GET /api/v2/search/locations
  * Get popular locations

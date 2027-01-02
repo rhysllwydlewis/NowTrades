@@ -501,6 +501,16 @@
     renderQuality(pane, item.quality);
     pane.appendChild(el('p', 'sdh-plan__head', 'Message'));
     pane.appendChild(el('p', 'sdh-enq__message', item.message || 'No message was left.'));
+    if (Array.isArray(item.jobPhotos)) {
+      item.jobPhotos.forEach((photo, index) => {
+        const picture = el('img', 'sdh-enq__photo');
+        picture.alt = `Job photo ${index + 1}`;
+        picture.loading = 'lazy';
+        picture.style.cssText = 'max-width:100%;height:auto;display:block;margin-block:12px';
+        picture.src = `data:image/jpeg;base64,${photo}`;
+        pane.appendChild(picture);
+      });
+    }
     renderReplies(pane, item);
     pane.appendChild(el('p', 'sdh-note sdh-note--foot', NOTE));
     const actions = el('div', 'sdh-enq__actions');

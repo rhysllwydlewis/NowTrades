@@ -7,7 +7,7 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
 
     for (const [route, label] of [
-      ['/', 'Manage job enquiries'],
+      ['/', 'manage enquiries'],
       ['/for-suppliers', 'Open your dashboard'],
     ]) {
       await page.goto(route);

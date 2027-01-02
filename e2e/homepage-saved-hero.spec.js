@@ -54,7 +54,7 @@ for (const width of [320, 390, 768, 1440]) {
     expect(box.width).toBeGreaterThan(100);
     expect(box.height).toBeGreaterThan(80);
     expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
-    await expect(page.locator('.nt-category[data-photo="roofing"]')).toHaveCount(0);
-    await expect(page.locator('.nt-category[data-photo="plumbing"]')).toHaveCount(1);
+    await expect(page.locator('[data-photo="roofing"]')).toHaveCount(0);
+    await expect(page.locator('[data-photo="plumbing"]')).toHaveCount(1);
   });
 }
