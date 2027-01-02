@@ -92,6 +92,7 @@ const { getOverviewQueueCounts } = require('../services/adminOverviewCounts.serv
 const { maintenanceDeadline } = require('../utils/maintenanceDeadline');
 const { applyReviewedMaintenance } = require('../services/adminMaintenanceReview.service');
 
+const { readTradePicker } = require('../services/adminTradePicker.service');
 const router = express.Router();
 
 // Constants
@@ -659,8 +660,12 @@ router.post(
  * GET /api/admin/suppliers
  * List all suppliers for admin moderation
  */
-router.get('/suppliers', authRequired, roleRequired('admin'), async (_req, res) => {
+router.get('/suppliers', authRequired, roleRequired('admin'), async (req, res) => {
   try {
+    if (req.query.view === 'picker') {
+      res.json({ items: await readTradePicker(dbUnified) });
+      return;
+    }
     const raw = await dbUnified.read('suppliers');
 
     // Build a set of valid user IDs so we can flag orphaned supplier profiles

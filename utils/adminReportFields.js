@@ -3,6 +3,7 @@
 // Internal reporting projections, never selected from request input. Include
 // only fields needed by the existing count/lifecycle/entitlement semantics.
 const REPORTS = Object.freeze({
+  tradePicker: { collection: 'suppliers', fields: ['id', 'name'] },
   overviewPhotos: { collection: 'photos', fields: ['status', 'approved', 'rejected'] },
   overviewReviews: { collection: 'reviews', fields: ['flagged', 'approved', 'rejected'] },
   overviewReports: { collection: 'reports', fields: ['status'] },

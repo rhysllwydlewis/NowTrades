@@ -23,6 +23,7 @@ const {
   buildSupplierProGrantUpdate,
   buildSupplierProRevokeUpdate,
 } = require('../utils/supplierProGrant');
+const { readTradePicker } = require('../services/adminTradePicker.service');
 const router = express.Router();
 let dbUnified;
 let authRequired;
@@ -227,8 +228,11 @@ async function sendVerificationEmail(supplier, action, notes) {
     return 'unconfirmed';
   }
 }
-router.get('/suppliers', applyAuthRequired, applyRoleRequired('admin'), async (_req, res) => {
+router.get('/suppliers', applyAuthRequired, applyRoleRequired('admin'), async (req, res) => {
   try {
+    if (req.query.view === 'picker') {
+      return res.json({ items: await readTradePicker(dbUnified) });
+    }
     const raw = await dbUnified.read('suppliers');
     const items = await Promise.all(
       raw.map(async s => ({

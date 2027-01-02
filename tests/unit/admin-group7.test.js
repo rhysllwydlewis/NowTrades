@@ -693,3 +693,91 @@ describe('the reply to a contact-form enquiry reads normally', () => {
     expect(admin).toContain("validator.unescape(String(enquiry.subject || ''))");
   });
 });
+
+describe('admin trade picker projection', () => {
+  const db = require('../../db-unified');
+  const sharedRoutes = require('../../routes/supplier-admin');
+  const pro = jest.fn(() => Promise.resolve(true));
+  const fixtures = [
+    { id: 'a', name: 'Alpha', ownerUserId: 'owner', privateFixture: 'not needed' },
+    { id: 'b', name: '' },
+    { id: 'c', name: null },
+    { id: 'd' },
+  ];
+  let legacy, shared;
+  beforeEach(() => {
+    Object.keys(mockStore).forEach(key => delete mockStore[key]);
+    mockStore.suppliers = fixtures;
+    mockStore.users = [{ id: 'owner' }];
+    db.read.mockClear();
+    db.readAdminReportFields.mockClear();
+    pro.mockClear();
+    legacy = express();
+    legacy.use('/api/admin', adminRoutes);
+    shared = express();
+    sharedRoutes.initializeDependencies({
+      dbUnified: db,
+      authRequired: (req, res, next) => {
+        if (!req.get('x-fixture-role')) {
+          return res.sendStatus(401);
+        }
+        req.user = { role: req.get('x-fixture-role') };
+        return next();
+      },
+      roleRequired: role => (req, res, next) => {
+        if (req.user.role !== role) {
+          return res.sendStatus(403);
+        }
+        return next();
+      },
+      csrfProtection: (_req, _res, next) => next(),
+      supplierIsProActive: pro,
+      AI_ENABLED: false,
+    });
+    shared.use('/api/admin', sharedRoutes);
+  });
+
+  it('both compatibility handlers project only id/name without reading user or entitlement records', async () => {
+    for (const app of [legacy, shared]) {
+      const result = await request(app)
+        .get('/api/admin/suppliers?view=picker')
+        .set('x-fixture-role', 'admin');
+      expect(result.status).toBe(200);
+      expect(result.body).toEqual({
+        items: fixtures.map(({ id, name }) => (name === undefined ? { id } : { id, name })),
+      });
+    }
+    expect(db.read).not.toHaveBeenCalled();
+    expect(db.readAdminReportFields.mock.calls).toEqual([['tradePicker'], ['tradePicker']]);
+    expect(pro).not.toHaveBeenCalled();
+  });
+
+  it('same shared admin role gates precede the fixed read; default view retains full response', async () => {
+    const url = '/api/admin/suppliers?view=picker';
+    expect((await request(shared).get(url)).status).toBe(401);
+    expect((await request(shared).get(url).set('x-fixture-role', 'supplier')).status).toBe(403);
+    expect(db.readAdminReportFields).not.toHaveBeenCalled();
+    const legacyResult = await request(legacy).get('/api/admin/suppliers');
+    expect(legacyResult.body.items[0]).toMatchObject({ ...fixtures[0], _ownerDeleted: false });
+    const sharedResult = await request(shared)
+      .get('/api/admin/suppliers')
+      .set('x-fixture-role', 'admin');
+    expect(sharedResult.body.items[0]).toMatchObject({ ...fixtures[0], isPro: true });
+    expect(pro).toHaveBeenCalledTimes(fixtures.length);
+    expect(db.readAdminReportFields).not.toHaveBeenCalled();
+  });
+
+  it('projects an empty source truthfully and rejects an unavailable or malformed source', async () => {
+    for (const app of [legacy, shared]) {
+      const call = () =>
+        request(app).get('/api/admin/suppliers?view=picker').set('x-fixture-role', 'admin');
+      mockStore.suppliers = [];
+      expect((await call()).body).toEqual({ items: [] });
+      mockStore.failRead = 'suppliers';
+      expect((await call()).status).toBe(500);
+      delete mockStore.failRead;
+      mockStore.suppliers = [null];
+      expect((await call()).status).toBe(500);
+    }
+  });
+});

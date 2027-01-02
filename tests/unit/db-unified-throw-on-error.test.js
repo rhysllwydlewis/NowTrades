@@ -71,6 +71,27 @@ describe('db-unified throwOnError', () => {
     );
   });
 
+  it('trade picker projection requires the current local source and preserves only existing labels', async () => {
+    const { readTradePicker } = require('../../services/adminTradePicker.service');
+    await expect(readTradePicker(dbUnified)).rejects.toThrow('storage unavailable');
+    expect(store.read).toHaveBeenLastCalledWith('suppliers', { requireCurrent: true });
+    jest.restoreAllMocks();
+    const rows = [
+      { id: 'a', name: 'Alpha', extraFixture: true },
+      { id: 'b', name: null },
+      { id: 'c' },
+      { name: 'missing ID' },
+    ];
+    jest.spyOn(store, 'read').mockReturnValue(rows);
+    expect(await readTradePicker(dbUnified)).toEqual([
+      { id: 'a', name: 'Alpha' },
+      { id: 'b', name: null },
+      { id: 'c' },
+      { name: 'missing ID' },
+    ]);
+    expect(store.read).toHaveBeenLastCalledWith('suppliers', { requireCurrent: true });
+  });
+
   it('returns normal results when nothing fails, with or without the option', async () => {
     jest.restoreAllMocks();
     jest.spyOn(store, 'read').mockReturnValue([{ id: 'a' }, { id: 'b' }]);

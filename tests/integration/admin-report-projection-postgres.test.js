@@ -32,6 +32,23 @@ acceptance(
       await db.initializeDatabase();
       await expect(db.readAdminReportFields('unknown-report')).rejects.toThrow('Unsupported');
       expect(await db.readAdminReportFields('platformUsers')).toEqual([]);
+      const { readTradePicker } = require('../../services/adminTradePicker.service');
+      expect(await readTradePicker(db)).toEqual([]);
+      const pickerFixtures = Array.from({ length: 2000 }, (_, i) => ({
+        id: `trade-${i}`,
+        name: i % 4 === 0 ? '' : i % 4 === 1 ? null : `Welsh ŵ trade ${i}`,
+        unrelatedFixture: 'x'.repeat(1024),
+      }));
+      delete pickerFixtures[0].name;
+      expect(await db.write('suppliers', pickerFixtures)).toBe(true);
+      const pickerRows = await readTradePicker(db);
+      expect(pickerRows).toEqual(
+        pickerFixtures.map(({ id, name }) => (name === undefined ? { id } : { id, name }))
+      );
+      expect(pickerRows).toHaveLength(2000);
+      expect(Buffer.byteLength(JSON.stringify(pickerRows))).toBeLessThan(
+        Buffer.byteLength(JSON.stringify(pickerFixtures)) / 10
+      );
       for (const size of [100, 1000, 10000]) {
         const synthetic = Array.from({ length: size }, (_, i) => ({
           id: `fixture-${i}`,

@@ -135,7 +135,7 @@
   async function loadSuppliers() {
     try {
       // Load from MongoDB API
-      const data = await api('/api/admin/suppliers');
+      const data = await api('/api/admin/suppliers?view=picker');
       allSuppliers = data.items || [];
       populateSupplierSelect();
     } catch (err) {

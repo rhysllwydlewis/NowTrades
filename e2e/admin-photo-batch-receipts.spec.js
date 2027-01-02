@@ -63,7 +63,10 @@ async function fixture(page, action, contradiction = false) {
         json: { success: true, count: held.length + (malformedRefresh ? 1 : 0), photos: held },
       });
     }
-    if (url.pathname === '/api/admin/suppliers') return route.fulfill({ json: { items: [] } });
+    if (url.pathname === '/api/admin/suppliers') {
+      expect(url.searchParams.get('view')).toBe('picker');
+      return route.fulfill({ json: { items: [{ id: 'fixture-trade', name: 'Synthetic trade' }] } });
+    }
     if (url.pathname.endsWith('.png')) return route.fulfill({ status: 204, body: '' });
     return route.fulfill({ json: {} });
   });
@@ -100,6 +103,11 @@ for (const action of ['approve', 'reject']) {
     await page.setViewportSize({ width: action === 'approve' ? 320 : 1440, height: 844 });
     const f = await fixture(page, action);
     await expect(page.locator('.photo-queue__checkbox')).toHaveCount(3);
+    await page.locator('#supplierNameFilter').fill('Synthetic');
+    await expect(page.getByRole('option', { name: /Synthetic trade/ })).toBeVisible();
+    await page.getByRole('option', { name: /Synthetic trade/ }).click();
+    await expect(page.locator('.photo-queue__checkbox')).toHaveCount(3);
+    await page.locator('#supplierNameFilter').fill('');
     await selectAll(page);
     await confirmBatch(page, action);
     const receipt = page.locator('#photoBatchReceipt');

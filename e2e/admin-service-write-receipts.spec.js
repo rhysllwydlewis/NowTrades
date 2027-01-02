@@ -42,8 +42,10 @@ for (const width of [320, 1440]) {
         return route.fulfill({ body: '', contentType: 'application/javascript' });
       if (url.pathname.endsWith('/csrf-token'))
         return route.fulfill({ json: { csrfToken: 'fixture-csrf' } });
-      if (url.pathname === '/api/admin/suppliers')
+      if (url.pathname === '/api/admin/suppliers') {
+        expect(url.searchParams.get('view')).toBe('picker');
         return route.fulfill({ json: { items: [supplier] } });
+      }
       if (url.pathname === '/api/admin/packages' && req.method() === 'GET')
         return route.fulfill({ json: { items: rows } });
       if (url.pathname === '/api/admin/packages' && req.method() === 'POST') {
@@ -189,8 +191,10 @@ test('image receipt failure retains draft and confirmed attachment retries only 
     }
     if (url.pathname === '/api/admin/packages/image-upload-policy')
       return route.fulfill({ json: { policy: { allowedTypes: ['image/png'], allowedFormats: ['PNG'], maxBytes: 1024 } } });
-    if (url.pathname === '/api/admin/suppliers')
+    if (url.pathname === '/api/admin/suppliers') {
+      expect(url.searchParams.get('view')).toBe('picker');
       return route.fulfill({ json: { items: [supplier] } });
+    }
     if (url.pathname === '/api/admin/packages' && req.method() === 'GET')
       return route.fulfill({ json: { items: [row] } });
     if (
@@ -382,8 +386,10 @@ test('linked service opens its exact editor and distinguishes missing from unava
       return unavailable
         ? route.fulfill({ status: 503, json: { error: 'Fixture unavailable' } })
         : route.fulfill({ json: { items: [row] } });
-    if (url.pathname === '/api/admin/suppliers')
+    if (url.pathname === '/api/admin/suppliers') {
+      expect(url.searchParams.get('view')).toBe('picker');
       return route.fulfill({ json: { items: [supplier] } });
+    }
     return route.fulfill({ json: {} });
   });
   await page.goto(origin + '/admin-packages?id=exact-service');
