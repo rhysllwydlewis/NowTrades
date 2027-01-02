@@ -62,19 +62,18 @@
     return `<span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:${c.bg};color:${c.color};">${c.label}</span>`;
   }
 
-  let allContacts = [];
   let currentPage = 1;
   const CONTACT_PAGE_SIZE = 50;
-  // The server allows at most 100 per request
-  const REQUEST_SIZE = 100;
-  const MAX_REQUESTS = 50;
+  let listSequence = 0;
+  let activeList = null;
+  let displayedKey = null;
+  let pagerElement = null;
   let contactPager = {
     update() {
       /* replaced once the pager is created */
     },
   };
   let summaryData = null;
-  let dataAvailable = false;
   let debounceTimer = null;
   let detailRequest = 0;
   let detailTrigger = null;
@@ -181,53 +180,36 @@
   }
 
   // ── Filtering ──────────────────────────────────────────────────────────────
-  function applyFilters(options) {
-    if (!dataAvailable) {
-      return;
-    }
-    // Only a reload or a page change keeps the page; a filter or search change starts again at 1
-    const keepPage = Boolean(options && options.keepPage === true);
-    const search = (byId('ecSearch') || {}).value || '';
-    const source = (byId('ecSourceFilter') || {}).value || '';
-    const status = (byId('ecStatusFilter') || {}).value || '';
-    const needle = search.toLowerCase();
+  function selectedFilters() {
+    return {
+      search: byId('ecSearch')?.value || '',
+      source: byId('ecSourceFilter')?.value || '',
+      status: byId('ecStatusFilter')?.value || '',
+    };
+  }
 
-    const filtered = allContacts.filter(c => {
-      if (source && c.source !== source) {
-        return false;
-      }
-      if (status && c.status !== status) {
-        return false;
-      }
-      return (
-        !needle ||
-        [c.name, c.email, c.subject, c.message].some(value =>
-          (value || '').toLowerCase().includes(needle)
-        )
-      );
+  function isFiltered(filters) {
+    return Boolean(filters.search || filters.source || filters.status);
+  }
+
+  function listQuery(filters, page, size = CONTACT_PAGE_SIZE) {
+    const params = new URLSearchParams({
+      limit: String(size),
+      skip: String((page - 1) * size),
     });
-
-    const statusEl = byId('ecFilterStatus');
-    if (statusEl) {
-      statusEl.textContent =
-        filtered.length === allContacts.length
-          ? `${filtered.length} enquir${filtered.length !== 1 ? 'ies' : 'y'}`
-          : `${filtered.length} of ${allContacts.length}`;
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) {
+        params.set(key, value);
+      }
     }
+    return params.toString();
+  }
 
-    // Changing a filter or the search starts again from the first page
-    if (!keepPage) {
+  function applyFilters(options) {
+    if (!(options && options.keepPage === true)) {
       currentPage = 1;
     }
-    const info = AdminPager.range(currentPage, CONTACT_PAGE_SIZE, filtered.length);
-    currentPage = info.page;
-    renderTable(AdminPager.slice(filtered, currentPage, CONTACT_PAGE_SIZE));
-    contactPager.update({
-      page: currentPage,
-      size: CONTACT_PAGE_SIZE,
-      total: filtered.length,
-      noun: 'enquiries',
-    });
+    return requestList(false);
   }
 
   function clearFilters() {
@@ -237,6 +219,7 @@
         el.value = '';
       }
     });
+    clearTimeout(debounceTimer);
     applyFilters();
   }
 
@@ -399,32 +382,10 @@
     }
   }
 
-  // ── Local update after a status change ─────────────────────────────────────
-  function summaryFrom(contacts) {
-    const count = predicate => contacts.filter(predicate).length;
-    return {
-      total: contacts.length,
-      new: count(c => c.status === 'new'),
-      in_review: count(c => c.status === 'in_review'),
-      replied: count(c => c.status === 'replied'),
-      archived: count(c => c.status === 'archived'),
-      vexi: count(c => c.source === 'vexi'),
-      chlo: count(c => c.source === 'chlo'),
-    };
-  }
-
-  function applyStatusChange(id, status) {
-    const contact = allContacts.find(item => item.id === id);
-    if (contact) {
-      contact.status = status;
-    }
-    if (!dataAvailable) {
-      return;
-    }
-    summaryData = summaryFrom(allContacts);
-    renderSummaryCards(summaryData);
-    showTabBadge();
-    applyFilters({ keepPage: true });
+  // A confirmed status receipt updates the current view with one bounded page
+  // refresh. Keep the executed mutation and modal draft/revision logic intact.
+  function applyStatusChange() {
+    loadData();
   }
 
   let started = false;
@@ -435,7 +396,13 @@
     if (!badge) {
       return;
     }
-    const waiting = typeof count === 'number' ? count : summaryData?.new || 0;
+    const waiting = typeof count === 'number' ? count : summaryData?.new;
+    if (!Number.isSafeInteger(waiting) || waiting < 0) {
+      badge.textContent = '!';
+      badge.style.display = '';
+      badge.title = 'Enquiry count unavailable';
+      return;
+    }
     badge.textContent = String(waiting);
     badge.removeAttribute('title');
     badge.style.display = waiting > 0 ? '' : 'none';
@@ -451,59 +418,175 @@
   document.addEventListener('admin:pending-counts', event => showNavbarCount(event.detail));
 
   // ── Data loading ───────────────────────────────────────────────────────────
-  async function loadData() {
-    try {
-      // The server returns at most 100 a request, and used to hand back only the first 50, so
-      // ask page by page until every enquiry is here
-      let first = null;
-      const everything = [];
-      for (let requests = 0; requests < MAX_REQUESTS; requests += 1) {
-        const data = await AdminShared.api(
-          `/api/admin/external-contacts?limit=${REQUEST_SIZE}&skip=${everything.length}`
-        );
-        first = first || data;
-        if (!Array.isArray(data.items)) {
-          throw new Error('Enquiries unavailable.');
-        }
-        const batch = data.items;
-        everything.push(...batch);
-        if (batch.length < REQUEST_SIZE || everything.length >= (data.total || 0)) {
-          break;
-        }
-      }
-      const data = first || {};
-      if (everything.length < (data.total || 0)) {
-        AdminShared.showToast(
-          `Showing the newest ${everything.length} of ${data.total} enquiries. Narrow the list with the filters to see the rest.`,
-          'warning'
-        );
-      }
-      dataAvailable = true;
-      allContacts = everything;
-      summaryData = data.summary || null;
-      renderSummaryCards(summaryData);
-      showTabBadge();
-      applyFilters({ keepPage: true });
-    } catch {
-      dataAvailable = false;
-      allContacts = [];
-      summaryData = null;
-      byId('ecSummaryGrid').innerHTML = '<p role="status">Enquiry totals unavailable.</p>';
-      byId('ecFilterStatus').textContent = 'Unavailable';
-      const badge = byId('externalContactsBadge');
-      if (badge) {
-        badge.textContent = '!';
-        badge.style.display = '';
-        badge.title = 'Enquiry count unavailable';
-      }
-      contactPager.update({ page: 1, size: CONTACT_PAGE_SIZE, total: 0, noun: 'enquiries' });
-      const tbody = byId('ecTableBody');
-      if (tbody) {
-        tbody.innerHTML =
-          '<tr><td colspan="6" class="uc-empty-cell">Failed to load. Please refresh.</td></tr>';
-      }
-      AdminShared.showToast('Failed to load external contacts.', 'error');
+  function nonnegativeCount(value) {
+    return Number.isSafeInteger(value) && value >= 0;
+  }
+
+  function confirmedPage(data, page, size) {
+    if (data?.ok !== true || !Array.isArray(data.items) || !nonnegativeCount(data.total)) {
+      return false;
     }
+    const expected = Math.min(size, Math.max(0, data.total - (page - 1) * size));
+    const ids = data.items.map(row => row?.id);
+    return (
+      data.items.length === expected &&
+      ids.every(id => typeof id === 'string' && id.trim()) &&
+      new Set(ids).size === ids.length
+    );
+  }
+
+  async function readPage(filters, page, size = CONTACT_PAGE_SIZE) {
+    const data = await AdminShared.api(
+      `/api/admin/external-contacts?${listQuery(filters, page, size)}`
+    );
+    if (!confirmedPage(data, page, size)) {
+      throw new Error('Enquiries unavailable.');
+    }
+    return data;
+  }
+
+  function confirmedSummary(data) {
+    const summary = data?.summary;
+    const keys = ['total', 'new', 'in_review', 'replied', 'archived', 'vexi', 'chlo'];
+    return summary &&
+      summary.total === data.total &&
+      keys.every(key => nonnegativeCount(summary[key]) && summary[key] <= data.total)
+      ? summary
+      : null;
+  }
+
+  function displaySummary(summary) {
+    summaryData = summary;
+    if (summaryData) {
+      renderSummaryCards(summaryData);
+    } else {
+      byId('ecSummaryGrid').innerHTML = '<p role="status">Enquiry totals unavailable.</p>';
+    }
+    showTabBadge();
+  }
+
+  function displayLoading() {
+    displayedKey = null;
+    byId('ecFilterStatus').textContent = 'Loading…';
+    byId('ecTableBody').innerHTML =
+      '<tr><td colspan="6" class="uc-empty-cell">Loading enquiries…</td></tr>';
+    if (pagerElement) {
+      pagerElement.style.display = 'none';
+    }
+  }
+
+  function displayFailure() {
+    displayedKey = null;
+    displaySummary(null);
+    byId('ecFilterStatus').textContent = 'Unavailable';
+    byId('ecTableBody').innerHTML =
+      '<tr><td colspan="6" class="uc-empty-cell">Failed to load. Please refresh.</td></tr>';
+    if (pagerElement) {
+      pagerElement.style.display = 'none';
+    }
+    AdminShared.showToast('Failed to load external contacts.', 'error');
+  }
+
+  function drawPage(data, page, filters) {
+    currentPage = page;
+    displayedKey = listQuery(filters, page);
+    const total = data.total;
+    if (summaryData && total > summaryData.total) {
+      displaySummary(null);
+    }
+    const noun = `enquir${total !== 1 ? 'ies' : 'y'}`;
+    byId('ecFilterStatus').textContent =
+      summaryData && total !== summaryData.total
+        ? `${total} of ${summaryData.total}`
+        : `${total} ${isFiltered(filters) ? 'matching ' : ''}${noun}`;
+    renderTable(data.items);
+    contactPager.update({ page, size: CONTACT_PAGE_SIZE, total, noun: 'enquiries' });
+    if (pagerElement) {
+      pagerElement.style.display = '';
+    }
+  }
+
+  async function readCurrentPage(filters, page, token) {
+    let data = await readPage(filters, page);
+    if (token !== listSequence) {
+      return null;
+    }
+    const clamped = AdminPager.range(page, CONTACT_PAGE_SIZE, data.total).page;
+    if (clamped !== page) {
+      // The list shrank since this page was selected; request the corrected
+      // window once, without presenting its old empty page as no results.
+      data = await readPage(filters, clamped);
+      if (AdminPager.range(clamped, CONTACT_PAGE_SIZE, data.total).page !== clamped) {
+        throw new Error('Enquiries changed. Please refresh.');
+      }
+    }
+    return { data, page: clamped };
+  }
+
+  function readGlobalSummary(filters, refreshSummary) {
+    if (!isFiltered(filters) || (!refreshSummary && summaryData)) {
+      return null;
+    }
+    return readPage({}, 1, 1).catch(() => null);
+  }
+
+  function applyGlobalSummary(filters, summaryPending, pageData, globalData) {
+    if (!isFiltered(filters)) {
+      displaySummary(confirmedSummary(pageData));
+    } else if (summaryPending) {
+      displaySummary(confirmedSummary(globalData));
+    }
+  }
+
+  async function loadList(filters, page, refreshSummary, token) {
+    const summaryPending = readGlobalSummary(filters, refreshSummary);
+    try {
+      const result = await readCurrentPage(filters, page, token);
+      if (!result) {
+        return;
+      }
+      const global = summaryPending ? await summaryPending : null;
+      if (token !== listSequence) {
+        return;
+      }
+      applyGlobalSummary(filters, summaryPending, result.data, global);
+      drawPage(result.data, result.page, filters);
+    } catch {
+      if (token === listSequence) {
+        displayFailure();
+      }
+    }
+  }
+
+  function requestList(refreshSummary) {
+    const filters = selectedFilters();
+    const page = currentPage;
+    const key = listQuery(filters, page);
+    if (activeList?.key === key && (!refreshSummary || activeList.refreshSummary)) {
+      return activeList.promise;
+    }
+    if (!refreshSummary && displayedKey === key) {
+      return Promise.resolve();
+    }
+    const token = ++listSequence;
+    if (refreshSummary) {
+      summaryData = null;
+      byId('ecSummaryGrid').innerHTML = '<p role="status">Checking enquiry totals…</p>';
+      showTabBadge();
+    }
+    displayLoading();
+    const promise = loadList(filters, page, refreshSummary, token).finally(() => {
+      if (activeList?.token === token) {
+        activeList = null;
+      }
+    });
+    activeList = { key, token, refreshSummary, promise };
+    return promise;
+  }
+
+  function loadData() {
+    clearTimeout(debounceTimer);
+    return requestList(true);
   }
 
   // ── Initialise ─────────────────────────────────────────────────────────────
@@ -515,13 +598,15 @@
       return;
     }
     started = true;
+    const tableWrapper = byId('ecTableBody').closest('table').parentElement;
     contactPager = AdminPager.mount({
-      after: byId('ecTableBody').closest('table').parentElement,
+      after: tableWrapper,
       onChange(page) {
         currentPage = page;
         applyFilters({ keepPage: true });
       },
     });
+    pagerElement = tableWrapper.nextElementSibling;
     applyUrlFilters();
 
     byId('ecRefreshBtn') && byId('ecRefreshBtn').addEventListener('click', loadData);
@@ -560,11 +645,23 @@
       if (!el) {
         return;
       }
-      el.addEventListener('input', () => {
+      const change = () => {
         clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(applyFilters, 250);
-      });
-      el.addEventListener('change', applyFilters);
+        applyFilters();
+      };
+      if (id === 'ecSearch') {
+        el.addEventListener('input', () => {
+          clearTimeout(debounceTimer);
+          // Invalidate a prior in-flight search immediately, including the
+          // debounce gap before the next server-filtered page is requested.
+          listSequence++;
+          activeList = null;
+          currentPage = 1;
+          displayLoading();
+          debounceTimer = setTimeout(change, 250);
+        });
+      }
+      el.addEventListener('change', change);
     });
 
     loadData();
