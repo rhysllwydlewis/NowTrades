@@ -387,6 +387,8 @@ jobs:
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/public-reviews-both-shapes.test.js tests/unit/reviews-route-loading.test.js
       - name: Verify trade detail photo and review evidence
         run: npx --no-install playwright test e2e/admin-trade-evidence.spec.js --project=chromium
+      - name: Verify stored opening cohort and independent report receipts
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/subscriptionChurnReporting.test.js tests/unit/admin-subscription-revenue-receipt.test.js
       - name: Verify confirmed reporting period, CSV and analytics freshness
         run: npx --no-install playwright test e2e/admin-reporting-period.spec.js e2e/admin-growth-date-quality.spec.js --project=chromium
       - name: Verify compact current Overview queue counts

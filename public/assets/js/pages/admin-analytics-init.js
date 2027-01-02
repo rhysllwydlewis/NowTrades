@@ -173,33 +173,82 @@
     return provider;
   }
 
-  function hasSubscriptionReport(data) {
+  function hasSubscriptionRevenue(data) {
     return (
       Number.isFinite(data?.revenue?.mrr) &&
-      Number.isFinite(data.revenue.activeSubscriptions) &&
-      ['number', 'string'].includes(typeof data?.churn?.churnRate) &&
-      String(data.churn.churnRate).trim() !== '' &&
-      Number.isFinite(Number(data.churn.churnRate))
+      data.revenue.mrr >= 0 &&
+      Number.isSafeInteger(data.revenue.activeSubscriptions) &&
+      data.revenue.activeSubscriptions >= 0
     );
+  }
+
+  function hasChurnReceipt(churn) {
+    if (
+      churn?.source !== 'stored_subscription_snapshot' ||
+      ![churn.activeAtStart, churn.canceled, churn.retained, churn.unknownRecords].every(
+        value => Number.isSafeInteger(value) && value >= 0
+      ) ||
+      churn.activeAtStart !== churn.canceled + churn.retained ||
+      churn.coverage !== (churn.unknownRecords > 0 ? 'partial' : 'complete')
+    ) {
+      return false;
+    }
+    if (churn.activeAtStart === 0) {
+      return churn.churnRate === null;
+    }
+    const rate = Number(churn.churnRate);
+    return (
+      typeof churn.churnRate === 'string' &&
+      churn.churnRate.trim() !== '' &&
+      Number.isFinite(rate) &&
+      Math.abs(rate - (churn.canceled / churn.activeAtStart) * 100) <= 0.00501
+    );
+  }
+
+  function renderSubscriptionChurn(churn) {
+    if (!hasChurnReceipt(churn)) {
+      setText('an-churnRate', 'N/A');
+      setText('an-churnNote', 'Churn evidence unavailable');
+      return 'partial';
+    }
+    const hasOpening = churn.activeAtStart > 0;
+    setText('an-churnRate', hasOpening ? `${Number(churn.churnRate).toFixed(1)}%` : 'N/A');
+    const cohort = hasOpening
+      ? `${churn.canceled} of ${churn.activeAtStart} recorded opening contracts lost`
+      : 'No recorded opening cohort';
+    setText(
+      'an-churnNote',
+      churn.coverage === 'partial'
+        ? `${cohort} · Partial (${churn.unknownRecords} unresolved)`
+        : cohort
+    );
+    return churn.coverage === 'partial' ? 'partial' : 'available';
   }
 
   async function loadSubscriptionRevenue(provider) {
     try {
       const data = await AdminShared.api('/api/v2/admin/revenue');
-      if (!hasSubscriptionReport(data)) {
-        throw new Error('Incomplete subscription report');
+      const hasRevenue = hasSubscriptionRevenue(data);
+      if (hasRevenue) {
+        setText('an-mrr', formatGBP(data.revenue.mrr));
+        if (provider !== 'available') {
+          setText('an-activeSubs', String(data.revenue.activeSubscriptions));
+          setText('an-activeSubsLabel', 'Active / trialling (local)');
+          setText('an-activeSubsNote', 'Local subscription records');
+        }
+      } else {
+        setText('an-mrr', 'N/A');
       }
-      setText('an-mrr', formatGBP(data.revenue.mrr));
-      if (provider !== 'available') {
-        setText('an-activeSubs', String(data.revenue.activeSubscriptions));
-        setText('an-activeSubsLabel', 'Active / trialling (local)');
-        setText('an-activeSubsNote', 'Local subscription records');
+      const hasChurn = hasChurnReceipt(data?.churn);
+      const churn = renderSubscriptionChurn(data?.churn);
+      if (!hasRevenue) {
+        return hasChurn ? 'partial' : 'unavailable';
       }
-      setText('an-churnRate', `${Number(data.churn.churnRate || 0).toFixed(1)}%`);
-      return 'available';
+      return churn;
     } catch {
       setText('an-mrr', 'N/A');
       setText('an-churnRate', 'N/A');
+      setText('an-churnNote', 'Churn evidence unavailable');
       return 'unavailable';
     }
   }

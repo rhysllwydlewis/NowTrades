@@ -30,6 +30,25 @@ function growthSeries() {
   }));
 }
 
+function confirmedSubscriptionFixture(state) {
+  return {
+    revenue: Object.hasOwn(state, 'revenue')
+      ? state.revenue
+      : { mrr: 20, activeSubscriptions: 2 },
+    churn: Object.hasOwn(state, 'churn')
+      ? state.churn
+      : {
+          source: 'stored_subscription_snapshot',
+          activeAtStart: 2,
+          canceled: 0,
+          retained: 2,
+          unknownRecords: 0,
+          coverage: 'complete',
+          churnRate: '0.00',
+        },
+  };
+}
+
 async function fixture(page, overview = false, suffix = '', styles = false) {
   const state = { hold: false, wrong: false, requests: [] };
   const counts = Object.fromEntries(
@@ -136,7 +155,7 @@ async function fixture(page, overview = false, suffix = '', styles = false) {
       return route.fulfill({
         json: state.invalidReport
           ? { revenue: { mrr: 20 }, churn: { churnRate: '' } }
-          : { revenue: { mrr: 20, activeSubscriptions: 2 }, churn: { churnRate: '0.00' } },
+          : confirmedSubscriptionFixture(state),
       });
     if (p.endsWith('/summary')) {
       const days = Number(url.searchParams.get('days'));
@@ -789,4 +808,64 @@ test('materially shifted previous windows are not compared, while near-adjacent 
   await expect(comparison).toContainText('vs previous period');
   await expect(coverage).toContainText('5s overlap');
   await expect(coverage).toContainText('near-adjacent');
+});
+
+test('recorded opening churn does not fabricate zero or hide confirmed MRR', async ({ page }) => {
+  const state = await fixture(page, true, '', true);
+  const refresh = page.locator('#analyticsRefreshBtn');
+  const value = page.locator('#an-churnRate');
+  const note = page.locator('#an-churnNote');
+  const mrr = page.locator('#an-mrr');
+  await expect(value).toHaveText('0.0%');
+  await expect(note).toHaveText('0 of 2 recorded opening contracts lost');
+  const receipt = {
+    source: 'stored_subscription_snapshot',
+    activeAtStart: 3,
+    canceled: 2,
+    retained: 1,
+    unknownRecords: 2,
+    coverage: 'partial',
+    churnRate: '66.67',
+  };
+  state.churn = receipt;
+  await refresh.click();
+  await expect(value).toHaveText('66.7%');
+  await expect(note).toHaveText('2 of 3 recorded opening contracts lost · Partial (2 unresolved)');
+  await expect(mrr).toHaveText('£20.00');
+  await expect(page.locator('#analyticsLiveRefreshStatus')).toContainText(
+    'Some reports unavailable'
+  );
+  state.churn = { ...receipt, churnRate: '200.00' };
+  await refresh.click();
+  await expect(value).toHaveText('N/A');
+  await expect(note).toHaveText('Churn evidence unavailable');
+  await expect(mrr).toHaveText('£20.00');
+  state.churn = null;
+  await refresh.click();
+  await expect(note).toHaveText('Churn evidence unavailable');
+  await expect(mrr).toHaveText('£20.00');
+  state.revenue = null;
+  state.churn = receipt;
+  await refresh.click();
+  await expect(mrr).toHaveText('N/A');
+  await expect(value).toHaveText('66.7%');
+  state.revenue = { mrr: 20, activeSubscriptions: 2 };
+  state.churn = {
+    ...receipt,
+    activeAtStart: 0,
+    canceled: 0,
+    retained: 0,
+    unknownRecords: 0,
+    coverage: 'complete',
+    churnRate: null,
+  };
+  await refresh.click();
+  await expect(note).toHaveText('No recorded opening cohort');
+  await expect(value).toHaveText('N/A');
+  await expect(mrr).toHaveText('£20.00');
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(note).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true
+  );
 });

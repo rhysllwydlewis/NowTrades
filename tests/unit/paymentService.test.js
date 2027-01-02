@@ -276,17 +276,19 @@ describe('Payment Service Unit Tests', () => {
 
       const churn = await paymentService.calculateChurnRate(30);
 
-      expect(churn.activeAtStart).toBe(3);
+      expect(churn.activeAtStart).toBe(4);
       expect(churn.canceled).toBe(1);
-      expect(parseFloat(churn.churnRate)).toBeCloseTo(33.33, 1);
+      expect(parseFloat(churn.churnRate)).toBe(25);
     });
 
-    it('should return 0 churn rate when no subscriptions', async () => {
+    it('should return unavailable churn when no opening subscriptions', async () => {
       mockSubscriptions = [];
 
       const churn = await paymentService.calculateChurnRate(30);
 
-      expect(parseFloat(churn.churnRate)).toBe(0);
+      expect(churn.churnRate).toBeNull();
+      expect(churn.activeAtStart).toBe(0);
+      expect(churn.coverage).toBe('complete');
     });
   });
 
