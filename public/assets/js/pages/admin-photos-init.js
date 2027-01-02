@@ -204,7 +204,7 @@
     // ── Data loading ──────────────────────────────────────────────────────────
     async function loadSuppliers() {
       try {
-        const data = await AdminShared.api('/api/admin/suppliers');
+        const data = await AdminShared.api('/api/admin/suppliers?view=picker');
         suppliers = data.items || data.suppliers || [];
       } catch (err) {
         console.error('Error loading suppliers:', err);
