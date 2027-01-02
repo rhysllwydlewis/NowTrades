@@ -37,6 +37,11 @@ async function fixture(page) {
     createdAt: '2026-12-01T00:00:00Z',
   }));
   const requests = [];
+  const evidenceReads = [];
+  const writes = [];
+  const pendingEvidence = new Map();
+  let delayEvidence = false;
+  let evidenceFailure = false;
   let delayOpen = false;
   let openFulfilled = false;
   let failEscalated = true;
@@ -44,6 +49,7 @@ async function fixture(page) {
     const req = route.request();
     const url = new URL(req.url());
     if (url.origin !== origin) return route.abort();
+    if (req.method() !== 'GET') writes.push(url.pathname);
     if (url.pathname === '/admin-community')
       return route.fulfill({ path: 'public/admin-community.html', contentType: 'text/html' });
     if (
@@ -84,6 +90,24 @@ async function fixture(page) {
         json: { report: { id: 'report-21', status: 'dismissed' }, changed: true },
       });
     }
+    if (url.pathname.endsWith('/evidence')) {
+      expect(req.method()).toBe('GET');
+      const [, kind, id] = url.pathname.match(/\/content\/(discussion|reply)\/(held-\d+)\/evidence$/);
+      evidenceReads.push(id);
+      expect(url.searchParams.get('revision')).toBe('');
+      if (delayEvidence && id === 'held-24') {
+        await new Promise(resolve => pendingEvidence.set(id, resolve));
+      }
+      if (evidenceFailure) {
+        evidenceFailure = false;
+        return route.fulfill({ status: 503, json: { error: 'Synthetic held-text outage' } });
+      }
+      return route.fulfill({ json: { id, kind, state: 'quarantined', updatedAt: null,
+        title: kind === 'discussion' ? `Full ${id} <literal title>` : null,
+        text: 'Fixture body. '.repeat(25) + `Decision sentence for ${id} <literal text>`,
+        parent: kind === 'reply' ? { title: `Synthetic parent of ${id}`, text: 'Fixture context. '.repeat(25) + `Decision parent for ${id}` } : null,
+      } });
+    }
     if (url.pathname === '/api/v1/admin/community/content') {
       const type = url.searchParams.get('type');
       const state = url.searchParams.get('state');
@@ -98,6 +122,11 @@ async function fixture(page) {
   });
   return {
     requests,
+    evidenceReads,
+    writes,
+    delayEvidence: () => { delayEvidence = true; },
+    pendingEvidence,
+    failEvidence: () => { evidenceFailure = true; },
     delayOpen: () => {
       delayOpen = true;
     },
@@ -183,4 +212,49 @@ test('desktop held-content queue reaches later discussions and replies with true
   await expect(summary).toHaveText('Showing 21–23 of 23 held items');
   expect(data.requests).toContainEqual({ tab: 'content', type: 'all', page: '3' });
   expect(data.requests).toContainEqual({ tab: 'content', type: 'reply', page: '2' });
+});
+
+
+test('one selected held text shows the full reply and parent, ignores late selection and reports unavailable evidence', async ({ page }) => {
+  const data = await fixture(page);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto(`${origin}/admin-community#content`);
+  await expect(page.locator('[data-queue-summary]')).toContainText('held items');
+  expect(data.evidenceReads).toEqual([]);
+  await page.getByLabel('Content type').selectOption('reply');
+  const first = page.locator('li.efc-discussion').filter({ has: page.getByRole('heading', { name: 'Synthetic held 24', exact: true }) });
+  const second = page.locator('li.efc-discussion').filter({ has: page.getByRole('heading', { name: 'Synthetic held 25', exact: true }) });
+  const firstButton = first.getByRole('button', { name: 'View full text' });
+  const secondButton = second.getByRole('button', { name: 'View full text' });
+  data.delayEvidence();
+  await firstButton.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => data.pendingEvidence.has('held-24')).toBe(true);
+  await secondButton.click();
+  const detail = second.locator('[data-held-detail]');
+  await expect(detail).toContainText('Decision sentence for held-25 <literal text>');
+  await expect(detail).toContainText('Decision parent for held-25');
+  await expect(detail.locator('literal')).toHaveCount(0);
+  await expect(second.getByRole('button', { name: 'Hide full text' })).toHaveAttribute('aria-expanded', 'true');
+  expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  data.pendingEvidence.get('held-24')();
+  await expect(first.locator('[data-held-detail]')).toBeHidden();
+  await expect(first.locator('[data-held-detail]')).toHaveText('');
+  await expect(page.locator('[data-held-detail]:visible')).toHaveCount(1);
+  await second.getByRole('button', { name: 'Hide full text' }).click();
+  data.failEvidence();
+  await secondButton.click();
+  await expect(detail).toContainText('Complete selected text unavailable');
+  await expect(detail).not.toContainText('Decision sentence');
+  await second.getByRole('button', { name: 'Hide full text' }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByLabel('Content type').selectOption('discussion');
+  const discussion = page.locator('li.efc-discussion').filter({ has: page.getByRole('heading', { name: 'Synthetic held 1', exact: true }) });
+  await discussion.getByRole('button', { name: 'View full text' }).click();
+  await expect(discussion.locator('[data-held-detail]')).toContainText('Decision sentence for held-1');
+  await expect(discussion.locator('[data-held-detail]').getByRole('heading')).toHaveText('Full discussion: Full held-1 <literal title>');
+  await expect(discussion.locator('[data-held-detail] literal')).toHaveCount(0);
+  await expect(discussion.locator('[data-held-detail]')).not.toContainText('Parent discussion');
+  expect(data.evidenceReads).toEqual(['held-24', 'held-25', 'held-25', 'held-1']);
+  expect(data.writes).toEqual([]);
 });

@@ -18,11 +18,13 @@ const { csrfProtection } = require('../middleware/csrf');
 const { writeLimiter, apiLimiter } = require('../middleware/rateLimits');
 const {
   attachViewer,
+  requireCommunityEnabled,
   requireModerator,
   requireSeniorModerator,
 } = require('../middleware/community');
 const community = require('../services/community.service');
 const appealsService = require('../services/communityAppeals.service');
+const { moderationNoticeDetails } = require('../utils/communityModerationNotice');
 const { stripHtml } = require('../services/contentSanitizer');
 const {
   COLLECTIONS,
@@ -450,6 +452,93 @@ router.get('/content', apiLimiter, requireModerator, async (req, res) => {
   }
 });
 
+function heldText(record) {
+  if (typeof record?.bodyHtml !== 'string' || typeof record.bodyText !== 'string') {
+    return null;
+  }
+  // Match the stored text to the same body the existing authorised thread
+  // displays. Never guess at inconsistent historical content.
+  const text = stripHtml(record.bodyHtml).replace(/\s+/g, ' ').trim();
+  return text && record.bodyText.replace(/\s+/g, ' ').trim() === text ? record.bodyText : null;
+}
+
+async function heldParent(item, type, viewer) {
+  const parent =
+    type === 'discussion'
+      ? item
+      : item.discussionId &&
+        (await dbUnified.findOne(
+          COLLECTIONS.discussions,
+          { id: item.discussionId },
+          strictQueueRead
+        ));
+  // Use the same full-thread visibility boundary, including the address.
+  if (
+    !parent ||
+    typeof parent.stableId !== 'string' ||
+    !/^[a-f0-9]{6,32}$/i.test(parent.stableId) ||
+    !(await community.canViewDiscussion(parent, viewer)) ||
+    typeof parent.title !== 'string' ||
+    !parent.title.trim()
+  ) {
+    return null;
+  }
+  return parent;
+}
+
+/** Selected text already visible to this moderator in the community thread.
+ * Do not return full queue rows, other replies, internal author or risk data. */
+router.get(
+  '/content/:type/:id/evidence',
+  apiLimiter,
+  requireModerator,
+  requireCommunityEnabled,
+  async (req, res) => {
+    try {
+      const { type, id } = req.params;
+      if (!['discussion', 'reply'].includes(type) || typeof req.query.revision !== 'string') {
+        return res.status(400).json({ error: 'Select the held content and its current revision.' });
+      }
+      const collection = type === 'reply' ? COLLECTIONS.replies : COLLECTIONS.discussions;
+      const item = await dbUnified.findOne(
+        collection,
+        { id, state: CONTENT_STATES.QUARANTINED },
+        strictQueueRead
+      );
+      if (!item || !community.canView(item, req.viewer)) {
+        return res
+          .status(404)
+          .json({ error: 'Held content no longer available. Reload the queue.' });
+      }
+      if ((revisionOf(item) ?? '') !== req.query.revision) {
+        return res
+          .status(409)
+          .json({ error: 'Held content changed. Reload the queue to review it.' });
+      }
+      const parent = await heldParent(item, type, req.viewer);
+      const text = heldText(item);
+      const parentText = type === 'discussion' ? text : heldText(parent);
+      if (!parent || !text || !parentText) {
+        return res
+          .status(503)
+          .json({ error: 'Complete selected text or parent context unavailable.' });
+      }
+      return res.json({
+        id: item.id,
+        kind: type,
+        state: item.state,
+        updatedAt: revisionOf(item),
+        title: type === 'discussion' ? parent.title : null,
+        text,
+        parent: type === 'reply' ? { title: parent.title, text: parentText } : null,
+      });
+    } catch (error) {
+      logger.error('Could not load selected held-content evidence:', error);
+      return res.status(503).json({ error: 'Complete selected text is unavailable. Try again.' });
+    }
+  }
+);
+
 /**
  * POST /api/v1/admin/community/content/:type/:id/action
  * Apply a moderator action to a discussion or reply.
@@ -640,24 +729,16 @@ router.post(
             const notice = await community.createNotification(
               {
                 id: auditId ? `cnotif_mod_${auditId}` : `cnotif_mod_${action}_${record.id}`,
-                metadata:
-                  auditId && appealsService.canLinkAction(action)
-                    ? { appealActionId: auditId }
-                    : {},
                 userId: record.authorId,
                 type: 'community_moderation',
                 title: moderationNoticeTitle(action),
-                message:
-                  publicReason ||
-                  (published
-                    ? 'Your post was approved and is now visible in the community.'
-                    : 'You can appeal this decision from the community help page.'),
-                actionUrl: published ? publishedUrl : '/community/help#appeals',
-                actionText: published
-                  ? publicationThread?.stableId
-                    ? 'View discussion'
-                    : 'View community'
-                  : 'Review decision',
+                ...moderationNoticeDetails({
+                  published,
+                  publishedUrl,
+                  hasDiscussion: Boolean(publicationThread?.stableId),
+                  appealActionId: auditId && appealsService.canLinkAction(action) ? auditId : null,
+                  publicReason,
+                }),
                 icon: '🛡️',
                 priority: 'high',
               },

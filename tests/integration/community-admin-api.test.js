@@ -394,6 +394,60 @@ describe('admin categories', () => {
   });
 });
 
+describe('selected held evidence', () => {
+  const revision = '2026-10-01T14:22:00.000Z';
+  const parentText = 'Fixture parent context. '.repeat(18) + 'Decision-critical parent sentence.';
+  const replyText = 'Fixture held reply. '.repeat(18) + 'Decision-critical reply sentence.';
+
+  beforeEach(() => {
+    mockDb.seed('community_discussions', [{ ...discussion, state: 'quarantined', updatedAt: revision,
+      bodyText: parentText, bodyHtml: `<p>${parentText}</p>` }]);
+    mockDb.seed('community_replies', [{ ...reply, state: 'quarantined', updatedAt: revision,
+      bodyText: replyText, bodyHtml: `<p>${replyText}</p>` }]);
+    mockDb.insertOne.mockClear();
+    mockDb.updateOne.mockClear();
+    mockDb.deleteOne.mockClear();
+  });
+
+  const readEvidence = (type, id, selectedRevision = revision) => request(app)
+    .get(`/api/v1/admin/community/content/${type}/${id}/evidence`)
+    .query({ revision: selectedRevision }).set('Cookie', cookie(users.moderator));
+
+  it('retains queue excerpts but gives the same staff viewer exact selected text beyond 240 characters and minimum parent context', async () => {
+    const queue = await request(app).get('/api/v1/admin/community/content')
+      .query({ state: 'quarantined', type: 'all' }).set('Cookie', cookie(users.moderator)).expect(200);
+    expect(queue.body.items).toHaveLength(2);
+    expect(JSON.stringify(queue.body)).not.toContain('Decision-critical');
+    expect(queue.body.items.every(item => !Object.hasOwn(item, 'text'))).toBe(true);
+
+    const selected = await readEvidence('discussion', discussion.id).expect(200);
+    expect(selected.headers['cache-control']).toBe('private, no-store');
+    expect(selected.body).toEqual({ id: discussion.id, kind: 'discussion', state: 'quarantined', updatedAt: revision,
+      title: discussion.title, text: parentText, parent: null });
+    const selectedReply = await readEvidence('reply', reply.id).expect(200);
+    expect(selectedReply.body).toEqual({ id: reply.id, kind: 'reply', state: 'quarantined', updatedAt: revision,
+      title: null, text: replyText, parent: { title: discussion.title, text: parentText } });
+    expect(mockDb.findOne).toHaveBeenCalledWith('community_replies', { id: reply.id, state: 'quarantined' },
+      { throwOnError: true, requireCurrent: true });
+    expect(mockDb.findOne).toHaveBeenCalledWith('community_discussions', { id: discussion.id },
+      { throwOnError: true, requireCurrent: true });
+    expect(mockDb.insertOne).not.toHaveBeenCalled();
+    expect(mockDb.updateOne).not.toHaveBeenCalled();
+    expect(mockDb.deleteOne).not.toHaveBeenCalled();
+  });
+
+  it('does not present old revision, absent parent or inconsistent historical text as reviewed evidence', async () => {
+    await readEvidence('reply', reply.id, 'previous-revision').expect(409);
+    mockDb.seed('community_discussions', []);
+    await readEvidence('reply', reply.id).expect(503);
+    mockDb.seed('community_discussions', [{ ...discussion, state: 'quarantined', updatedAt: revision,
+      bodyText: 'Different historical text', bodyHtml: '<p>Visible body</p>' }]);
+    await readEvidence('discussion', discussion.id).expect(503);
+    expect(mockDb.insertOne).not.toHaveBeenCalled();
+    expect(mockDb.updateOne).not.toHaveBeenCalled();
+  });
+});
+
 describe('admin content review', () => {
   it('lists discussions with their risk signals', async () => {
     const res = await request(app)
