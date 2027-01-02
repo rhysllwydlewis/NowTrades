@@ -87,6 +87,7 @@ jobs:
           tests/unit/background-job-telemetry-bridge.test.js
           tests/unit/background-job-trigger-attribution.test.js
           tests/unit/admin-debug-background-jobs.test.js
+          tests/unit/newsletter-health-receipts.test.js
       - name: Verify service persistence, truthful decisions and bounded history
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -346,6 +347,8 @@ jobs:
         run: npx playwright test e2e/admin-debug-result-notes.spec.js e2e/admin-debug-workspace.spec.js --project=chromium
       - name: Verify scoped background job telemetry and persistent stale indicators
         run: npx --no-install playwright test e2e/admin-background-job-evidence.spec.js --project=chromium
+      - name: Verify newsletter cadence and batch receipt consistency
+        run: npx --no-install playwright test e2e/admin-newsletter-health-receipts.spec.js --project=chromium
       - name: Verify responsive report, ticket and listing dialogs
         run: npx --no-install playwright test e2e/admin-case-dialog-responsive.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
