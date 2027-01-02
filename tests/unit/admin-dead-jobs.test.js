@@ -25,7 +25,9 @@ jest.mock('../../middleware/audit', () => ({
 }));
 jest.mock('../../db-unified', () => ({
   read: jest.fn(),
-  updateOne: jest.fn().mockResolvedValue({}),
+  findOne: jest.fn(),
+  withTransaction: jest.fn(async operation => operation()),
+  updateOne: jest.fn().mockResolvedValue(true),
   uid: jest.fn(prefix => `${prefix}_1`),
 }));
 jest.mock('../../utils/logger', () => ({
@@ -38,6 +40,7 @@ jest.mock('../../utils/logger', () => ({
 const express = require('express');
 const request = require('supertest');
 const dbUnified = require('../../db-unified');
+const { auditLog } = require('../../middleware/audit');
 
 const ROOT = path.join(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -98,12 +101,16 @@ describe('no inline event handlers on the pages the policy blocked', () => {
     expect(source).toMatch(/listingsContainer\.addEventListener\('change'/);
   });
 
-  it('Partners closes the slide-in panel before opening the credit modal', () => {
+  it('Partners preserves the current slide-in panel behind the credit dialog and restores it on close', () => {
     const source = read(`${PAGES}admin-partners-init.js`);
+    expect(source).toMatch(/case 'adjust-credits':\s*openCreditModal\(partnerId, button, true\);/);
     expect(source).toMatch(
-      /case 'adjust-credits':[\s\S]*?closeDetailPanel\(\);\s*openCreditModal\(partnerId\);/
+      /function openCreditModal\(partnerId, trigger, fromDetail = false\)[\s\S]*?if \(drawerId && panel\) \{[\s\S]*?panel\.inert = true;/
     );
-    expect(source).not.toContain('openCreditModalFromPanel');
+    expect(source).toMatch(
+      /function closeCreditModal[\s\S]*?if \(origin\?\.drawerId\)[\s\S]*?panel\.inert = false;[\s\S]*?focusCreditOrigin\(origin\);/
+    );
+    expect(source).not.toMatch(/case 'adjust-credits':\s*closeDetailPanel\(\)/);
   });
 });
 
@@ -168,41 +175,91 @@ describe('Marketplace reject route', () => {
   const app = express();
   app.use(express.json());
   app.use('/api/admin', adminRouter);
+  const current = {
+    id: 'lst1',
+    title: 'Drill',
+    userId: 'fixture-owner',
+    category: 'tools',
+    status: 'pending',
+    approved: false,
+    updatedAt: '2027-01-01T10:00:00.000Z',
+  };
+  const reviewed = { expectedStatus: current.status, expectedUpdatedAt: current.updatedAt };
+  const decision = approved =>
+    request(app)
+      .post('/api/admin/marketplace/listings/lst1/approve')
+      .send({ approved, ...reviewed });
 
   beforeEach(() => {
     jest.clearAllMocks();
-    dbUnified.read.mockResolvedValue([
-      { id: 'lst1', title: 'Drill', category: 'tools', status: 'pending' },
-    ]);
+    dbUnified.findOne.mockResolvedValue({ ...current });
+    dbUnified.updateOne.mockResolvedValue(true);
   });
 
-  it('moves a rejected listing to removed so it leaves the pending queue', async () => {
-    const res = await request(app)
-      .post('/api/admin/marketplace/listings/lst1/approve')
-      .send({ approved: false });
-    expect(res.status).toBe(200);
-    expect(res.body.listing).toMatchObject({ approved: false, status: 'removed' });
-    expect(dbUnified.updateOne.mock.calls[0][2].$set).toMatchObject({
-      approved: false,
-      status: 'removed',
+  function expectConfirmedDecision(approved, status, action) {
+    expect(dbUnified.withTransaction).toHaveBeenCalledWith(expect.any(Function), {
+      requireRollback: true,
+      lockCollections: ['marketplace_listings', 'audit_logs'],
     });
+    expect(dbUnified.findOne).toHaveBeenCalledWith(
+      'marketplace_listings',
+      { id: current.id },
+      { throwOnError: true }
+    );
+    expect(dbUnified.updateOne).toHaveBeenCalledWith(
+      'marketplace_listings',
+      {
+        id: current.id,
+        userId: current.userId,
+        status: current.status,
+        approved: current.approved,
+        category: current.category,
+        updatedAt: current.updatedAt,
+      },
+      { $set: { approved, status, updatedAt: expect.any(String) } },
+      { throwOnError: true }
+    );
+    expect(auditLog).toHaveBeenCalledTimes(1);
+    expect(auditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action,
+        targetId: current.id,
+        details: expect.objectContaining({ approved, status, previousStatus: current.status }),
+      })
+    );
+  }
+
+  it('moves a rejected listing to removed so it leaves the pending queue', async () => {
+    const res = await decision(false);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      ok: true,
+      unchanged: false,
+      listing: { approved: false, status: 'removed' },
+    });
+    expectConfirmedDecision(false, 'removed', 'marketplace_listing_rejected');
   });
 
   it('does not reactivate a retired category by approving it', async () => {
-    dbUnified.read.mockResolvedValue([
-      { id: 'lst1', title: 'Retired listing', category: 'attire', status: 'pending' },
-    ]);
-    const res = await request(app)
-      .post('/api/admin/marketplace/listings/lst1/approve')
-      .send({ approved: true });
+    dbUnified.findOne.mockResolvedValue({
+      ...current,
+      title: 'Retired listing',
+      category: 'attire',
+    });
+    const res = await decision(true);
     expect(res.status).toBe(400);
     expect(dbUnified.updateOne).not.toHaveBeenCalled();
+    expect(auditLog).not.toHaveBeenCalled();
   });
   it('still makes an approved listing active', async () => {
-    const res = await request(app)
-      .post('/api/admin/marketplace/listings/lst1/approve')
-      .send({ approved: true });
-    expect(res.body.listing).toMatchObject({ approved: true, status: 'active' });
+    const res = await decision(true);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      ok: true,
+      unchanged: false,
+      listing: { approved: true, status: 'active' },
+    });
+    expectConfirmedDecision(true, 'active', 'marketplace_listing_approved');
   });
 });
 
