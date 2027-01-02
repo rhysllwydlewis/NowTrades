@@ -189,13 +189,7 @@
     ) {
       return false;
     }
-    if (
-      filters.has('endDate') &&
-      !(time <= Date.parse(`${filters.get('endDate')}T23:59:59.999Z`))
-    ) {
-      return false;
-    }
-    return true;
+    return !filters.has('endDate') || time <= Date.parse(`${filters.get('endDate')}T23:59:59.999Z`);
   }
 
   function auditRowOrder(row) {
