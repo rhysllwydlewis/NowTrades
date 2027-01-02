@@ -212,8 +212,8 @@
         'teal'
       ),
       card(
-        supplierHealth.linkIssues ?? data.suppliers?.linkIssues,
-        'Supplier link issues',
+        data.suppliers?.suppliersWithoutProfile,
+        'Missing trade profiles',
         '/admin-users?issue=supplier_profile_missing',
         'red'
       ),
