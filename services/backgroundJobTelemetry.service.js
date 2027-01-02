@@ -364,51 +364,48 @@ function displayJobMetrics(run) {
   return metrics;
 }
 
-// The cadence wrapper records success when its callback returns. That is not
-// a receipt of email acceptance. Keep the stored run status intact and classify
-// only the recorded outcome for the operational read model.
-function newsletterRunOutcome(run) {
-  if (!run) {
-    return null;
-  }
-  const metrics = run.metrics || {};
-  if (run.status === 'failed') {
-    return 'check-failed';
-  }
-  const isCount = value => Number.isSafeInteger(value) && value >= 0;
-  const optional = [
-    'queued',
-    'suppressed',
-    'outbox',
-    'unknown',
-    'pending',
-    'claimed',
-    'outboxUnavailable',
-  ];
-  if (run.status === 'skipped') {
-    const countKeys = ['total', 'accepted', 'failed', 'sent', ...optional];
-    if (
-      (Object.hasOwn(metrics, 'skipped') && metrics.skipped !== true) ||
-      countKeys.some(key => Object.hasOwn(metrics, key) && metrics[key] !== 0)
-    ) {
-      return 'unconfirmed';
-    }
-    return metrics.reason === 'not-due'
-      ? 'not-due'
-      : metrics.reason === 'email-disabled'
-        ? 'email-disabled'
-        : 'skipped';
-  }
+const NEWSLETTER_OPTIONAL_COUNTS = [
+  'queued',
+  'suppressed',
+  'outbox',
+  'unknown',
+  'pending',
+  'claimed',
+  'outboxUnavailable',
+];
+
+function isNewsletterCount(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function newsletterSkippedOutcome(metrics) {
+  const countKeys = ['total', 'accepted', 'failed', 'sent', ...NEWSLETTER_OPTIONAL_COUNTS];
   if (
-    (Object.hasOwn(metrics, 'skipped') && metrics.skipped !== false) ||
-    ['not-due', 'email-disabled'].includes(metrics.reason) ||
-    ![metrics.total, metrics.accepted, metrics.failed].every(isCount) ||
-    optional.some(key => Object.hasOwn(metrics, key) && !isCount(metrics[key])) ||
-    (Object.hasOwn(metrics, 'complete') && typeof metrics.complete !== 'boolean')
+    (Object.hasOwn(metrics, 'skipped') && metrics.skipped !== true) ||
+    countKeys.some(key => Object.hasOwn(metrics, key) && metrics[key] !== 0)
   ) {
     return 'unconfirmed';
   }
-  const { total, accepted, failed } = metrics;
+  return metrics.reason === 'not-due'
+    ? 'not-due'
+    : metrics.reason === 'email-disabled'
+      ? 'email-disabled'
+      : 'skipped';
+}
+
+function hasValidNewsletterBatchMetrics(metrics) {
+  return !(
+    (Object.hasOwn(metrics, 'skipped') && metrics.skipped !== false) ||
+    ['not-due', 'email-disabled'].includes(metrics.reason) ||
+    ![metrics.total, metrics.accepted, metrics.failed].every(isNewsletterCount) ||
+    NEWSLETTER_OPTIONAL_COUNTS.some(
+      key => Object.hasOwn(metrics, key) && !isNewsletterCount(metrics[key])
+    ) ||
+    (Object.hasOwn(metrics, 'complete') && typeof metrics.complete !== 'boolean')
+  );
+}
+
+function hasBalancedNewsletterCounts(metrics, { total, accepted, failed }) {
   const accounted =
     accepted +
     failed +
@@ -416,7 +413,15 @@ function newsletterRunOutcome(run) {
       (sum, key) => sum + (metrics[key] || 0),
       0
     );
-  if (accounted !== total || (metrics.claimed || 0) > (metrics.unknown || 0)) {
+  return !(accounted !== total || (metrics.claimed || 0) > (metrics.unknown || 0));
+}
+
+function newsletterBatchOutcome(metrics) {
+  if (!hasValidNewsletterBatchMetrics(metrics)) {
+    return 'unconfirmed';
+  }
+  const { total, accepted, failed } = metrics;
+  if (!hasBalancedNewsletterCounts(metrics, { total, accepted, failed })) {
     return 'unconfirmed';
   }
   if (metrics.pending || metrics.claimed || metrics.complete === false) {
@@ -432,6 +437,22 @@ function newsletterRunOutcome(run) {
     return 'no-recipients';
   }
   return accepted === total ? 'accepted' : 'attention';
+}
+
+// The cadence wrapper records success when its callback returns. That is not
+// a receipt of email acceptance. Keep the stored run status intact and classify
+// only the recorded outcome for the operational read model.
+function newsletterRunOutcome(run) {
+  if (!run) {
+    return null;
+  }
+  const metrics = run.metrics || {};
+  if (run.status === 'failed') {
+    return 'check-failed';
+  }
+  return run.status === 'skipped'
+    ? newsletterSkippedOutcome(metrics)
+    : newsletterBatchOutcome(metrics);
 }
 
 // The outcome is classified once on the raw receipt before display metrics are
