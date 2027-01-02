@@ -136,3 +136,85 @@ describe('rating figures', () => {
     expect(average).toBeCloseTo(4.5, 5);
   });
 });
+
+describe('trade admin review history', () => {
+  const db = require('../../db-unified');
+  const express = require('express');
+  const request = require('supertest');
+  const router = require('../../routes/reviews');
+  const pass = (_req, _res, next) => next();
+  const app = express().use('/api', router);
+
+  beforeEach(() => {
+    db.find.mockImplementation((name, query) =>
+      Promise.resolve((mockStore[name] || []).filter(row => row.supplierId === query.supplierId))
+    );
+    router.initializeDependencies({
+      dbUnified: db,
+      authRequired: pass,
+      roleRequired: () => pass,
+      requireVerifiedUser: pass,
+      featureRequired: () => pass,
+      csrfProtection: pass,
+      reviewsSystem: reviews,
+    });
+  });
+
+  it.each([0, 10, 11, 25])('pages %i mixed-state reviews by stable date and ID', async total => {
+    const states = ['approved', 'pending', 'rejected', 'disputed'];
+    mockStore.reviews = Array.from({ length: total }, (_, n) => ({
+      ...v2Approved,
+      _id: `fixture-${String(total - 1 - n).padStart(2, '0')}`,
+      moderation: { state: states[(total - 1 - n) % 4], notes: 'private fixture note' },
+      createdAt: '2027-01-01T00:00:00Z',
+    }));
+    mockStore.reviews.push(otherSupplier);
+    const endpoint = '/api/admin/reviews?supplierId=sup-1';
+    const first = await request(app).get(endpoint).expect(200);
+    expect(first.body.pagination).toMatchObject({
+      total,
+      page: 1,
+      totalPages: Math.max(1, Math.ceil(total / 10)),
+    });
+    expect(first.body.reviews).toHaveLength(Math.min(10, total));
+    expect(first.headers['cache-control']).toContain('no-store');
+    const all = [...first.body.reviews];
+    for (let page = 2; page <= first.body.pagination.totalPages; page++) {
+      const response = await request(app)
+        .get(`${endpoint}&page=${page}`)
+        .expect(200);
+      all.push(...response.body.reviews);
+    }
+    expect(all.map(row => row.id)).toEqual(
+      Array.from({ length: total }, (_, n) => `fixture-${String(n).padStart(2, '0')}`)
+    );
+    for (const [n, row] of all.entries()) {
+      expect(row.moderationState).toBe(states[n % 4]);
+      expect(row.approved).toBe(states[n % 4] === 'approved');
+      expect(row).not.toHaveProperty('moderation');
+    }
+    expect(first.text).not.toContain('private fixture note');
+    expect(db.find).toHaveBeenCalledWith(
+      'reviews',
+      { supplierId: 'sup-1' },
+      { throwOnError: true, requireCurrent: true }
+    );
+  });
+
+  it('keeps a legacy rejected decision distinct from an undecided review and fails closed on unavailable data', async () => {
+    mockStore.reviews = [
+      { ...legacyPending, id: 'legacy-rejected', approvedBy: 'fixture-mod' },
+      legacyPending,
+    ];
+    const response = await request(app).get('/api/admin/reviews?supplierId=sup-1').expect(200);
+    expect(
+      Object.fromEntries(response.body.reviews.map(row => [row.id, row.moderationState]))
+    ).toEqual({
+      'legacy-rejected': 'rejected',
+      'legacy-pending': 'pending',
+    });
+    expect(response.text).not.toContain('fixture-mod');
+    db.find.mockRejectedValueOnce(new Error('offline'));
+    await request(app).get('/api/admin/reviews?supplierId=sup-1').expect(500);
+  });
+});
