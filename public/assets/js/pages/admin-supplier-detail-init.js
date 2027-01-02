@@ -13,6 +13,68 @@
   let supplierLoadGeneration = 0;
   let verificationAuditGeneration = 0;
 
+  // Read-only detail lists belong to the current confirmed trade snapshot.
+  const detailPanelReads = new Map();
+  const detailPanelsReady = new Set();
+
+  function invalidateDetailPanels(message) {
+    detailPanelReads.clear();
+    detailPanelsReady.clear();
+    for (const id of ['packageList', 'photoGallery', 'reviewsList', 'reviewsPageStatus']) {
+      const element = document.getElementById(id);
+      if (element) {
+        element.textContent = message;
+      }
+    }
+    for (const id of ['reviewsPrevious', 'reviewsNext', 'reviewsRefresh']) {
+      const button = document.getElementById(id);
+      if (button) {
+        button.disabled = true;
+      }
+    }
+  }
+
+  function beginDetailPanelRead(tab) {
+    if (!supplierData) {
+      return null;
+    }
+    const request = { generation: supplierLoadGeneration };
+    detailPanelReads.set(tab, request);
+    detailPanelsReady.delete(tab);
+    return request;
+  }
+
+  function currentDetailPanelRead(tab, request) {
+    return (
+      supplierData !== null &&
+      request.generation === supplierLoadGeneration &&
+      detailPanelReads.get(tab) === request
+    );
+  }
+
+  function finishDetailPanelRead(tab, request, ready) {
+    if (!currentDetailPanelRead(tab, request)) {
+      return;
+    }
+    detailPanelReads.delete(tab);
+    if (ready) {
+      detailPanelsReady.add(tab);
+    }
+  }
+
+  function loadVisibleDetailPanel(tab) {
+    if (!supplierData || detailPanelReads.has(tab) || detailPanelsReady.has(tab)) {
+      return;
+    }
+    if (tab === 'packages') {
+      loadPackages();
+    } else if (tab === 'photos') {
+      loadPhotos();
+    } else if (tab === 'reviews') {
+      loadReviews();
+    }
+  }
+
   // Tab switching
   let apDiagnosticsLoaded = false;
   document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -25,6 +87,7 @@
       tabEl.classList.add('active');
       // Smooth scroll to top of tab content area
       tabEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      loadVisibleDetailPanel(tab);
       // Lazy-load verification audit only once
       if (tab === 'verification' && supplierData && !verificationAuditLoaded) {
         loadVerificationAudit();
@@ -119,6 +182,7 @@
     statusEl.textContent = 'Loading approval and verification…';
     document.getElementById('supplierMeta').replaceChildren();
     invalidateVerificationAudit('Loading verification history…');
+    invalidateDetailPanels('Loading trade details…');
     publishTradeSnapshot('loading');
     if (header) {
       header.classList.add('is-loading');
@@ -140,9 +204,11 @@
       if (document.getElementById('verification')?.classList.contains('active')) {
         loadVerificationAudit();
       }
-      loadPackages();
-      loadPhotos();
-      loadReviews();
+      const reviewRefresh = document.getElementById('reviewsRefresh');
+      if (reviewRefresh) {
+        reviewRefresh.disabled = false;
+      }
+      loadVisibleDetailPanel(document.querySelector('.tab-btn.active')?.dataset.tab);
       loadAnalytics();
       return true;
     } catch (err) {
@@ -153,6 +219,7 @@
       setHeaderReady(false);
       publishTradeSnapshot('unavailable');
       invalidateVerificationAudit('Verification history unavailable. Reload trade details.');
+      invalidateDetailPanels('Trade details unavailable.');
       loadAnalytics();
       document.getElementById('profileHealthScore').textContent = '—';
       document.getElementById('profileHealthChecklist').replaceChildren();
@@ -604,13 +671,23 @@
   setupStatInfoPopovers();
 
   async function loadPackages() {
+    const request = beginDetailPanelRead('packages');
+    if (!request) {
+      return;
+    }
+    const list = document.getElementById('packageList');
+    let ready = false;
+    list.textContent = 'Loading services…';
     try {
       const response = await AdminShared.api(`/api/admin/packages?supplierId=${supplierId}`);
+      if (!currentDetailPanelRead('packages', request)) {
+        return;
+      }
       const packages = response.items || [];
 
       if (packages.length === 0) {
-        document.getElementById('packageList').innerHTML =
-          '<div class="empty-state-card"><p>No services yet</p></div>';
+        list.innerHTML = '<div class="empty-state-card"><p>No services yet</p></div>';
+        ready = true;
         return;
       }
 
@@ -631,11 +708,17 @@
       `
         )
         .join('');
-      document.getElementById('packageList').innerHTML = html;
+      list.innerHTML = html;
+      ready = true;
     } catch (err) {
+      if (!currentDetailPanelRead('packages', request)) {
+        return;
+      }
       console.error('Failed to load services:', err);
-      document.getElementById('packageList').innerHTML =
+      list.innerHTML =
         '<div class="empty-state-card"><span class="empty-icon">⚠︎</span><p>Failed to load services</p></div>';
+    } finally {
+      finishDetailPanelRead('packages', request, ready);
     }
   }
 
@@ -704,23 +787,39 @@
   }
 
   async function loadPhotos() {
+    const request = beginDetailPanelRead('photos');
+    if (!request) {
+      return;
+    }
+    let ready = false;
     const gallery = document.getElementById('photoGallery');
+    gallery.textContent = 'Loading photos…';
     try {
       const response = await AdminShared.api(
         `/api/admin/photos?supplierId=${encodeURIComponent(supplierId)}`
       );
+      if (!currentDetailPanelRead('photos', request)) {
+        return;
+      }
       if (!Array.isArray(response.photos)) {
         throw new Error('Photo records unavailable');
       }
       if (!response.photos.length) {
         gallery.innerHTML = '<div class="empty-state-card"><p>No photos yet</p></div>';
+        ready = true;
         return;
       }
       gallery.replaceChildren(...response.photos.map(renderSupplierPhoto));
+      ready = true;
     } catch (err) {
+      if (!currentDetailPanelRead('photos', request)) {
+        return;
+      }
       console.error('Failed to load photos:', err);
       gallery.innerHTML =
         '<div class="empty-state-card"><span class="empty-icon">⚠︎</span><p>Failed to load photos</p></div>';
+    } finally {
+      finishDetailPanelRead('photos', request, ready);
     }
   }
 
@@ -761,6 +860,11 @@
   }
 
   async function loadReviews(page = reviewPage) {
+    const request = beginDetailPanelRead('reviews');
+    if (!request) {
+      return;
+    }
+    let ready = false;
     const version = ++reviewLoadVersion;
     const list = document.getElementById('reviewsList');
     const previous = document.getElementById('reviewsPrevious');
@@ -777,7 +881,7 @@
         perPage: String(reviewPageSize),
       });
       const response = await AdminShared.api(`/api/admin/reviews?${params}`);
-      if (version !== reviewLoadVersion) {
+      if (version !== reviewLoadVersion || !currentDetailPanelRead('reviews', request)) {
         return;
       }
       const { reviews, pagination } = response;
@@ -796,13 +900,16 @@
       list.innerHTML = reviews.length
         ? reviews.map(reviewMarkup).join('')
         : '<div class="empty-state-card"><p>No reviews yet</p></div>';
+      ready = true;
     } catch {
-      if (version !== reviewLoadVersion) {
+      if (version !== reviewLoadVersion || !currentDetailPanelRead('reviews', request)) {
         return;
       }
       status.textContent = 'Review history unavailable';
       list.innerHTML =
         '<div class="empty-state-card"><p>Failed to load reviews. Refresh to try again.</p></div>';
+    } finally {
+      finishDetailPanelRead('reviews', request, ready);
     }
   }
 
