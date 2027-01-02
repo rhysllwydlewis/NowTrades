@@ -9,6 +9,14 @@ const localScripts = [
   '/assets/js/pages/admin-analytics-init.js',
 ];
 const summary = {
+  revenueBasis: {
+    source: 'local_ledger',
+    calendarMonthUtc: '2027-01',
+    currency: 'gbp',
+    status: 'confirmed',
+  },
+  undatedIncomeTotal: 0,
+  undatedRefundTotal: 0,
   totalRevenue: 0,
   monthRevenue: 0,
   totalTransactions: 0,
@@ -123,14 +131,19 @@ test('provider net receipts stay separate from local accounting amounts', async 
   await page.goto(origin + '/admin-analytics?tab=payments');
   await expect(page.locator('#stripeStatus')).toHaveText('Connected');
   await expect(page.locator('#monthRevenue')).toHaveText('£0.00');
-  await expect(page.locator('#monthChange')).toContainText(
-    'Stripe charge net (30 days): £120.00; JPY 800; USD 18.00'
+  await expect(page.locator('#monthChange')).toContainText('2027-01 UTC');
+  await expect(page.locator('#monthChange')).not.toContainText('Stripe');
+  await expect(page.locator('#providerRollingReceipts')).toHaveText(
+    'Stripe net receipts (rolling 30 days): £120.00; JPY 800; USD 18.00'
   );
   state.stripe = { available: false, reportAvailable: false, status: 'incomplete' };
   await page.locator('#refreshBtn').click();
   await expect(page.locator('#stripeStatus')).toHaveText('Incomplete');
   await expect(page.locator('#monthRevenue')).toHaveText('£0.00');
   await expect(page.locator('#monthChange')).not.toContainText('USD');
+  await expect(page.locator('#providerRollingReceipts')).toHaveText(
+    'Stripe net receipts (rolling 30 days): N/A'
+  );
 });
 
 test('contradictory provider currency and empty charge evidence never display as connected', async ({
@@ -153,10 +166,14 @@ test('contradictory provider currency and empty charge evidence never display as
     await page.locator('#refreshBtn').click();
     await expect(page.locator('#stripeStatus')).toHaveText('Unknown');
     await expect(page.locator('#monthRevenue')).toHaveText('£0.00');
-    await expect(page.locator('#monthChange')).not.toContainText('Stripe charge net');
+    await expect(page.locator('#monthChange')).not.toContainText('Stripe');
+    await expect(page.locator('#providerRollingReceipts')).toHaveText(
+      'Stripe net receipts (rolling 30 days): N/A'
+    );
     state.stripe = providerReport(true);
     await page.locator('#refreshBtn').click();
     await expect(page.locator('#stripeStatus')).toHaveText('Connected');
-    await expect(page.locator('#monthChange')).toContainText('JPY 800; USD 18.00');
+    await expect(page.locator('#monthChange')).not.toContainText('Stripe');
+    await expect(page.locator('#providerRollingReceipts')).toContainText('JPY 800; USD 18.00');
   }
 });

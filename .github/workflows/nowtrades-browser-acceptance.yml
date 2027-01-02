@@ -367,6 +367,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-messenger-conversation-facts.spec.js e2e/admin-messenger-history-retry.spec.js --project=chromium
       - name: Verify one-time guest signup prompt and delayed session receipt
         run: npx --no-install playwright test e2e/signup-popup-guest-preference.spec.js --project=chromium
+      - name: Verify local receipt periods and currency evidence
+        run: npx --no-install playwright test e2e/admin-local-revenue-period.spec.js --project=chromium
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
       - name: Verify selected trade review pagination and publication state
