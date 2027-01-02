@@ -179,7 +179,7 @@ for (const [width, text] of [
       page,
       page.getByRole('dialog', { name: 'Resolve Report' }),
       reportButton,
-      ['Resolution', 'Action Taken', 'Notes (optional)'],
+      ['Resolution', 'Record action', 'Notes (optional)'],
       'Cancel'
     );
     await visit('/admin-tickets?tab=tickets');

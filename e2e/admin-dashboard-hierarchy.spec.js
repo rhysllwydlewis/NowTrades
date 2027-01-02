@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { providerReport } from './helpers/stripe-report-fixture';
 
 const origin = 'https://admin-hierarchy-fixture.test';
 const actor = { id: 'fixture-admin', role: 'admin', name: 'Fixture Admin' };
@@ -11,6 +12,7 @@ async function mount(page, options = {}) {
     '/assets/js/admin-navbar.js',
     '/assets/js/admin-shared.js',
     '/assets/js/pages/admin-init.js',
+    '/assets/js/utils/admin-stripe-reporting.js',
     '/assets/js/pages/admin-messages-init.js',
     '/assets/js/pages/admin-exchange-nav.js',
   ];
@@ -42,10 +44,26 @@ async function mount(page, options = {}) {
       return route.fulfill({ json: { total: 1, suppliers: { total: 0 }, byRole: {}, health: {} } });
     if (url.pathname.endsWith('/admin/users/list'))
       return route.fulfill({ json: { items: [{ ...actor, email: 'fixture@example.invalid' }] } });
+    if (url.pathname.endsWith('/admin/stripe-analytics'))
+      return route.fulfill({
+        json: options.stripe || { available: false, status: 'not_configured' },
+      });
+    if (url.pathname.endsWith('/v2/admin/revenue'))
+      return route.fulfill({ json: options.revenue || {} });
     if (url.pathname.endsWith('/admin/metrics'))
       return route.fulfill({
-        json: { counts: { usersTotal: 1, activePackages: 0, suppliersTotal: 0 } },
+        json: {
+          counts: { usersTotal: 1, activePackages: 0, suppliersTotal: 0, ...options.counts },
+        },
       });
+    if (url.pathname.endsWith('/admin/overview/queue-counts')) {
+      return route.fulfill({
+        status: options.queueReceipt?.status || 200,
+        json: options.queueReceipt?.json || {
+          counts: { photos: 0, reviews: 0, reports: 0, suppliers: 0 },
+        },
+      });
+    }
     if (url.pathname.endsWith('/admin/conversations')) {
       messages++;
       return route.fulfill({
@@ -81,7 +99,9 @@ test('dashboard tasks and contextual routes fit phone, tablet and desktop; discl
   const calls = await mount(page);
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole('heading', { name: 'Needs your attention' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Verification & moderation queues' })
+    ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Workload by area' })).toBeVisible();
     await expect(page.locator('#quick-actions-heading')).toHaveCount(0);
     await expect(page.locator('#reviewReportsBtn')).toHaveAttribute(
@@ -129,6 +149,59 @@ test('dashboard tasks and contextual routes fit phone, tablet and desktop; discl
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   ).toBeLessThanOrEqual(2);
+});
+
+test('scoped dashboard counts distinguish confirmed zero, malformed and failed receipts', async ({
+  page,
+}) => {
+  const options = {
+    counts: { pendingSuppliers: '0', pendingPackages: -1 },
+    queueReceipt: { json: { counts: { photos: '1', reviews: 1, reports: null, suppliers: 0 } } },
+  };
+  await mount(page, options);
+  await expect(page.locator('#adhNext')).toContainText('Some counts are unavailable.');
+  await expect(page.locator('#adhPendingPhotosCount')).toHaveText('—');
+  await expect(page.locator('#pendingReviewsCount')).toHaveText('1');
+  await expect(page.locator('#pendingReportsCount')).toHaveText('—');
+  await expect(page.locator('#pendingSupplierVerificationCount')).toHaveText('0');
+  await expect(page.locator('#pendingSuppliersCount')).toHaveText('—');
+  await expect(page.locator('#pendingPackagesCount')).toHaveText('—');
+  await expect(page.locator('#totalSuppliersChange')).toHaveText('—');
+  await expect(page.locator('#status')).toHaveText('Dashboard loaded with warnings.');
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(
+      page.getByRole('heading', { name: 'Verification & moderation queues' })
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    ).toBeLessThanOrEqual(2);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('html').evaluate(el => {
+    el.style.fontSize = '200%';
+  });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  ).toBeLessThanOrEqual(2);
+  await page.locator('html').evaluate(el => {
+    el.style.fontSize = '';
+  });
+  await expect(page.locator('#refreshBtn')).not.toHaveAttribute('aria-disabled', 'true');
+  options.counts = { pendingSuppliers: 0, pendingPackages: 0 };
+  options.queueReceipt = {
+    json: { success: false, counts: { photos: 0, reviews: 0, reports: 0, suppliers: 0 } },
+  };
+  await page.locator('#refreshBtn').click();
+  await expect(page.locator('#adhNext')).toContainText('Some queue counts could not be loaded');
+  await expect(page.locator('#adhPendingPhotosCount')).toHaveText('—');
+  await expect(page.locator('#refreshBtn')).not.toHaveAttribute('aria-disabled', 'true');
+  options.queueReceipt = { json: { counts: { photos: 0, reviews: 0, reports: 0, suppliers: 0 } } };
+  await page.locator('#refreshBtn').click();
+  await expect(page.locator('#adhNext')).toHaveText('No items in the four queues below.');
+  await expect(page.locator('#adhPendingPhotosCount')).toHaveText('0');
+  await expect(page.locator('#pendingSuppliersCount')).toHaveText('0');
+  await expect(page.locator('#totalSuppliersChange')).toHaveText('None awaiting approval');
 });
 
 test('only the affirmative staff navigation hint shows a restricted Exchange link', async ({
@@ -218,4 +291,25 @@ test('dashboard message context labels use current terminology without duplicate
   await expect(trade.locator('.adh-chip')).toHaveCount(1);
   await expect(table.getByText('Find a trade business', { exact: true })).toBeVisible();
   await expect(service.getByRole('link', { name: 'Open', exact: true })).toBeVisible();
+});
+
+test('dashboard preserves provider currencies and separately labels local fallback', async ({
+  page,
+}) => {
+  const options = { stripe: providerReport(true), revenue: { revenue: { mrr: 27 } } };
+  await mount(page, options);
+  await expect(page.locator('#totalRevenueLabel')).toHaveText('Net receipts (30 days)');
+  await expect(page.locator('#totalRevenueCount')).toHaveText('£120.00 JPY 800 USD 18.00');
+  await expect(page.locator('#totalRevenueChange')).toContainText('Stripe');
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    ).toBeLessThanOrEqual(2);
+  }
+  options.stripe = { available: false, reportAvailable: false, status: 'incomplete' };
+  await page.evaluate(() => window.refreshDashboardData());
+  await expect(page.locator('#totalRevenueLabel')).toHaveText('Monthly recurring revenue');
+  await expect(page.locator('#totalRevenueCount')).toHaveText('£27.00');
+  await expect(page.locator('#totalRevenueChange')).toContainText('Stripe incomplete');
 });

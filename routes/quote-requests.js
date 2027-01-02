@@ -6,6 +6,8 @@
 'use strict';
 
 const crypto = require('crypto');
+const { lifecycleBlockReason } = require('../services/seoRecordLifecycle.util');
+const { prepareQuotePhotos } = require('../services/quotePhotos');
 const logger = require('../utils/logger');
 const express = require('express');
 const router = express.Router();
@@ -90,7 +92,8 @@ function quoteFormError(body, user) {
 function cannotReceiveQuote(supplier) {
   return (
     !supplier ||
-    supplier.approved !== true ||
+    lifecycleBlockReason(supplier) !== null ||
+    supplier.ownershipStatus === 'unclaimed' ||
     supplier.isTest ||
     !supplier.ownerUserId ||
     !VALID_CATEGORIES.includes(supplier.category) ||
@@ -121,7 +124,7 @@ function quoteContactDetails(phone, eventDate) {
   let sanitizedPhone = null;
   if (phone && phone.trim().length > 0) {
     // Keep the existing allowed formatting and escape the stored public text.
-    if (!/^[\d\s+\-()]+$/.test(phone)) {
+    if (!/^[\d\s+\-()]+$/.test(phone) || !/\d/.test(phone)) {
       return { error: 'Invalid phone number format' };
     }
     sanitizedPhone = validator.escape(phone.trim());
@@ -199,6 +202,14 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       return res.status(400).json({ success: false, error: contactError });
     }
 
+    const photos = await prepareQuotePhotos(req.body.photos).catch(() => null);
+    if (!photos) {
+      return res.status(400).json({
+        success: false,
+        error: 'Choose up to three smaller JPEG photos or remove them and try again.',
+      });
+    }
+
     // Recheck before the write: validation and supplier resolution may have
     // taken time while a password reset or suspension revoked the account.
     if (user && !(await getCurrentUserFromCookie(req))) {
@@ -210,6 +221,10 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       sanitizedPhone,
       parsedEventDate,
     });
+    if (photos.length) {
+      quoteRequest.jobPhotos = photos;
+      quoteRequest.photoRecipients = targets.map(s => ({ id: s.id, owner: s.ownerUserId }));
+    }
     const response = quote =>
       res.json({
         success: true,
@@ -234,6 +249,8 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
             quoteRequest.budget,
             quoteRequest.notes,
             [...distinctIds].sort(),
+            // Preserve the original fingerprint for requests without photos.
+            ...(photos.length ? [req.body.photos] : []),
           ])
         )
         .digest('hex');

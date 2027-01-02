@@ -63,7 +63,13 @@ const {
 } = require('../utils/adminExportSanitizer');
 const { runActionPrompts, notifyCronChanged } = require('../services/actionPromptScheduler');
 const { boundedCronExpression } = require('../utils/actionPromptCron');
-const { isActiveAdminService, countSignups, messengerCounts, supplierAccessCounts, supplierReviewMetrics } = require('../services/adminDashboardMetrics.service');
+const {
+  isActiveAdminService,
+  countSignups,
+  messengerCounts,
+  supplierAccessCounts,
+  supplierReviewMetrics,
+} = require('../services/adminDashboardMetrics.service');
 const locationRegistry = require('../services/locationRegistry.service');
 const locationPageService = require('../services/locationPage.service');
 const { approvalDecision } = require('../services/seoRecordLifecycle.util');
@@ -81,6 +87,10 @@ const { canPublishPublicCalendar } = require('../utils/calendarPermissions');
 const { buildPaymentsView } = require('../services/adminPaymentsView');
 const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
 const { reportSummary } = require('../utils/reportEvidence');
+const { buildGrowthReport } = require('../services/adminGrowthReporting.service');
+const { getOverviewQueueCounts } = require('../services/adminOverviewCounts.service');
+const { maintenanceDeadline } = require('../utils/maintenanceDeadline');
+const { applyReviewedMaintenance } = require('../services/adminMaintenanceReview.service');
 
 const router = express.Router();
 
@@ -96,6 +106,7 @@ function isCollageDebugEnabled() {
 }
 
 // Initialize Stripe if available
+const { readAdminStripeReport } = require('../services/adminStripeReporting');
 let stripe = null;
 let STRIPE_ENABLED = false;
 
@@ -545,52 +556,15 @@ router.get('/export/all', authRequired, roleRequired('admin'), async (req, res) 
  */
 router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
-    const today = new Date();
-    const days = 14;
-
-    // Build date labels for the last 14 days
-    const dateLabels = [];
-    for (let i = days - 1; i >= 0; i--) {
-      const labelDate = new Date(today);
-      labelDate.setDate(labelDate.getDate() - i);
-      dateLabels.push(labelDate.toISOString().slice(0, 10));
-    }
-
-    // Load users and plans to count by createdAt date
+    const now = Date.now();
     const [users, plans] = await Promise.all([
-      dbUnified.read('users', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('plans', { throwOnError: true, requireCurrent: true }),
+      dbUnified.readAdminReportFields('platformUsers'),
+      dbUnified.readAdminReportFields('platformPlans'),
     ]);
-
-    // Count signups per day
-    const signupsByDate = {};
-    users.forEach(u => {
-      if (u.createdAt) {
-        const day = new Date(u.createdAt).toISOString().slice(0, 10);
-        signupsByDate[day] = (signupsByDate[day] || 0) + 1;
-      }
-    });
-
-    // Count plan creations per day
-    const plansByDate = {};
-    plans.forEach(p => {
-      if (p.createdAt) {
-        const day = new Date(p.createdAt).toISOString().slice(0, 10);
-        plansByDate[day] = (plansByDate[day] || 0) + 1;
-      }
-    });
-
-    const series = dateLabels.map(iso => ({
-      date: iso,
-      // visitors: no visitor tracking collection — omitted
-      signups: signupsByDate[iso] || 0,
-      plans: plansByDate[iso] || 0,
-    }));
-
-    res.json({ series });
+    return res.json(buildGrowthReport(users, plans, now));
   } catch (error) {
     logger.error('Error fetching timeseries metrics:', error);
-    res.status(500).json({ error: 'Failed to fetch timeseries metrics', series: [] });
+    return res.status(500).json({ error: 'Failed to fetch timeseries metrics', series: [] });
   }
 });
 
@@ -601,10 +575,10 @@ router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_r
 router.get('/metrics', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
     const [users, suppliers, plans, pkgs, messaging] = await Promise.all([
-      dbUnified.read('users', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('suppliers', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('plans', { throwOnError: true, requireCurrent: true }),
-      dbUnified.read('packages', { throwOnError: true, requireCurrent: true }),
+      dbUnified.readAdminReportFields('platformUsers'),
+      dbUnified.readAdminReportFields('platformSuppliers'),
+      dbUnified.readAdminReportFields('platformPlans'),
+      dbUnified.readAdminReportFields('platformServices'),
       messengerCounts(dbUnified),
     ]);
     if (![users, suppliers, plans, pkgs].every(Array.isArray)) {
@@ -613,7 +587,15 @@ router.get('/metrics', authRequired, roleRequired('admin'), async (_req, res) =>
     // The actual complete rolling windows, not the dashboard's recent-user page.
     const now = Date.now();
     const access = await supplierAccessCounts(dbUnified, suppliers);
+    let growth = null;
+    try {
+      growth = buildGrowthReport(users, plans, now);
+    } catch (error) {
+      logger.warn('Growth series unavailable in platform metrics:', error.message);
+    }
     res.json({
+      series: growth?.series ?? null,
+      coverage: growth?.coverage ?? null,
       counts: {
         usersTotal: users.length,
         signupsLast7Days: countSignups(users, 7, now),
@@ -2312,6 +2294,12 @@ router.post(
   }
 );
 
+/** Compact, current moderation counts for the Overview, independent of full queue lists. */
+router.get('/overview/queue-counts', authRequired, roleRequired('admin'), async (_req, res) => {
+  const counts = await getOverviewQueueCounts(dbUnified);
+  return res.json({ counts });
+});
+
 // ---------- Badge Counts ----------
 
 /**
@@ -2946,81 +2934,123 @@ router.get('/settings/features', authRequired, roleRequired('admin'), async (req
   }
 });
 
+async function confirmAutoApproval(supplierId, fields, requestId) {
+  const filter = { id: supplierId };
+  const acknowledged = await dbUnified.updateOne('suppliers', filter, { $set: fields });
+  if (acknowledged !== true || typeof supplierId !== 'string' || !supplierId) {
+    return false;
+  }
+  try {
+    const current = await dbUnified.findOne('suppliers', filter, { requireCurrent: true });
+    return (
+      current?.id === supplierId &&
+      Object.entries(fields).every(([key, value]) => current[key] === value)
+    );
+  } catch {
+    logger.warn(`[${requestId}] Auto-approval receipt could not be verified`);
+    return false;
+  }
+}
+
+function autoApprovalOutcome(confirmed, unconfirmedAttempts) {
+  if (unconfirmedAttempts === 0) {
+    return 'complete';
+  }
+  return confirmed > 0 ? 'partial' : 'unconfirmed';
+}
+
 async function migrateAutoApprovedSuppliers(newFeatures, existing, req, requestId) {
-  let bulkAutoApproved = 0;
+  const receipt = {
+    status: 'not_run',
+    scanComplete: false,
+    attempted: 0,
+    confirmed: 0,
+    unconfirmedAttempts: 0,
+  };
   if (
-    newFeatures.autoApproveSupplierVerification === true &&
-    existing.autoApproveSupplierVerification !== true
+    newFeatures.autoApproveSupplierVerification !== true ||
+    existing.autoApproveSupplierVerification === true
   ) {
-    try {
-      const { VERIFICATION_STATES } = require('../utils/supplierVerificationStateMachine'); // skipcq: JS-0123 - narrow try-block import, unrelated to the module-level import
-      // Only suppliers still waiting for a decision. An admin's earlier decision to reject,
-      // ask for changes or suspend must survive this switch being flipped.
-      const decidedStates = [
-        VERIFICATION_STATES.REJECTED,
-        VERIFICATION_STATES.NEEDS_CHANGES,
-        VERIFICATION_STATES.SUSPENDED,
-      ];
-      const awaiting = await dbUnified.find('suppliers', {
+    return receipt;
+  }
+
+  receipt.status = 'unconfirmed';
+  try {
+    const { VERIFICATION_STATES } = require('../utils/supplierVerificationStateMachine'); // skipcq: JS-0123 - narrow try-block import, unrelated to the module-level import
+    // Only suppliers still waiting for a decision. An admin's earlier decision to reject,
+    // ask for changes or suspend must survive this switch being flipped.
+    const decidedStates = [
+      VERIFICATION_STATES.REJECTED,
+      VERIFICATION_STATES.NEEDS_CHANGES,
+      VERIFICATION_STATES.SUSPENDED,
+    ];
+    const awaiting = await dbUnified.find(
+      'suppliers',
+      {
         $or: [
           { approved: { $ne: true } },
           { verificationStatus: VERIFICATION_STATES.PENDING_REVIEW },
           { verificationStatus: VERIFICATION_STATES.UNVERIFIED },
         ],
-      });
-      const pendingSuppliers = awaiting.filter(
-        candidate => !decidedStates.includes(candidate.verificationStatus)
-      );
-      const approvedAt = new Date().toISOString();
-      for (const s of pendingSuppliers) {
-        if (s.approved === true && s.verificationStatus === VERIFICATION_STATES.APPROVED) {
-          continue; // already fully approved, skip
-        }
-        if (!approvalDecision(s).allowed) {
-          logger.warn(`[${requestId}] Auto-approval skipped fixture/quarantined supplier`, {
-            supplierId: s.id,
-          });
-          continue;
-        }
-        await dbUnified.updateOne(
-          'suppliers',
-          { id: s.id },
-          {
-            $set: {
-              approved: true,
-              approvedAt,
-              approvedBy: 'system',
-              verified: true,
-              verificationStatus: VERIFICATION_STATES.APPROVED,
-              updatedAt: approvedAt,
-            },
-          }
-        );
-        bulkAutoApproved += 1;
+      },
+      { requireCurrent: true }
+    );
+    const pendingSuppliers = awaiting.filter(
+      candidate => !decidedStates.includes(candidate.verificationStatus)
+    );
+    const approvedAt = new Date().toISOString();
+    const fields = {
+      approved: true,
+      approvedAt,
+      approvedBy: 'system',
+      verified: true,
+      verificationStatus: VERIFICATION_STATES.APPROVED,
+      updatedAt: approvedAt,
+    };
+    const confirmedIds = new Set();
+    for (const s of pendingSuppliers) {
+      if (s.approved === true && s.verificationStatus === VERIFICATION_STATES.APPROVED) {
+        continue; // already fully approved, skip
       }
-      if (bulkAutoApproved > 0) {
-        logger.info(
-          `[${requestId}] Auto-approve enabled: bulk-approved ${bulkAutoApproved} pending supplier(s)`
-        );
-        auditLog({
-          adminId: req.user.id,
-          adminEmail: req.user.email,
-          action: 'SUPPLIERS_BULK_AUTO_APPROVED',
-          targetType: 'suppliers',
-          targetId: null,
-          details: { count: bulkAutoApproved, triggeredBy: 'autoApproveSupplierVerification' },
+      if (!approvalDecision(s).allowed) {
+        logger.warn(`[${requestId}] Auto-approval skipped fixture/quarantined supplier`, {
+          supplierId: s.id,
         });
+        continue;
       }
-    } catch (bulkErr) {
-      // Non-fatal: log and continue — the feature flag was saved successfully
-      logger.error(
-        `[${requestId}] Bulk auto-approve migration failed (feature flag still saved):`,
-        bulkErr.message
-      );
+      receipt.attempted += 1;
+      receipt.unconfirmedAttempts += 1;
+      const confirmed = await confirmAutoApproval(s.id, fields, requestId);
+      if (confirmed && !confirmedIds.has(s.id)) {
+        confirmedIds.add(s.id);
+        receipt.confirmed += 1;
+        receipt.unconfirmedAttempts -= 1;
+      }
     }
+    receipt.scanComplete = true;
+    receipt.status = autoApprovalOutcome(receipt.confirmed, receipt.unconfirmedAttempts);
+    if (receipt.confirmed > 0) {
+      logger.info(
+        `[${requestId}] Auto-approve enabled: confirmed ${receipt.confirmed} pending supplier approval(s)`
+      );
+      auditLog({
+        adminId: req.user.id,
+        adminEmail: req.user.email,
+        action: 'SUPPLIERS_BULK_AUTO_APPROVED',
+        targetType: 'suppliers',
+        targetId: null,
+        details: { count: receipt.confirmed, triggeredBy: 'autoApproveSupplierVerification' },
+      });
+    }
+  } catch (bulkErr) {
+    // Non-fatal; retain the confirmed lower bound, never imply an incomplete scan was empty.
+    logger.error(
+      `[${requestId}] Bulk auto-approve migration failed (feature flag still saved):`,
+      bulkErr.message
+    );
   }
 
-  return bulkAutoApproved;
+  return receipt;
 }
 
 async function verifyFeaturePolicies(result, photoAutoApprove, autoApproveReviews, createTimeout) {
@@ -3231,7 +3261,7 @@ router.put(
       // (see the merge() above), autoApproveSupplierVerification can stay
       // true across many unrelated saves, and this would otherwise rescan
       // the entire suppliers table on every single one of them.
-      const bulkAutoApproved = await migrateAutoApprovedSuppliers(
+      const bulkAutoApproval = await migrateAutoApprovedSuppliers(
         newFeatures,
         existing,
         req,
@@ -3239,7 +3269,12 @@ router.put(
       );
 
       // Return verified data from database
-      return res.json({ success: true, features: result.data.features, bulkAutoApproved });
+      return res.json({
+        success: true,
+        features: result.data.features,
+        bulkAutoApproved: bulkAutoApproval.confirmed,
+        bulkAutoApproval,
+      });
     } catch (error) {
       const totalTime = Date.now() - startTime;
       logger.error(
@@ -3733,11 +3768,14 @@ router.post(
  */
 router.get('/settings/maintenance', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    const settings = (await dbUnified.read('settings')) || {};
-    const maintenance = settings.maintenance || {
+    const settings = await dbUnified.read('settings', { requireCurrent: true, throwOnError: true });
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+      throw new Error('Current maintenance settings are unavailable.');
+    }
+    const maintenance = settings.maintenance === undefined ? {
       enabled: false,
       message: "We're performing scheduled maintenance. We'll be back soon!",
-    };
+    } : settings.maintenance;
     res.json(maintenance);
   } catch (error) {
     logger.error('Error reading maintenance settings:', error);
@@ -3754,14 +3792,32 @@ router.put('/settings/maintenance', authRequired, roleRequired('admin'), csrfPro
     try {
       const { enabled, message, duration } = req.body;
 
-      const settings = (await dbUnified.read('settings')) || {};
-
-      // Calculate expiration time if duration is provided and maintenance is being enabled
-      let expiresAt = null;
-      if (enabled && duration && Number(duration) > 0) {
-        const durationMs = Number(duration) * 60 * 1000; // duration is in minutes
-        expiresAt = new Date(Date.now() + durationMs).toISOString();
+      if (Object.hasOwn(req.body, 'reviewedMaintenance')) {
+        const result = await applyReviewedMaintenance(dbUnified, req.body, req.user);
+        if (result.conflict) {
+          return res.status(409).json({ error: 'Maintenance settings changed; reload before saving.' });
+        }
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: 'MAINTENANCE_UPDATED',
+          targetType: 'maintenance',
+          targetId: null,
+          details: { enabled, message, duration, expiresAt: result.maintenance.expiresAt },
+        });
+        return res.json({ success: true, maintenance: result.maintenance });
       }
+
+      const retainsDeadline = Object.prototype.hasOwnProperty.call(req.body, 'retainExpiresAt');
+      const settings = retainsDeadline
+        ? await dbUnified.read('settings', { requireCurrent: true })
+        : (await dbUnified.read('settings')) || {};
+
+      const deadline = maintenanceDeadline(settings.maintenance, req.body);
+      if (deadline.conflict) {
+        return res.status(409).json({ error: 'Maintenance settings changed; reload before saving.' });
+      }
+      const { expiresAt } = deadline;
 
       settings.maintenance = {
         enabled: enabled === true,
@@ -3785,10 +3841,10 @@ router.put('/settings/maintenance', authRequired, roleRequired('admin'), csrfPro
       });
 
       // Return verified data from database
-      res.json({ success: true, maintenance: result.data.maintenance });
+      return res.json({ success: true, maintenance: result.data.maintenance });
     } catch (error) {
       logger.error('Error updating maintenance settings:', error);
-      res.status(500).json({ error: 'Failed to update settings' });
+      return res.status(500).json({ error: 'Failed to update settings' });
     }
   }
 );
@@ -4597,88 +4653,22 @@ router.get('/stripe-analytics', authRequired, roleRequired('admin'), async (_req
     return res.json({
       error: 'Stripe not configured',
       available: false,
+      reportAvailable: false,
       status: 'not_configured',
       message: 'Stripe analytics are not available. Using local payment data instead.',
     });
   }
 
   try {
-    const now = Math.floor(Date.now() / 1000);
-    const thirtyDaysAgo = now - 30 * 24 * 60 * 60;
-
-    // Fetch data from Stripe
-    const [charges, subscriptions, customers, balance] = await Promise.all([
-      stripe.charges.list({
-        limit: 100,
-        created: { gte: thirtyDaysAgo },
-      }),
-      stripe.subscriptions.list({
-        limit: 100,
-        status: 'active',
-      }),
-      stripe.customers.list({
-        limit: 100,
-        created: { gte: thirtyDaysAgo },
-      }),
-      stripe.balance.retrieve(),
-    ]);
-
-    // Calculate analytics
-    const totalRevenue = charges.data.reduce((sum, charge) => {
-      return sum + (charge.amount_captured || 0);
-    }, 0);
-
-    const monthRevenue = charges.data
-      .filter(charge => charge.created >= thirtyDaysAgo)
-      .reduce((sum, charge) => {
-        return sum + (charge.amount_captured || 0);
-      }, 0);
-
-    // What was actually kept: captured money less what was refunded, successful charges only
-    const netRevenueLast30Days = charges.data
-      .filter(charge => charge.paid && charge.status === 'succeeded')
-      .reduce(
-        (sum, charge) => sum + (charge.amount_captured || 0) - (charge.amount_refunded || 0),
-        0
-      );
-
-    const analytics = {
-      available: true,
-      totalRevenue: totalRevenue / 100, // Convert from pence to pounds
-      monthRevenue: monthRevenue / 100,
-      netRevenueLast30Days: netRevenueLast30Days / 100,
-      activeSubscriptions: subscriptions.data.length,
-      totalCharges: charges.data.length,
-      newCustomers: customers.data.length,
-      availableBalance:
-        balance.available && balance.available.length > 0 ? balance.available[0].amount / 100 : 0,
-      pendingBalance:
-        balance.pending && balance.pending.length > 0 ? balance.pending[0].amount / 100 : 0,
-      currency:
-        balance.available && balance.available.length > 0 ? balance.available[0].currency : 'gbp',
-      recentCharges: charges.data.slice(0, 10).map(charge => ({
-        id: charge.id,
-        amount: charge.amount / 100,
-        currency: charge.currency,
-        status: charge.status,
-        created: charge.created,
-        description: charge.description,
-        customer: charge.customer,
-      })),
-      subscriptionBreakdown: {
-        active: subscriptions.data.filter(s => s.status === 'active').length,
-        trialing: subscriptions.data.filter(s => s.status === 'trialing').length,
-        past_due: subscriptions.data.filter(s => s.status === 'past_due').length,
-      },
-    };
-
-    return res.json(analytics);
+    return res.json(await readAdminStripeReport(stripe));
   } catch (error) {
     logger.error('Error fetching Stripe analytics:', error);
     return res.status(500).json({
       error: 'Failed to fetch Stripe analytics',
       available: false,
-      message: error.message,
+      reportAvailable: false,
+      status: 'unavailable',
+      message: 'Stripe reporting evidence could not be confirmed.',
     });
   }
 });

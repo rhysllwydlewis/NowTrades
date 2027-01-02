@@ -318,7 +318,9 @@ describe('homepage served through the template middleware', () => {
     dbUnified.read.mockResolvedValue({});
     const res = await request(app()).get('/').expect(200);
     expect(bodyTag(res)).toContain('ef-home-guidance');
-    expect(res.text).toContain('class="nt-trust"');
+    expect(res.text).toContain('class="nt-home-band home-trust"');
+    expect(res.text).toContain('Free quote requests');
+    expect(res.text).toContain('Review recipients before sending');
   });
 
   test('switching it off drops the class on every route that serves the homepage template', async () => {
@@ -352,14 +354,18 @@ describe('homepage served through the template middleware', () => {
 
   test('the stylesheet hides only the selected shortcut group, leaving search guidance intact', () => {
     const css = read('public/assets/css/nowtrades-home.css');
-    expect(css).toMatch(
-      /\.nt-home:not\(\.ef-home-guidance\) \.nt-trust,\s*\.nt-home:not\(\.ef-home-quicklinks\) \.nt-quick-search:not\(\.nt-location-links\)\s*\{\s*display: none;/
+    const sections = read('public/assets/css/home-sections.css');
+    expect(sections).toMatch(
+      /\.nt-home:not\(\.ef-home-guidance\) \.home-trust :is\(strong,svg,\.home-wrap>div\+div\)\s*\{\s*display:\s*none/
     );
-    expect(css).not.toMatch(/\.nt-home:not\(\.ef-home-guidance\)[^{}]*\.nt-search-note/);
+    expect(css).toMatch(
+      /\.nt-home:not\(\.ef-home-quicklinks\) \.nt-quick-search:not\(\.nt-location-links\)\s*\{\s*display: none;/
+    );
+    expect(css + sections).not.toMatch(/\.nt-home:not\(\.ef-home-guidance\)[^{}]*\.nt-search-note/);
     for (const file of ['index.html', 'home-v2.html', 'home-v3.html']) {
       const html = read(`public/${file}`);
       expect(html).toMatch(/id="trade-locations"[\s\S]*?class="nt-quick-search nt-location-links"/);
-      expect(html).toContain('id="nt-search-note"');
+      expect(html).toContain('id="nt-search-note">Within 25 miles of your postcode');
     }
   });
 

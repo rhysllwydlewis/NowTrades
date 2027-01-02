@@ -134,13 +134,16 @@ router.get('/dashboard', apiLimiter, requireModerator, async (req, res) => {
   try {
     const now = Date.now();
     const [discussions, replies, reports, appeals, restrictions, actions] = await Promise.all([
-      dbUnified.find(COLLECTIONS.discussions, {}),
-      dbUnified.find(COLLECTIONS.replies, {}),
-      dbUnified.find(COLLECTIONS.reports, {}),
-      dbUnified.find(COLLECTIONS.appeals, {}),
-      dbUnified.find(COLLECTIONS.restrictions, { active: true }),
-      dbUnified.find(COLLECTIONS.moderationActions, {}),
+      dbUnified.find(COLLECTIONS.discussions, {}, { throwOnError: true, requireCurrent: true }),
+      dbUnified.find(COLLECTIONS.replies, {}, { throwOnError: true, requireCurrent: true }),
+      dbUnified.find(COLLECTIONS.reports, {}, { throwOnError: true, requireCurrent: true }),
+      dbUnified.find(COLLECTIONS.appeals, {}, { throwOnError: true, requireCurrent: true }),
+      dbUnified.find(COLLECTIONS.restrictions, { active: true }, { throwOnError: true, requireCurrent: true }),
+      dbUnified.find(COLLECTIONS.moderationActions, {}, { throwOnError: true, requireCurrent: true }),
     ]);
+    if (![discussions, replies, reports, appeals, restrictions, actions].every(Array.isArray)) {
+      throw new Error('Current community dashboard data is unavailable.');
+    }
 
     const published = (discussions || []).filter(item => item.state === CONTENT_STATES.PUBLISHED);
     const publishedReplies = (replies || []).filter(item => COUNTABLE_STATES.includes(item.state));
@@ -174,8 +177,8 @@ router.get('/dashboard', apiLimiter, requireModerator, async (req, res) => {
       return Math.round((median / (60 * 60 * 1000)) * 10) / 10;
     };
 
-    const openReports = (reports || []).filter(
-      item => item.status === 'open' || item.status === 'escalated'
+    const openReports = (reports || []).filter(item =>
+      ['open', 'in_review', 'escalated'].includes(item.status)
     );
     const resolved = (reports || []).filter(item => item.resolvedAt);
     const resolutionTimes = resolved.map(
@@ -230,7 +233,9 @@ router.get('/dashboard', apiLimiter, requireModerator, async (req, res) => {
         spamPrevented: (actions || []).filter(
           item => item.action === 'quarantine' && String(item.reason || '').startsWith('automated')
         ).length,
-        activeRestrictions: (restrictions || []).filter(item => !item.selfApplied).length,
+        activeRestrictions: (restrictions || []).filter(item =>
+          community.isActiveStaffRestriction(item, new Date(now))
+        ).length,
         openAppeals: (appeals || []).filter(item => item.status === 'open').length,
       },
     });

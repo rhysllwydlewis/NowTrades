@@ -32,29 +32,91 @@
   const statusText = listing =>
     listing.status === 'active' && listing.approved !== true ? 'Unpublished' : listing.status;
 
+  function knownListingDate(value) {
+    if (
+      typeof value !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(
+        value
+      )
+    ) {
+      return null;
+    }
+    const day = value.slice(0, 10);
+    const calendarDay = new Date(`${day}T00:00:00Z`);
+    const time = Date.parse(value);
+    if (
+      !Number.isFinite(time) ||
+      !Number.isFinite(calendarDay.getTime()) ||
+      calendarDay.toISOString().slice(0, 10) !== day
+    ) {
+      return null;
+    }
+    return value.length === 10 ? value : new Date(time).toISOString();
+  }
+
   function formatDateTime(dateLike) {
-    const date = new Date(dateLike);
-    if (Number.isNaN(date.getTime())) {
+    if (!dateLike) {
       return 'Unknown date';
+    }
+    const date = new Date(dateLike);
+    if (dateLike.length === 10) {
+      return date.toLocaleDateString('en-GB', { timeZone: 'UTC' });
     }
     return `${date.toLocaleDateString('en-GB', { timeZone: 'Europe/London' })} ${date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })}`;
   }
 
-  function normalizeListing(listing = {}) {
+  function textOr(value, fallback) {
+    return typeof value === 'string' && value ? value : fallback;
+  }
+
+  function normalizeListing(value) {
+    const listing = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const id =
+      typeof listing.id === 'string' && listing.id.trim() && listing.id === listing.id.trim()
+        ? listing.id
+        : null;
     return {
       ...listing,
-      id: listing.id || `temp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      title: listing.title || 'Untitled listing',
-      description: listing.description || '',
-      category: listing.category || 'other',
-      condition: listing.condition || 'good',
-      location: listing.location || '',
-      userEmail: listing.userEmail || 'Unknown user',
-      status: listing.status || 'pending',
+      id,
+      title: textOr(listing.title, 'Untitled listing'),
+      description: textOr(listing.description, ''),
+      category: textOr(listing.category, 'other'),
+      condition: textOr(listing.condition, 'good'),
+      location: textOr(listing.location, ''),
+      userEmail: textOr(listing.userEmail, 'Unknown user'),
+      status: textOr(listing.status, 'pending'),
       price: Number.isFinite(Number(listing.price)) ? Number(listing.price) : 0,
-      createdAt: listing.createdAt || new Date().toISOString(),
+      createdAt: knownListingDate(listing.createdAt),
       images: Array.isArray(listing.images) ? listing.images : [],
     };
+  }
+
+  function normalizeListings(rows) {
+    const listings = rows.map(normalizeListing);
+    const counts = new Map();
+    for (const listing of listings) {
+      if (listing.id !== null) {
+        counts.set(listing.id, (counts.get(listing.id) || 0) + 1);
+      }
+    }
+    return listings.map(listing => ({
+      ...listing,
+      actionable: listing.id !== null && counts.get(listing.id) === 1,
+    }));
+  }
+
+  function findActionableListing(id) {
+    return allListings.find(listing => listing.actionable && listing.id === id);
+  }
+
+  function getSelectableListings() {
+    return getFilteredListings().filter(listing => listing.actionable);
+  }
+
+  function newestValidDateFirst(a, b) {
+    const aTime = a.createdAt === null ? -Infinity : Date.parse(a.createdAt);
+    const bTime = b.createdAt === null ? -Infinity : Date.parse(b.createdAt);
+    return aTime === bTime ? 0 : bTime - aTime;
   }
 
   // Fetch listings
@@ -79,20 +141,20 @@
       if (!Array.isArray(data.listings)) {
         throw new Error('Invalid listings response');
       }
-      allListings = data.listings.map(normalizeListing).sort((a, b) => {
+      allListings = normalizeListings(data.listings).sort((a, b) => {
         if (a.status === 'pending' && b.status !== 'pending') {
           return -1;
         }
         if (a.status !== 'pending' && b.status === 'pending') {
           return 1;
         }
-        return new Date(b.createdAt) - new Date(a.createdAt);
+        return newestValidDateFirst(a, b);
       });
       listingsReady = true;
       updateStats();
       renderListings();
       document.getElementById('lastUpdatedText').textContent =
-        `Last updated: ${formatDateTime(new Date())}`;
+        `Last updated: ${formatDateTime(new Date().toISOString())}`;
       return true;
     } catch (error) {
       if (sequence !== loadSequence) {
@@ -127,13 +189,20 @@
     const sellThroughRate =
       activeCount + soldCount > 0 ? Math.round((soldCount / (activeCount + soldCount)) * 100) : 0;
     const pendingListings = allListings.filter(l => l.status === 'pending');
-    const oldestPendingTime = pendingListings
-      .map(l => new Date(l.createdAt).getTime())
-      .filter(time => Number.isFinite(time))
-      .sort((a, b) => a - b)[0];
-    const oldestPendingAge = oldestPendingTime
-      ? `${Math.max(1, Math.floor((Date.now() - oldestPendingTime) / (1000 * 60 * 60 * 24)))}d`
-      : '—';
+    const pendingTimes = pendingListings.map(l =>
+      l.createdAt === null || l.createdAt.length === 10 ? null : Date.parse(l.createdAt)
+    );
+    const now = Date.now();
+    let oldestPendingAge = '—';
+    if (pendingTimes.length) {
+      if (pendingTimes.some(time => time === null || time > now)) {
+        oldestPendingAge = 'Unknown';
+      } else {
+        const oldest = pendingTimes.reduce((minimum, time) => Math.min(minimum, time), now);
+        const days = Math.floor((now - oldest) / (1000 * 60 * 60 * 24));
+        oldestPendingAge = days === 0 ? '<1d' : `${days}d`;
+      }
+    }
 
     document.getElementById('hero-approval-rate').textContent = `${approvalRate}%`;
     document.getElementById('hero-sell-through').textContent = `${sellThroughRate}%`;
@@ -149,6 +218,40 @@
       soldCount > 0 ? `${soldCount} marked sold` : 'No completed sales yet';
   }
 
+  function renderListingActions(listing) {
+    if (!listing.actionable) {
+      return `<span class="small">${listing.id === null ? 'Record ID unavailable' : 'Record ID ambiguous'} · Read-only</span>`;
+    }
+    const id = escapeHtml(listing.id);
+    const buttons = [
+      `<button class="cta" data-listing-action="edit" data-listing-id="${id}">Edit</button>`,
+    ];
+    if (listing.status === 'pending') {
+      if (isTradeCategory(listing.category)) {
+        buttons.push(
+          `<button class="cta" data-listing-action="approve" data-listing-id="${id}">Approve</button>`
+        );
+      }
+      buttons.push(
+        `<button class="cta secondary" data-listing-action="reject" data-listing-id="${id}">Reject</button>`
+      );
+    }
+    if (listing.status === 'active' && listing.approved === true) {
+      buttons.push(
+        `<button class="cta secondary" data-listing-action="sold" data-listing-id="${id}">Mark Sold</button>`
+      );
+    }
+    if (canRestore(listing)) {
+      buttons.push(
+        `<button class="cta secondary" data-listing-action="restore" data-listing-id="${id}">${restoreLabel(listing)}</button>`
+      );
+    }
+    buttons.push(
+      `<button class="cta ghost" data-listing-action="delete" data-listing-id="${id}">Delete</button>`
+    );
+    return buttons.join('');
+  }
+
   // Render listings
   function renderListings() {
     const container = document.getElementById('listings-container');
@@ -156,7 +259,9 @@
       return;
     }
     const filtered = getFilteredListings();
-    const visible = new Set(filtered.map(listing => listing.id));
+    const visible = new Set(
+      filtered.filter(listing => listing.actionable).map(listing => listing.id)
+    );
     for (const id of selectedListings) {
       if (!visible.has(id)) {
         selectedListings.delete(id);
@@ -175,7 +280,7 @@
         listing => `
       <div class="listing-card">
         <div style="display:flex;align-items:flex-start;gap:8px;">
-          <input type="checkbox" data-listing-select="${escapeHtml(listing.id)}" aria-label="Select ${escapeHtml(listing.title)}" ${selectedListings.has(listing.id) ? 'checked' : ''} ${bulkBusy || !listingsReady ? 'disabled' : ''} style="margin-top:4px;cursor:pointer;">
+          ${listing.actionable ? `<input type="checkbox" data-listing-select="${escapeHtml(listing.id)}" aria-label="Select ${escapeHtml(listing.title)}" ${selectedListings.has(listing.id) ? 'checked' : ''} ${bulkBusy || !listingsReady ? 'disabled' : ''} style="margin-top:4px;cursor:pointer;">` : ''}
           ${
             listing.images?.[0]
               ? `<img src="${escapeHtml(listing.images[0])}" alt="${escapeHtml(listing.title)}" class="listing-image">`
@@ -199,24 +304,7 @@
         </div>
         <div class="listing-actions">
           <span class="status-badge status-${listing.status === 'active' && listing.approved !== true ? 'pending' : escapeHtml(listing.status)}">${escapeHtml(statusText(listing))}</span>
-          <button class="cta" data-listing-action="edit" data-listing-id="${escapeHtml(listing.id)}">Edit</button>
-          ${
-            listing.status === 'pending'
-              ? `
-            ${isTradeCategory(listing.category) ? `<button class="cta" data-listing-action="approve" data-listing-id="${escapeHtml(listing.id)}">Approve</button>` : ''}
-            <button class="cta secondary" data-listing-action="reject" data-listing-id="${escapeHtml(listing.id)}">Reject</button>
-          `
-              : ''
-          }
-          ${
-            listing.status === 'active' && listing.approved === true
-              ? `
-            <button class="cta secondary" data-listing-action="sold" data-listing-id="${escapeHtml(listing.id)}">Mark Sold</button>
-          `
-              : ''
-          }
-          ${canRestore(listing) ? `<button class="cta secondary" data-listing-action="restore" data-listing-id="${escapeHtml(listing.id)}">${restoreLabel(listing)}</button>` : ''}
-          <button class="cta ghost" data-listing-action="delete" data-listing-id="${escapeHtml(listing.id)}">Delete</button>
+          ${renderListingActions(listing)}
         </div>
       </div>
     `
@@ -245,7 +333,7 @@
 
   // Approve/reject listing
   window.approveListing = async function (id, approved) {
-    const listing = allListings.find(row => row.id === id);
+    const listing = findActionableListing(id);
     if (listing?.status !== 'pending' || !beginSingleMutation()) {
       return;
     }
@@ -269,7 +357,7 @@
       }
 
       const updated = await loadListings();
-      const current = allListings.find(row => row.id === id);
+      const current = findActionableListing(id);
       const confirmed =
         updated &&
         current?.approved === approved &&
@@ -294,7 +382,7 @@
 
   // Restoring is a deliberate, individually confirmed decision; never a bulk approval.
   window.restoreListing = async function (id) {
-    const listing = allListings.find(row => row.id === id);
+    const listing = findActionableListing(id);
     if (!listing || !canRestore(listing) || !beginSingleMutation({ confirming: true })) {
       return;
     }
@@ -330,7 +418,7 @@
         throw new Error(data.error || 'Could not publish listing');
       }
       const refreshed = await loadListings();
-      const current = allListings.find(row => row.id === id);
+      const current = findActionableListing(id);
       const published =
         refreshed &&
         current?.status === 'active' &&
@@ -351,7 +439,7 @@
 
   // Mark as sold
   window.markAsSold = async function (id) {
-    if (!beginSingleMutation()) {
+    if (!findActionableListing(id) || !beginSingleMutation()) {
       return;
     }
     try {
@@ -381,7 +469,7 @@
 
   // Delete listing (admin endpoint with audit logging)
   window.deleteListing = async function (id) {
-    if (!beginSingleMutation({ confirming: true })) {
+    if (!findActionableListing(id) || !beginSingleMutation({ confirming: true })) {
       return;
     }
     try {
@@ -431,7 +519,7 @@
 
   // Edit listing
   window.editListing = function (id) {
-    const listing = allListings.find(l => l.id === id);
+    const listing = findActionableListing(id);
     if (!listing) {
       return;
     }
@@ -524,6 +612,10 @@
     // Form submit
     modal.querySelector('#editListingForm').addEventListener('submit', async e => {
       e.preventDefault();
+      if (!findActionableListing(id)) {
+        showToast('Listing reference is no longer confirmed. Refresh before saving.', 'error');
+        return;
+      }
       if (!beginSingleMutation()) {
         return;
       }
@@ -582,7 +674,7 @@
 
   // Toggle selection
   window.toggleSelection = function (id) {
-    if (bulkBusy || !listingsReady || !getFilteredListings().some(listing => listing.id === id)) {
+    if (bulkBusy || !listingsReady || !getSelectableListings().some(listing => listing.id === id)) {
       return;
     }
     if (selectedListings.has(id)) {
@@ -606,8 +698,8 @@
       bar.style.display = 'none';
     }
 
-    // Update select all checkbox
-    const filtered = getFilteredListings();
+    // Only records with a unique existing ID are selectable.
+    const filtered = getSelectableListings();
     selectAll.checked = filtered.length > 0 && filtered.every(l => selectedListings.has(l.id));
     selectAll.indeterminate = !selectAll.checked && filtered.some(l => selectedListings.has(l.id));
     selectAll.disabled = bulkBusy || !listingsReady || !filtered.length;
@@ -656,7 +748,7 @@
     if (bulkBusy || !listingsReady) {
       return;
     }
-    const filtered = getFilteredListings();
+    const filtered = getSelectableListings();
     if (e.target.checked) {
       filtered.forEach(l => selectedListings.add(l.id));
     } else {
@@ -752,7 +844,7 @@
     const retry = new Set();
     for (const receipt of receipts) {
       const current = byId.get(receipt.listing.id);
-      const observed = refreshed && action.observed(current);
+      const observed = refreshed && (!current || current.actionable) && action.observed(current);
       if (observed && receipt.accepted) {
         outcomes.push({ ...receipt, state: 'changed' });
       } else if (observed) {
@@ -771,7 +863,7 @@
               ? 'Requested state was not confirmed on refresh.'
               : receipt.reason,
         });
-        if (refreshed && current && action.eligible(current)) {
+        if (refreshed && current?.actionable && action.eligible(current)) {
           retry.add(current.id);
         }
       }
@@ -783,7 +875,7 @@
     if (bulkBusy || singleBusy || !listingsReady) {
       return;
     }
-    const snapshot = getFilteredListings().filter(listing => selectedListings.has(listing.id));
+    const snapshot = getSelectableListings().filter(listing => selectedListings.has(listing.id));
     if (!snapshot.length) {
       return;
     }
@@ -811,7 +903,9 @@
       ) {
         return;
       }
-      const selectedNow = getFilteredListings().filter(listing => selectedListings.has(listing.id));
+      const selectedNow = getSelectableListings().filter(listing =>
+        selectedListings.has(listing.id)
+      );
       if (
         !listingsReady ||
         sequence !== loadSequence ||
@@ -833,7 +927,7 @@
       // Keep only failed, still eligible, still visible records selected for a retry.
       // Successful, skipped, missing, and hidden listings are never retried implicitly.
       selectedListings.clear();
-      for (const listing of getFilteredListings()) {
+      for (const listing of getSelectableListings()) {
         if (retry.has(listing.id)) {
           selectedListings.add(listing.id);
         }
@@ -852,6 +946,10 @@
   window.bulkApprove = () => runBulk(bulkActions.approve);
   window.bulkMarkSold = () => runBulk(bulkActions.sold);
   window.bulkDelete = () => runBulk(bulkActions.delete);
+
+  function csvListingText(value, alwaysQuote = false) {
+    return alwaysQuote || /[,"\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  }
 
   // Export listings
   document.getElementById('exportListingsBtn').addEventListener('click', () => {
@@ -875,15 +973,15 @@
       ].join(','),
       ...filtered.map(l =>
         [
-          `"${l.title.replace(/"/g, '""')}"`,
-          `"${l.description.replace(/"/g, '""').slice(0, 100)}"`,
+          csvListingText(l.title, true),
+          csvListingText(l.description.slice(0, 100), true),
           l.price,
-          l.category,
-          l.condition,
-          l.status,
-          `"${(l.location || '').replace(/"/g, '""')}"`,
-          l.userEmail,
-          new Date(l.createdAt).toISOString(),
+          csvListingText(l.category),
+          csvListingText(l.condition),
+          csvListingText(l.status),
+          csvListingText(l.location, true),
+          csvListingText(l.userEmail),
+          l.createdAt ?? 'Unknown date',
         ].join(',')
       ),
     ].join('\n');

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   cleanupBackendFixtures, createRunId, loginAs, seedBackendFixtures,
 } from './helpers/backend-fixtures.js';
+import { verifyAnalyticsCsvFocus } from './helpers/analytics-csv-focus-fixture.js';
 
 test.describe('Admin overview navigation and queue refresh @backend', () => {
   test.skip(process.env.E2E_MODE !== 'full', 'Requires isolated admin fixtures');
@@ -46,19 +47,16 @@ test.describe('Admin overview navigation and queue refresh @backend', () => {
       await actor(page, context, baseURL, runId);
       let refreshStarted = false;
       let reports = 0;
-      await page.route('**/api/admin/photos/pending', route => route.fulfill({ json: { photos: [] } }));
-      await page.route('**/api/admin/reviews/pending', route => route.fulfill({ json: { reviews: [] } }));
       await page.route('**/api/admin/metrics', route => refreshStarted
         ? route.fulfill({ status: 503, json: { error: 'Synthetic metrics outage' } })
         : route.continue());
-      await page.route('**/api/admin/suppliers/pending-verification', route => route.fulfill({ json: { count: refreshStarted ? 0 : 1 } }));
-      await page.route('**/api/admin/reports/pending', async route => {
+      await page.route('**/api/admin/overview/queue-counts', async route => {
         reports++;
         if (refreshStarted) {
           await finished;
-          return route.fulfill({ status: 503, json: { error: 'Synthetic queue outage' } });
+          return route.fulfill({ json: { counts: { photos: 0, reviews: 0, reports: null, suppliers: 0 } } });
         }
-        return route.fulfill({ json: { count: 0 } });
+        return route.fulfill({ json: { counts: { photos: 0, reviews: 0, reports: 0, suppliers: 1 } } });
       });
       await page.goto('/admin');
       const primary = page.locator('#adhPrimary');
@@ -236,17 +234,7 @@ test.describe('Partner programme and analytics responsive layout @backend', () =
         await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
         await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
         await loginAs(page, fixture.users.admin);
-        await page.setViewportSize({ width, height: 844 });
-        await page.goto('/admin-analytics');
-        const button = page.getByRole('button', { name: 'Export current period CSV' });
-        await expect(button).toBeVisible();
-        const bounds = await button.boundingBox();
-        expect(bounds.x).toBeGreaterThanOrEqual(0);
-        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-        expect(await button.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
-        expect(bounds.height).toBeGreaterThanOrEqual(44);
-        await button.focus();
-        await expect(button).toBeFocused();
+        await verifyAnalyticsCsvFocus(page, width, new URL('/admin-analytics', baseURL).href);
       } finally {
         await cleanupBackendFixtures(page.request, runId);
       }

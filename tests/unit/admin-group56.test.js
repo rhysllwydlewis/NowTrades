@@ -274,14 +274,17 @@ describe('External contacts request size', () => {
 
   it('is capped at 100, the limit the API accepts', () => {
     const route = read('routes/admin-external-contacts.js');
-    expect(route).toMatch(/Math\.min\(Number\(rawLimit\) \|\| 50, 100\)/);
+    expect(route).toContain('const requestedLimit = pageInteger(rawLimit, 1);');
+    expect(route).toContain('const limit = Math.min(requestedLimit, 100);');
   });
 
-  it('the page asks for 100 at a time until it has them all', () => {
+  it('asks the server for one bounded page and filters before paging', () => {
     const page = read(`${PAGES}admin-external-contacts-init.js`);
-    expect(page).toContain('const REQUEST_SIZE = 100;');
-    expect(page).toMatch(/limit=\$\{REQUEST_SIZE\}&skip=\$\{everything\.length\}/);
     expect(page).toContain('const CONTACT_PAGE_SIZE = 50;');
+    expect(page).toContain('skip: String((page - 1) * size)');
+    expect(page).toContain('params.set(key, value)');
+    expect(page).not.toContain('MAX_REQUESTS');
+    expect(page).not.toContain('allContacts');
   });
 
   it('changing a filter goes back to page one, a reload or page change keeps the page', () => {
@@ -289,7 +292,7 @@ describe('External contacts request size', () => {
     expect(page).toMatch(/options && options\.keepPage === true/);
     expect(page).toMatch(/applyFilters\(\{ keepPage: true \}\)/);
     // the filter listeners pass the event object, which must not count as "keep the page"
-    expect(page).toMatch(/addEventListener\('change', applyFilters\)/);
+    expect(page).toMatch(/addEventListener\('change', change\)/);
   });
 });
 
@@ -362,13 +365,12 @@ describe('pages that page their lists', () => {
     expect(search.match(/loadingMore\.clear\(\)/g)).toHaveLength(2);
   });
 
-  it('External contacts updates the loaded list after a status save instead of reloading it all', () => {
+  it('External contacts refreshes the bounded page after a confirmed status receipt', () => {
     const page = read(`${PAGES}admin-external-contacts-init.js`);
-    expect(page).toMatch(/applyStatusChange\(id, newStatus\);/);
-    // the save handler no longer calls loadData(): that was one request per 100 enquiries each time
-    const handler = page.slice(page.indexOf("$('ecSaveStatusBtn').addEventListener"));
-    expect(handler.slice(0, handler.indexOf('} catch (err)'))).not.toContain('loadData()');
-    expect(page).toContain('function summaryFrom(contacts)');
+    expect(page).toContain('applyStatusChange(id, result.contact.status);');
+    expect(page).toMatch(/function applyStatusChange\(\) \{\s*loadData\(\);/);
+    expect(page).toContain('return requestList(true);');
+    expect(page).not.toContain('summaryFrom(allContacts)');
   });
 
   it('Search says "10 of 37" and has a Show more button that offsets by what is shown', () => {
@@ -406,10 +408,12 @@ describe('shared admin styling', () => {
     expect(community).toContain('const size = pagination.limit || LIST_PAGE_SIZE;');
   });
 
-  it('External contacts says so when it could not load every enquiry', () => {
+  it('External contacts distinguishes unavailable pages from a verified empty result', () => {
     const contacts = read(`${PAGES}admin-external-contacts-init.js`);
-    expect(contacts).toMatch(/everything\.length < \(data\.total \|\| 0\)/);
-    expect(contacts).toContain('Narrow the list with the filters to see the rest.');
+    expect(contacts).toContain('data.items.length === expected');
+    expect(contacts).toContain('Enquiry totals unavailable.');
+    expect(contacts).toContain('Failed to load. Please refresh.');
+    expect(contacts).not.toContain('Narrow the list with the filters to see the rest.');
   });
 
   it('the email heroes are flat like every other admin page, with no white-on-gradient exceptions', () => {

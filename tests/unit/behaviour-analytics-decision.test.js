@@ -222,15 +222,24 @@ describe('behaviour analytics decision summary', () => {
     );
     const routeSource = fs.readFileSync(path.join(root, 'routes/behaviour-analytics.js'), 'utf8');
     expect(decisionScript).toContain('offsetDays=${encodeURIComponent(days)}');
-    expect(decisionScript).toContain('retentionDays < days * 2');
-    expect(decisionScript).toContain('earliestEventAt');
+    const behaviourScript = fs.readFileSync(
+      path.join(root, 'public/assets/js/pages/admin-behaviour-analytics.js'),
+      'utf8'
+    );
+    expect(decisionScript).toMatch(/report\.retainedCoverage\(\s*state\.current\.window/);
+    expect(decisionScript).toMatch(/report\.retainedCoverage\(\s*state\.previous\.window/);
+    expect(behaviourScript).toContain('status?.earliestEventAt');
+    expect(behaviourScript).toContain('asOf - retention * DAY_MS');
     expect(decisionScript).toContain('/admin-supplier-detail?id=${encodeURIComponent(id)}');
     expect(decisionScript).toContain('/^\\s*[=+\\-@]/');
     expect(collectorScript).toContain('function currentEntityContext()');
     expect(collectorScript).toContain('supplierId: linkContext.supplierId');
     expect(collectorScript).toContain('packageId: linkContext.packageId');
     expect(routeSource).toContain('earliestEventAt');
-    expect(initScript).toContain('Stripe Revenue (Latest Charges)');
-    expect(initScript).toContain('latest 100 charges');
+    const analyticsHtml = fs.readFileSync(path.join(root, 'public/admin-analytics.html'), 'utf8');
+    expect(analyticsHtml).toContain('Captured receipts (30 days)');
+    expect(analyticsHtml).toContain('Net receipts (30 days)');
+    expect(initScript).toContain('charges created in the last 30 days');
+    expect(initScript).not.toContain('latest 100 charges');
   });
 });

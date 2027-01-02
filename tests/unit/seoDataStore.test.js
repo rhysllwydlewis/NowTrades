@@ -16,6 +16,7 @@ jest.mock('../../db-unified', () => ({
 
 const dbUnified = require('../../db-unified');
 const seoDataStore = require('../../services/seoDataStore');
+const STRICT = { requireCurrent: true, throwOnError: true };
 const {
   COLLECTIONS,
   SEO_SETTINGS_DOC_ID,
@@ -26,23 +27,32 @@ describe('seoDataStore.upsertById', () => {
   afterEach(() => jest.clearAllMocks());
 
   it('updates an existing document rather than inserting a duplicate', async () => {
-    dbUnified.findOne.mockResolvedValueOnce({ id: 'doc1', keyword: 'old' });
+    dbUnified.findOne
+      .mockResolvedValueOnce({ id: 'doc1', keyword: 'old' })
+      .mockResolvedValueOnce({ id: 'doc1', keyword: 'new' });
     await seoDataStore.upsertById('some_collection', 'doc1', { keyword: 'new' });
     expect(dbUnified.updateOne).toHaveBeenCalledWith(
       'some_collection',
       { id: 'doc1' },
-      { $set: { keyword: 'new' } }
+      { $set: { keyword: 'new' } },
+      STRICT
     );
     expect(dbUnified.insertOne).not.toHaveBeenCalled();
   });
 
   it('inserts a new document when none exists yet', async () => {
-    dbUnified.findOne.mockResolvedValueOnce(null);
+    dbUnified.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'doc2', keyword: 'fresh' });
     await seoDataStore.upsertById('some_collection', 'doc2', { keyword: 'fresh' });
-    expect(dbUnified.insertOne).toHaveBeenCalledWith('some_collection', {
-      id: 'doc2',
-      keyword: 'fresh',
-    });
+    expect(dbUnified.insertOne).toHaveBeenCalledWith(
+      'some_collection',
+      {
+        id: 'doc2',
+        keyword: 'fresh',
+      },
+      STRICT
+    );
     expect(dbUnified.updateOne).not.toHaveBeenCalled();
   });
 });
@@ -51,12 +61,36 @@ describe('seoDataStore ingestion status', () => {
   afterEach(() => jest.clearAllMocks());
 
   it('records a run status keyed by source', async () => {
-    dbUnified.findOne.mockResolvedValueOnce(null);
+    dbUnified.findOne
+      .mockResolvedValueOnce(null)
+      .mockImplementationOnce(async () => dbUnified.insertOne.mock.calls.at(-1)[1]);
     await seoDataStore.recordIngestionStatus('gsc', 'success', { rowsWritten: 5 });
     expect(dbUnified.insertOne).toHaveBeenCalledWith(
       COLLECTIONS.seoIngestionStatus,
-      expect.objectContaining({ id: 'gsc', status: 'success', rowsWritten: 5 })
+      expect.objectContaining({
+        id: 'gsc',
+        status: 'success',
+        rowsWritten: 5,
+        lastSuccessRowsWritten: 5,
+        lastSuccessAt: expect.any(String),
+      }),
+      STRICT
     );
+  });
+
+  it('does not erase prior successful evidence on a later unsuccessful attempt', async () => {
+    const previous = { id: 'gsc', lastSuccessAt: '2026-12-01T00:00:00Z' };
+    dbUnified.findOne
+      .mockResolvedValueOnce(previous)
+      .mockResolvedValueOnce(previous)
+      .mockImplementationOnce(async () => ({
+        ...previous,
+        ...dbUnified.updateOne.mock.calls.at(-1)[2].$set,
+      }));
+    await seoDataStore.recordIngestionStatus('gsc', 'error', { lastError: 'fixture unavailable' });
+    const [, , update] = dbUnified.updateOne.mock.calls[0];
+    expect(update.$set.status).toBe('error');
+    expect(update.$set).not.toHaveProperty('lastSuccessAt');
   });
 
   it('reads back a single source status', async () => {
@@ -95,7 +129,8 @@ describe('seoDataStore settings', () => {
     const result = await seoDataStore.setSettings({ valuePerClick: 5 });
     expect(dbUnified.insertOne).toHaveBeenCalledWith(
       COLLECTIONS.seoSettings,
-      expect.objectContaining({ valuePerClick: 5 })
+      expect.objectContaining({ valuePerClick: 5 }),
+      STRICT
     );
     expect(result.valuePerClick).toBe(5);
   });
@@ -119,7 +154,9 @@ describe('seoDataStore noise keywords', () => {
   });
 
   it('marks a keyword as noise, normalising it first', async () => {
-    dbUnified.findOne.mockResolvedValueOnce(null);
+    dbUnified.findOne
+      .mockResolvedValueOnce(null)
+      .mockImplementationOnce(async () => dbUnified.insertOne.mock.calls.at(-1)[1]);
     const result = await seoDataStore.markNoiseKeyword('  Weird Query  ', {
       markedBy: 'a@b.com',
       reason: 'junk',
@@ -127,7 +164,8 @@ describe('seoDataStore noise keywords', () => {
     expect(result).toBe('weird query');
     expect(dbUnified.insertOne).toHaveBeenCalledWith(
       COLLECTIONS.seoNoiseKeywords,
-      expect.objectContaining({ id: 'weird query', markedBy: 'a@b.com', reason: 'junk' })
+      expect.objectContaining({ id: 'weird query', markedBy: 'a@b.com', reason: 'junk' }),
+      STRICT
     );
   });
 

@@ -9,6 +9,7 @@ const fixture = `<!doctype html><html lang="en-GB"><head><title>Admin modal fixt
   <button id="approve">Approve fixture</button>
   <button id="note">Add a note</button>
   <label for="search">Search</label><input id="search">
+  <div id="blank" style="height:100px">Blank area</div>
 </body></html>`;
 
 test.beforeEach(async ({ page }) => {
@@ -139,10 +140,14 @@ test('admin shortcuts still open help, respect form focus, and navigate away fro
   await page.keyboard.press('u');
   await expect(page).toHaveURL(`${origin}/`);
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Approve fixture' })).toBeFocused();
+  await page.keyboard.press('u');
+  await expect(page).toHaveURL(`${origin}/`);
+  // Bare-letter navigation belongs only to the page, not focused controls.
+  await page.locator('#blank').click();
   await page.keyboard.press('u');
   await expect(page).toHaveURL(`${origin}/admin-users`);
 });
-
 
 test('cancel and reopen in the same turn exposes only the new confirmation', async ({ page }) => {
   const transition = await page.evaluate(() => {
@@ -165,7 +170,8 @@ test('cancel and reopen in the same turn exposes only the new confirmation', asy
       oldPointerEvents: closing.style.pointerEvents,
       focusedAfterClose,
       newPromptFocused: open.contains(document.activeElement),
-      distinctLabels: closing.getAttribute('aria-labelledby') !== open.getAttribute('aria-labelledby'),
+      distinctLabels:
+        closing.getAttribute('aria-labelledby') !== open.getAttribute('aria-labelledby'),
     };
   });
 

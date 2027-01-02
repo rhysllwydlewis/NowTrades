@@ -256,7 +256,9 @@ test('trade overview prioritises status and management actions while preserving 
   });
   await page.goto(origin + '/admin-supplier-detail?id=' + id);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
-  await expect(page.locator('#supplierStatus')).toContainText('Listing Active');
+  await expect(page.locator('#supplierStatus')).toContainText('Listing approved');
+  await expect(page.locator('#supplierStatus')).toContainText('Verification: Approved');
+  await expect(page.locator('#supplierStatus')).not.toContainText('Listing Active');
   await expect(page.locator('#editSupplierBtn')).toBeVisible();
   await expect(page.locator('#approveBtn')).toBeDisabled();
   await expect(page.locator('#suspendBtn')).toBeEnabled();

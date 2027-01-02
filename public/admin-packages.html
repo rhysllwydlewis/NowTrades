@@ -14,12 +14,12 @@
 <link rel='stylesheet' href='/assets/css/components.css?v=5f9437b80062'>
 <link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'>
 <link rel='stylesheet' href='/assets/css/admin.css?v=2cc59e526653'>
-<link rel='stylesheet' href='/assets/css/admin-enhanced.css?v=64a662c65c12'>
+<link rel='stylesheet' href='/assets/css/admin-enhanced.css?v=dc01c52f4fde'>
 <link rel='stylesheet' href='/assets/css/admin-navbar.css?v=ed6e7ed2c0fb'>
 <link rel='stylesheet' href='/assets/css/admin-cards.css?v=ce7f951fbc3c'>
-<link rel='stylesheet' href='/assets/css/admin-packages-enhanced.css?v=91920ef7756a'><script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
+<link rel='stylesheet' href='/assets/css/admin-packages-enhanced.css?v=91920ef7756a'><script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
 <script src="/assets/js/components.js?v=dd847386f6e2" defer></script>
-<script src="/assets/js/admin-navbar.js?v=269bf5e5e8a3" defer></script>
+<script src="/assets/js/admin-navbar.js?v=42b7a0ffa14b" defer></script>
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=e5bbe9f12f9c">
@@ -226,9 +226,10 @@
 
         <div class="form-row">
           <label class="checkbox-label">
-            <input type="checkbox" id="packageFeatured" name="featured" class="form-checkbox">
-            <span class="checkbox-text">Featured (shown on homepage)</span>
+            <input type="checkbox" id="packageFeatured" name="featured" class="form-checkbox" aria-describedby="packageFeaturedHelp">
+            <span class="checkbox-text">Editorial feature (category listings)</span>
           </label>
+          <p id="packageFeaturedHelp" class="small">This does not control homepage placement; sponsorship is plan-based.</p>
         </div>
 
         <div class="form-actions">
@@ -240,6 +241,7 @@
 
     <div class="card">
       <h2 id="servicesListHeading">All Services</h2>
+      <p class="small" id="servicesFeatureHelp">Feature prioritises category listings; homepage sponsorship is plan-based.</p>
       <p id="activeServicesNote" class="small" hidden>Approved active services only. <a href="/admin-packages">Show all services</a></p>
       <div class="mb-1 packages-toolbar" role="search" aria-label="Search and filter services">
         <label for="searchInput" class="sr-only">Search services</label>

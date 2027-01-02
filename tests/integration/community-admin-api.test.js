@@ -263,6 +263,58 @@ describe('admin dashboard', () => {
     expect(res.body.content.unanswered).toBe(1);
   });
 
+  it('keeps urgent unresolved cases and counts only effective staff restrictions', async () => {
+    const now = Date.now();
+    mockDb.seed('community_reports', [
+      { id: 'open', status: 'open', priority: 'urgent' },
+      { id: 'review', status: 'in_review', priority: 'urgent' },
+      { id: 'escalated', status: 'escalated', priority: 'urgent' },
+      { id: 'resolved', status: 'resolved', priority: 'urgent' },
+    ]);
+    mockDb.seed('community_restrictions', [
+      { id: 'past', type: 'warned', active: true, expiresAt: new Date(now - 60000).toISOString() },
+      {
+        id: 'future',
+        type: 'read_only',
+        active: true,
+        expiresAt: new Date(now + 86400000).toISOString(),
+      },
+      { id: 'indefinite', type: 'suspended', active: true },
+      { id: 'lifted', type: 'suspended', active: false },
+      { id: 'preference', type: 'warned', active: true, selfApplied: true },
+    ]);
+    const res = await request(app)
+      .get('/api/v1/admin/community/dashboard')
+      .set('Cookie', cookie(users.admin));
+    expect(res.status).toBe(200);
+    expect(res.body.safety).toMatchObject({
+      openReports: 3,
+      urgentReports: 3,
+      escalatedReports: 1,
+      activeRestrictions: 2,
+    });
+  });
+
+  it('does not report urgent work as zero when current authority is malformed', async () => {
+    const original = mockDb.find.getMockImplementation();
+    mockDb.find.mockImplementation((collection, filter, options) => {
+      if (collection === 'community_reports') {
+        expect(options).toEqual({ throwOnError: true, requireCurrent: true });
+        return null;
+      }
+      return original(collection, filter, options);
+    });
+    try {
+      const res = await request(app)
+        .get('/api/v1/admin/community/dashboard')
+        .set('Cookie', cookie(users.admin));
+      expect(res.status).toBe(500);
+      expect(res.body).not.toHaveProperty('safety');
+    } finally {
+      mockDb.find.mockImplementation(original);
+    }
+  });
+
   it('is open to a community moderator, not only a global admin', async () => {
     const res = await request(app)
       .get('/api/v1/admin/community/dashboard')

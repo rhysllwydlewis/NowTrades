@@ -31,9 +31,18 @@ function renderLink([href, label], linkClass, currentHref) {
   return `<a href="${href}" class="${linkClass}"${current}>${label}</a>`;
 }
 
-export function renderDesktopNav(indent = '', currentHref = null) {
-  const primary = PRIMARY_LINKS.map(link => `  ${renderLink(link, 'ef-nav-link', currentHref)}`);
-  const more = MORE_LINKS.map(link => `      ${renderLink(link, 'ef-nav-link', currentHref)}`);
+// These entry pages lead with the homeowner journey while retaining every destination.
+const TRADE_ORDER = ['/suppliers', '/#request-quotes', '/#launch-section', '/marketplace'];
+function tradeLabel([href, label]) {
+  return [href, href === '/start' ? 'Plan a project' : label];
+}
+
+export function renderDesktopNav(indent = '', currentHref = null, tradePage = false) {
+  const all = [...PRIMARY_LINKS, ...MORE_LINKS];
+  const direct = tradePage ? TRADE_ORDER.map(path => all.find(([href]) => href === path)) : PRIMARY_LINKS;
+  const overflow = tradePage ? all.filter(link => !direct.includes(link)).map(tradeLabel) : MORE_LINKS;
+  const primary = direct.map(link => `  ${renderLink(link, 'ef-nav-link', currentHref)}`);
+  const more = overflow.map(link => `      ${renderLink(link, 'ef-nav-link', currentHref)}`);
   return [
     '<nav class="ef-nav-desktop" aria-label="Main navigation">',
     ...primary,
@@ -47,9 +56,9 @@ export function renderDesktopNav(indent = '', currentHref = null) {
   ].join(`\n${indent}`);
 }
 
-export function renderMobileNav(indent = '', currentHref = null) {
+export function renderMobileNav(indent = '', currentHref = null, tradePage = false) {
   const publicLinks = [...PRIMARY_LINKS, ...MORE_LINKS].map(
-    link => `  ${renderLink(link, 'ef-mobile-link', currentHref)}`
+    link => `  ${renderLink(tradePage ? tradeLabel(link) : link, 'ef-mobile-link', currentHref)}`
   );
   return [
     '<nav class="ef-mobile-nav" aria-label="Primary navigation">',

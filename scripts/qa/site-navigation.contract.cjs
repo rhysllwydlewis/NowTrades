@@ -161,10 +161,14 @@ const canonicalFooter = JSDOM.fragment(
 const canonicalFooterLinks = links(canonicalFooter);
 const canonicalFooterGroups = groups(canonicalFooter);
 
-function verifyFooter(doc) {
+const homeFooter = JSDOM.fragment(
+  fs.readFileSync(path.join(PUBLIC, 'partials/nowtrades-home-footer.html'), 'utf8')
+).querySelector('footer[data-nowtrades-footer]');
+
+function verifyFooter(doc, home = false) {
   const footer = exactlyOne(doc, 'footer[data-nowtrades-footer]');
-  assert.deepEqual(links(footer), canonicalFooterLinks);
-  assert.deepEqual(groups(footer), canonicalFooterGroups);
+  assert.deepEqual(links(footer), home ? links(homeFooter) : canonicalFooterLinks);
+  assert.deepEqual(groups(footer), home ? groups(homeFooter) : canonicalFooterGroups);
   const prefs = exactlyOne(footer, 'button[data-cookie-prefs]');
   assert.equal(prefs.type, 'button');
   assert.equal(label(prefs), 'Cookie preferences');
@@ -218,11 +222,19 @@ describe('NowTrades source navigation contracts', () => {
         const more = exactlyOne(desktop, 'details.ef-nav-more');
         assert.equal(more.firstElementChild?.tagName, 'SUMMARY');
         assert.equal(label(more.firstElementChild), 'More');
-        assert.deepEqual(links(desktop), SITE_OPTIONS);
-        assert.deepEqual(links(more), SITE_OPTIONS.slice(DESKTOP_DIRECT_COUNT));
+        const tradePage = ['index.html', 'home-v2.html', 'home-v3.html', 'suppliers.html'].includes(file);
+        const options = tradePage ? [['/start', 'Plan a project'], ...SITE_OPTIONS.slice(1)] : SITE_OPTIONS;
+        const direct = ['/suppliers', '/#request-quotes', '/#launch-section', '/marketplace'];
+        const ordered = tradePage ? [
+          ...direct.map(destination => options.find(([href]) => href === destination)),
+          ...options.filter(([href]) => !direct.includes(href)),
+        ] : options;
+        const count = tradePage ? direct.length : DESKTOP_DIRECT_COUNT;
+        assert.deepEqual(links(desktop), ordered);
+        assert.deepEqual(links(more), ordered.slice(count));
         assert.equal(
           Array.from(desktop.querySelectorAll('a[href]'))
-            .slice(0, DESKTOP_DIRECT_COUNT)
+            .slice(0, count)
             .every(anchor => !more.contains(anchor)),
           true
         );
@@ -236,7 +248,7 @@ describe('NowTrades source navigation contracts', () => {
         const drawerOptions = Array.from(mobile.querySelectorAll('a[href]'))
           .filter(anchor => !MOBILE_ACCOUNT.has(anchor.id))
           .map(anchor => [anchor.getAttribute('href'), label(anchor)]);
-        assert.deepEqual(drawerOptions, SITE_OPTIONS);
+        assert.deepEqual(drawerOptions, options);
         for (const [id, href] of MOBILE_ACCOUNT) {
           const control = exactlyOne(doc, `#${id}`);
           assert.equal(mobile.contains(control), true);
@@ -280,7 +292,7 @@ describe('NowTrades source navigation contracts', () => {
     '%s carries the complete canonical footer and usable synchronous guest bottom rail',
     file => {
       withTemplate(file, doc => {
-        verifyFooter(doc);
+        verifyFooter(doc, ['index.html', 'home-v2.html', 'home-v3.html'].includes(file));
 
         const rail = exactlyOne(doc, '.ef-bottom-nav');
         assert.deepEqual(
@@ -325,6 +337,17 @@ describe('NowTrades source navigation contracts', () => {
 
   test('the branded 404 carries the same canonical footer', () => {
     withTemplate(NOT_FOUND, verifyFooter);
+  });
+
+  test('the homepage footer groups trade, customer and legal destinations', () => {
+    assert.deepEqual(groups(homeFooter).map(([name, items]) => [
+      name, items.map(([href]) => href),
+    ]), [
+      ['Find a trade', ['/categories', '/locations', '/#request-quotes', '/guides']],
+      ['For tradespeople', ['/auth?tab=create&role=supplier', '/pricing', '/contact', '/marketplace']],
+      ['NowTrades', ['/about', '/community', '/faq', '/contact']],
+      ['Legal & safety', ['/terms', '/privacy', '/data-rights', '/legal#illegal-content']],
+    ]);
   });
 
   test('the shared footer partial preserves the full ordered link and content union', () => {

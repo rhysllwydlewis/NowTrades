@@ -170,7 +170,11 @@ function isProfileIncomplete(supplier) {
 
 async function requiredRead(collection, stage) {
   try {
-    return asArray(await dbUnified.read(collection));
+    const rows = await dbUnified.read(collection, { requireCurrent: true });
+    if (!Array.isArray(rows)) {
+      throw new Error(`Current ${collection} records are unavailable.`);
+    }
+    return asArray(rows);
   } catch (err) {
     err.stage = stage || collection;
     throw err;
@@ -645,7 +649,7 @@ async function buildUserSummary() {
   try {
     const [allUsers, allSuppliers, allPackages, allEmailLogs] = await Promise.all([
       requiredRead('users', 'users'),
-      safeRead('suppliers', 'suppliers'),
+      requiredRead('suppliers', 'suppliers'),
       safeRead('packages', 'packages'),
       safeRead(emailLogService.COLLECTION || 'email_logs', 'email_logs'),
     ]);
@@ -722,7 +726,7 @@ async function listUsers(opts = {}) {
 
   const [allUsers, allSuppliers, allEmailLogs] = await Promise.all([
     requiredRead('users', 'users'),
-    safeRead('suppliers', 'suppliers'),
+    requiredRead('suppliers', 'suppliers'),
     safeRead(emailLogService.COLLECTION || 'email_logs', 'email_logs'),
   ]);
 
@@ -750,7 +754,7 @@ async function listUsers(opts = {}) {
       if (verificationMethod && u.verificationMethod !== verificationMethod) {
         return false;
       }
-      if (issue && !u.accountIssues.includes(issue)) {
+      if (issue && (issue === 'any' ? !u.accountIssues.length : !u.accountIssues.includes(issue))) {
         return false;
       }
       if (searchLower) {

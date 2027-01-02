@@ -8,12 +8,17 @@
 <link rel="stylesheet" href="/assets/css/utilities.css">
 <link rel="stylesheet" href="/assets/css/mobile-optimizations.css">
 <link rel="stylesheet" href="/assets/css/p3-features.css">
+<link rel="preload" href="/assets/nowtrades/trades-v3/inter-700Bold.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="/assets/css/nowtrades-home.css?v=961ba4e72010">
 <link rel="stylesheet" href="/assets/css/nowtrades-home-motion.css?v=6513eb36fcd0">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://nowtrades.com/#organization","name":"NowTrades","url":"https://nowtrades.com/","logo":"https://nowtrades.com/assets/images/nowtrades-icon.svg?v=9acd1b59e0b0","description":"NowTrades helps UK customers find approved trade business listings and request quotes for home and property projects."},{"@type":"WebSite","@id":"https://nowtrades.com/#website","name":"NowTrades","url":"https://nowtrades.com/","publisher":{"@id":"https://nowtrades.com/#organization"},"potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://nowtrades.com/suppliers?q={search_term_string}"},"query-input":"required name=search_term_string"}}]}</script>
 <link rel="stylesheet" href="/assets/css/signup-popup.css">
   <link rel="stylesheet" href="/assets/css/nowtrades-footer.css?v=0c58273b4252">
   <link rel="stylesheet" href="/assets/css/eventflow-brand.css?v=adcda546e7f3" data-eventflow-brand="true">
+<link rel="stylesheet" href="/assets/css/nowtrades-hero.css?v=33a218127e99">
+<link rel="stylesheet" href="/assets/css/trade-shell.css?v=f232620f96e9">
+<link rel="stylesheet" href="/assets/css/home-sections.css?v=8cd6cca80300">
+<script defer src="/assets/js/pages/trade-shell.js?v=996cd4adb7be"></script>
 </head>
 <body class="nt-home ef-home-guidance ef-home-quicklinks"><header class="ef-header" role="banner">
       <div class="ef-container">
@@ -25,20 +30,20 @@
 
           <!-- Desktop Navigation -->
           <nav class="ef-nav-desktop" aria-label="Main navigation">
-            <a href="/start" class="ef-nav-link">Plan</a>
             <a href="/suppliers" class="ef-nav-link">Find Trades</a>
+            <a href="/#request-quotes" class="ef-nav-link">Request Quotes</a>
+            <a href="/#launch-section" class="ef-nav-link">How It Works</a>
             <a href="/marketplace" class="ef-nav-link">Marketplace</a>
-            <a href="/community" class="ef-nav-link">Community</a>
-            <a href="/guides" class="ef-nav-link">Guides</a>
             <details class="ef-nav-more">
               <summary class="ef-nav-link">More</summary>
               <div class="ef-nav-more-panel">
+                <a href="/start" class="ef-nav-link">Plan a project</a>
+                <a href="/community" class="ef-nav-link">Community</a>
+                <a href="/guides" class="ef-nav-link">Guides</a>
                 <a href="/exchange-info" class="ef-nav-link">Exchange</a>
                 <a href="/public-calendar" class="ef-nav-link">Trade Calendar</a>
                 <a href="/pricing" class="ef-nav-link">Pricing</a>
                 <a href="/for-suppliers" class="ef-nav-link">For Tradespeople</a>
-                <a href="/#launch-section" class="ef-nav-link">How It Works</a>
-                <a href="/#request-quotes" class="ef-nav-link">Request Quotes</a>
                 <a href="/categories" class="ef-nav-link">Browse Categories</a>
                 <a href="/locations" class="ef-nav-link">Browse Locations</a>
                 <a href="/faq" class="ef-nav-link">Help &amp; FAQ</a>
@@ -66,7 +71,8 @@
             <!-- Auth Button (Desktop) -->
             <a href="/auth" id="ef-auth-link" class="ef-btn ef-btn-primary">
               Log in
-            </a><a class="nt-button nt-signup nt-desktop-signup" href="/auth?tab=create">Sign Up</a>
+            </a>
+            <a class="nt-signup nt-join-link" href="/auth?tab=create&amp;role=supplier">Join as a Trade</a>
 
             <!-- Dashboard Link (Desktop, hidden by default) -->
             <a href="/dashboard" id="ef-dashboard-link" class="ef-nav-link" style="display: none;">
@@ -93,7 +99,7 @@
       <!-- Mobile Menu -->
       <div id="ef-mobile-menu" class="ef-mobile-menu" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Mobile navigation">
         <nav class="ef-mobile-nav" aria-label="Primary navigation">
-          <a href="/start" class="ef-mobile-link">Plan</a>
+          <a href="/start" class="ef-mobile-link">Plan a project</a>
           <a href="/suppliers" class="ef-mobile-link">Find Trades</a>
           <a href="/marketplace" class="ef-mobile-link">Marketplace</a>
           <a href="/community" class="ef-mobile-link">Community</a>
@@ -141,7 +147,7 @@
     <script src="/assets/js/burger-menu.js?v=62d6bd957717" defer></script>
     <script src="/assets/js/navbar.js?v=1338b903da62" defer></script>
     <script src="/assets/js/components.js?v=dd847386f6e2" defer></script>
-    <script src="/assets/js/signup-popup.js?v=f6462ed4342f" defer></script>
+    <script src="/assets/js/signup-popup.js?v=9958a6ccebab" defer></script>
 <script src="/assets/js/animations.js" defer></script>
     <script src="/assets/js/notifications.js?v=2.0.4" defer></script>
     <script src="/assets/js/websocket-client.js?v=bb3800a7b9f0" defer></script>
@@ -150,126 +156,234 @@
 
     
 <main id="main-content" tabindex="-1">
-<section class="nt-hero"><div class="nt-shell nt-hero-grid"><div><h1>Find Local Trades, <em>Now.</em></h1><p class="nt-lead">Compare local tradespeople and request quotes.</p>
-<form class="nt-search" id="nt-search" action="/suppliers" method="get" role="search" aria-label="Find local trades"><label><span>What trade do you need?</span><select name="category" id="nt-category" aria-describedby="nt-search-note"><option value="">All trades</option><option value="Plumbing">Plumbing</option>
-<option value="Electrical">Electrical</option>
-<option value="Roofing">Roofing</option>
-<option value="Carpentry">Carpentry</option>
-<option value="Decorating">Decorating</option>
-<option value="Building">Building</option>
-<option value="Heating &amp; Gas">Heating &amp; Gas</option>
-<option value="Landscaping">Landscaping</option>
-<option value="Tiling">Tiling</option>
-<option value="Handyman">Handyman</option>
-<option value="Plastering">Plastering</option>
-<option value="Windows &amp; Doors">Windows &amp; Doors</option>
-<option value="Other">Other</option></select></label><label><span>Where are you?</span><input type="search" name="location" id="nt-location" maxlength="100" aria-describedby="nt-search-note" placeholder="Enter town or postcode" autocomplete="address-level2"></label><button class="nt-button" type="submit">Find Trades <span aria-hidden="true">→</span></button></form><p class="nt-search-note" id="nt-search-note">Full postcodes search within 25 miles. Town names match business locations.</p>
-<div class="nt-quick-search"><span>Popular searches</span><a href="/suppliers?category=Plumbing" data-quick-trade="Plumbing">Plumbers</a><a href="/suppliers?category=Electrical" data-quick-trade="Electrical">Electricians</a><a href="/suppliers?category=Building" data-quick-trade="Building">Builders</a><a href="/suppliers?category=Roofing" data-quick-trade="Roofing">Roofers</a></div><div class="nt-trust"><a href="#listing-standards">✓ <span>Approved profiles<small>Reviewed for publication</small></span></a><a href="#reviews-info">☆ <span>Customer reviews<small>Where available</small></span></a><a href="#request-quotes">↗ <span>Request quotes</span></a><a href="/locations">⌖ <span>Local coverage</span></a></div>
-</div><div class="nt-hero-art" aria-hidden="true"><picture><source media="(max-width: 760px)" sizes="(max-width: 440px) 440px, 100vw" srcset="/assets/nowtrades/hero-primary-640.webp?v=76596c36f7d3 640w, /assets/nowtrades/hero-primary-960.webp?v=76596c36f7d3 960w, /assets/nowtrades/hero-primary.webp?v=76596c36f7d3 1859w"><img src="/assets/nowtrades/hero-primary.webp?v=76596c36f7d3" width="1859" height="846" alt="" fetchpriority="high" decoding="async"></picture></div></div></section>
-<section class="nt-section nt-shell" id="trade-categories"><div class="nt-section-head"><div><h2>Popular trades</h2></div><a class="nt-text-link" href="/categories">All trades →</a></div><div class="nt-categories" data-nt-reveal="services"><a data-photo="plumbing" class="nt-category nt-cat-0" href="/suppliers?category=Plumbing" data-trade-category="Plumbing"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-plumbing.svg" width="25" height="25" alt=""></span><span>Plumbing</span></a><a data-photo="electrical" class="nt-category nt-cat-1" href="/suppliers?category=Electrical" data-trade-category="Electrical"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-electrical.svg" width="25" height="25" alt=""></span><span>Electrical</span></a><a data-photo="roofing" class="nt-category nt-cat-2" href="/suppliers?category=Roofing" data-trade-category="Roofing"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-roofing.svg" width="25" height="25" alt=""></span><span>Roofing</span></a><a data-photo="carpentry" class="nt-category nt-cat-3" href="/suppliers?category=Carpentry" data-trade-category="Carpentry"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-carpentry.svg" width="25" height="25" alt=""></span><span>Carpentry</span></a><a data-photo="decorating" class="nt-category nt-cat-0" href="/suppliers?category=Decorating" data-trade-category="Decorating"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-decorating.svg" width="25" height="25" alt=""></span><span>Decorating</span></a><a data-photo="heating-gas" class="nt-category nt-cat-2" href="/suppliers?category=Heating%20%26%20Gas" data-trade-category="Heating &amp; Gas"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-heating-gas.svg" width="25" height="25" alt=""></span><span>Heating &amp; Gas</span></a><a data-photo="landscaping" class="nt-category nt-cat-3" href="/suppliers?category=Landscaping" data-trade-category="Landscaping"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-landscaping.svg" width="25" height="25" alt=""></span><span>Landscaping</span></a><a data-photo="tiling" class="nt-category nt-cat-0" href="/suppliers?category=Tiling" data-trade-category="Tiling"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-tiling.svg" width="25" height="25" alt=""></span><span>Tiling</span></a><a data-photo="handyman" class="nt-category nt-cat-1" href="/suppliers?category=Handyman" data-trade-category="Handyman"><span class="nt-category-icon" aria-hidden="true"><img src="/assets/nowtrades/icon-handyman.svg" width="25" height="25" alt=""></span><span>Handyman</span></a></div></section>
-<section class="nt-shell nt-section" id="trade-locations" aria-labelledby="trade-locations-title">
-  <div class="nt-section-head"><div><h2 id="trade-locations-title">Find tradespeople near you</h2>
-  </div><a href="/locations">Browse all locations</a></div>
-  <div class="nt-quick-search nt-location-links" role="group" aria-label="UK cities">
-    <a href="/suppliers?location=Cardiff">Cardiff</a>
-    <a href="/suppliers?location=London">London</a>
-    <a href="/suppliers?location=Glasgow">Glasgow</a>
-    <a href="/suppliers?location=Belfast">Belfast</a>
-  </div>
-  <svg class="nt-location-art" data-nt-reveal="postcode" viewBox="0 0 456 188" width="456" height="188" aria-hidden="true" focusable="false">
-    <defs><path id="nt-location-pin" d="M0 10C-2 7-8 2-8-4a8 8 0 1 1 16 0C8 2 2 7 0 10Z"/></defs>
-    <rect width="456" height="188" rx="20" fill="#edf3f4"/>
-    <path d="m1 134 44-25 36 7 48-13 26-28 61-22 41 3 39-12 53 8 106-29M3 166l46-15 32-35 39 6 41 30 50 8 43 27M134 1l-5 30 27 45-1 38-10 29-20 44m188-186-17 43 5 34 21 32 1 39 22 38m-23-77 45-15 29 8 59-10m-132 56 54 3 27 17 51-10M220 1l9 54-1 33 25 34 36 6 34 21M1 65l41-8 41 15 48-41" fill="none" stroke="#fff" stroke-width="4"/>
-    <path d="M47 0c12 20 10 40 3 64s17 53 11 79-11 34-11 45" fill="none" stroke="#d6e6e9" stroke-width="6"/>
-    <circle cx="228" cy="96" r="65" fill="#f5ab39" fill-opacity=".12"/>
-    <circle class="nt-location-ring" cx="228" cy="96" r="65" pathLength="1" fill="none" stroke="#bf690a" stroke-width="2" transform="rotate(-90 228 96)"/>
-    <circle cx="228" cy="96" r="16" fill="#fff" stroke="#dfac64" stroke-width="2"/><circle cx="228" cy="96" r="6" fill="#bf690a"/>
-    <g transform="translate(200 57)"><g class="nt-location-pin"><use href="#nt-location-pin" fill="#142c3d"/><circle cy="-4" r="2.5" fill="#fff"/></g></g>
-    <g transform="translate(266 117)"><g class="nt-location-pin nt-location-pin--second"><use href="#nt-location-pin" fill="#142c3d"/><circle cy="-4" r="2.5" fill="#fff"/></g></g>
-    <g transform="translate(198 133)"><g class="nt-location-pin nt-location-pin--third"><use href="#nt-location-pin" fill="#142c3d"/><circle cy="-4" r="2.5" fill="#fff"/></g></g>
-  </svg>
-</section>
-<section class="nt-how" id="launch-section"><div class="nt-shell nt-how-grid"><div><h2>How NowTrades works</h2></div>
-<figure class="nt-journey">
-  <figcaption class="nt-journey__heading">
-    <strong>Example: find a plumber</strong>
-  </figcaption>
-  <button class="nt-journey__replay" type="button" data-nt-journey-replay hidden><span aria-hidden="true">↻</span> Replay example</button>
-  <div class="nt-journey__app" data-nt-journey-demo data-nt-reveal="journey">
-    <div class="nt-journey__bar"><span>Now<span class="nt-journey__mark">Trades</span></span></div>
-    <ol class="nt-journey__flow" role="list">
-          <li data-nt-journey-phase="trade">
-            <span class="nt-journey__label"><span aria-hidden="true">01</span> Choose a trade</span>
-            <div class="nt-journey__field"><span class="nt-journey__hint" aria-hidden="true">Select a trade</span><strong class="nt-journey__value">Plumbing</strong><span class="nt-journey__glyph" aria-hidden="true">⌄</span></div>
-          </li>
-          <li data-nt-journey-phase="postcode">
-            <span class="nt-journey__label"><span aria-hidden="true">02</span> Enter a postcode</span>
-            <div class="nt-journey__field"><span class="nt-journey__hint" aria-hidden="true">Town or postcode</span><strong class="nt-journey__value">CF10 1EP</strong><span class="nt-journey__glyph" aria-hidden="true">⌖</span></div>
-          </li>
-      <li class="nt-journey__result" data-nt-journey-phase="profile">
-        <span class="nt-journey__label"><span aria-hidden="true">03</span> Open a local profile</span>
-        <div class="nt-journey__profile-shell">
-          <div class="nt-journey__waiting" aria-hidden="true"><i></i><i></i><i></i></div>
-          <div class="nt-journey__profile"><img src="/assets/nowtrades/icon-plumbing.svg" alt="" width="26" height="26"><div><strong>Example plumbing profile</strong><span>See services and contact details</span></div></div>
-        </div>
-      </li>
-    </ol>
-  </div>
-</figure>
-<article class="nt-panel nt-how-photo nt-homeowner" id="request-quotes"><h3>For homeowners</h3><ol><li><a href="#nt-search">Find the trade you need</a></li><li><a href="/suppliers">Request quotes from local trades</a></li><li><a href="/start">Plan a project</a></li></ol><a class="nt-button" href="/suppliers">Find trades</a></article><article class="nt-panel nt-how-photo nt-tradeperson"><h3>For tradespeople</h3><ol><li><a href="/auth?tab=create&amp;role=supplier">Create a trade profile</a></li><li><a href="/dashboard/supplier">Manage job enquiries</a></li><li><a href="/pricing">Compare plans</a></li></ol><a class="nt-button nt-outline" href="/for-suppliers">Listing guide</a></article>
-</div></section>
-<section class="nt-section nt-shell" id="featured-trades"><div class="nt-section-head"><div data-nt-reveal><h2>Explore trade businesses</h2></div><a class="nt-text-link" href="/suppliers">View more tradespeople →</a></div><div id="nt-featured" class="nt-featured" aria-live="polite"><div class="nt-loading" role="status"><span aria-hidden="true" class="nt-loading-icon"></span><span>Loading tradespeople…</span></div></div><noscript><style>#nt-featured{display:none}</style><p><a href="/suppliers">Browse the directory</a> to view businesses.</p></noscript></section>
-<section class="nt-shell nt-join-wrap"><div class="nt-join"><h2 data-nt-reveal="trade-cta">List your trade business</h2><p>Receive quote requests through your profile.</p><div class="nt-join-actions"><a class="nt-button" href="/auth?tab=create&amp;role=supplier">Join as a Trade →</a><a href="/for-suppliers">How to list</a><a href="/pricing">Membership plans</a></div></div></section>
-<section class="nt-shell nt-disclosures" id="about"><h2>About NowTrades</h2><p>You agree the work and price directly with your tradesperson.</p><details id="listing-standards"><summary>What does an approved profile mean?</summary><p>Profiles are reviewed for publication. Listing approval is not independent verification of identity, insurance, qualifications or competence. Always make your own checks before hiring.</p></details><details id="reviews-info"><summary>How do customer reviews work?</summary><p>Customer reviews appear on business profiles when available.</p></details></section>
-</main><footer class="nt-site-footer" role="contentinfo" data-nowtrades-footer>
-  <div class="nt-site-footer-inner">
-    <div class="nt-site-footer-brand">
-      <a href="/" aria-label="NowTrades home"><img src="/assets/nowtrades/logo-dark.svg?v=3f56d3ef48c1" alt="NowTrades" width="200" height="42"></a>
-      <p>The UK trades marketplace</p>
-      <p>Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></p>
+<section class="nt-hero">
+  <div class="nt-hero-grid">
+    <div class="nt-hero-copy">
+      <h1>Find Local Trades, <em>Now.</em></h1>
+      <p class="nt-lead">Compare local tradespeople and request quotes.</p>
+      <form class="nt-search" id="nt-search" action="/suppliers" method="get" role="search" aria-label="Find local trades">
+        <label>
+          <span>What trade do you need?</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l4-4a6 6 0 0 1-7.4 7.5L6 21.1a2.3 2.3 0 0 1-3.2-3.2l8.3-8.3A6 6 0 0 1 18.6 2z"/></svg>
+          <select name="category" id="nt-category" aria-describedby="nt-search-note">
+            <option value="">Choose a trade</option><option value="Plumbing">Plumbing</option>
+            <option value="Electrical">Electrical</option>
+            <option value="Roofing">Roofing</option>
+            <option value="Carpentry">Carpentry</option>
+            <option value="Decorating">Decorating</option>
+            <option value="Building">Building</option>
+            <option value="Heating &amp; Gas">Heating &amp; Gas</option>
+            <option value="Landscaping">Landscaping</option>
+            <option value="Tiling">Tiling</option>
+            <option value="Handyman">Handyman</option>
+            <option value="Plastering">Plastering</option>
+            <option value="Windows &amp; Doors">Windows &amp; Doors</option>
+            <option value="Other">Other</option></select>
+          <svg aria-hidden="true" viewBox="0 0 14 8"><path d="M1 1L7 7L13 1" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </label>
+        <label>
+          <span>Where are you?</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10Q20 15 12 22Q4 15 4 10A8 8 0 1 1 20 10Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <input type="search" name="location" id="nt-location" maxlength="100" aria-describedby="nt-search-note" placeholder="Town or postcode" autocomplete="address-level2">
+        </label>
+        <button class="nt-button" type="submit">Find Trades <svg aria-hidden="true" viewBox="0 0 22 20"><path d="M1 10H20M12 2L20 10L12 18" stroke="currentColor" stroke-width="2.3" fill="none"/></svg></button>
+      </form>
+      <div class="nt-quick-search"><span>Popular</span><a href="/suppliers?category=Plumbing" data-quick-trade="Plumbing">Plumbers</a><a href="/suppliers?category=Electrical" data-quick-trade="Electrical">Electricians</a><a href="/suppliers?category=Building" data-quick-trade="Building">Builders</a><a href="/suppliers?category=Roofing" data-quick-trade="Roofing">Roofers</a></div>
     </div>
-    <nav aria-label="For homeowners">
-      <h2>For homeowners</h2>
-      <ul>
-        <li><a href="/suppliers">Find Trades</a></li>
-        <li><a href="/#request-quotes">Request Quotes</a></li>
-        <li><a href="/#launch-section">How It Works</a></li>
-        <li><a href="/categories">Browse Categories</a></li>
-        <li><a href="/locations">Browse Locations</a></li>
-        <li><a href="/guides">Project Guides</a></li>
-        <li><a href="/marketplace">Marketplace</a></li>
-        <li><a href="/community">Community</a></li>
-        <li><a href="/public-calendar">Trade Calendar</a></li>
-        <li><a href="/faq">Help &amp; FAQs</a></li>
-      </ul>
-    </nav>
-    <nav aria-label="For tradespeople">
-      <h2>For tradespeople</h2>
-      <ul>
-        <li><a href="/auth?tab=create&amp;role=supplier">Join as a Trade</a></li>
-        <li><a href="/for-suppliers">Trade Member Benefits</a></li>
-        <li><a href="/pricing">Pricing</a></li>
-        <li><a href="/contact">Trade Support</a></li>
-      </ul>
-    </nav>
-    <nav aria-label="About NowTrades">
-      <h2>About NowTrades</h2>
-      <ul>
-        <li><a href="/#about">About Us</a></li>
-        <li><a href="/contact">Contact Us</a></li>
-        <li><a href="/terms">Terms &amp; Conditions</a></li>
-        <li><a href="/privacy">Privacy Policy</a></li>
-        <li><a href="/legal">Legal Hub</a></li>
-        <li><a href="/data-rights">Data Rights</a></li>
-        <li><a href="/community/guidelines">Community Guidelines</a></li>
-        <li><a href="/legal#illegal-content">Report Illegal Content</a></li>
-        <li><a href="/credits">Credits</a></li>
-      </ul>
-    </nav>
-    <div class="nt-site-footer-meta">
+    <div class="nt-hero-art" aria-hidden="true"><picture>
+      <img src="/assets/nowtrades/trades-v3/01-electrician.webp" srcset="/assets/nowtrades/trades-v3/01-electrician-768.webp 768w, /assets/nowtrades/trades-v3/01-electrician.webp 1536w" sizes="(max-width: 720px) 87vw, 51.6vw" width="1536" height="1024" alt="" fetchpriority="high" decoding="async">
+    </picture></div>
+    <svg class="nt-blueprint" aria-hidden="true" viewBox="0 0 550 150" fill="none" stroke="currentColor" stroke-width="1">
+<path pathLength="1" d="M0 65H192V118H272V102H355V133H515V150M0 76H181V129H283V113H345V144H515V150M0 70H187V124H277V108H350V138H508M0 6V150M14 14V150M3 27H204M184 20V150M197 37V145M270 79V150M357 86V150M8 48H226M332 122H533M512 117V150M208 55V110M0 94H165V150M0 84H174V150M75 66V149M80 66V149M118 76V130A54 54 0 0 1 64 76M12 32l8-9m159 8 9-8M10 52l9-8m161 8 9-8M260 92h106m-98 4 8-8m77 8 8-8"/>
+<path stroke-dasharray="8 5" d="M24 0V150M154 40V150M0 138H530M230 75V150M309 87V150M438 99V150"/></svg>
+    <div class="nt-hero-controls" role="group" aria-label="Trade slideshow" hidden>
+      <button type="button" aria-label="Previous trade image"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button type="button" aria-label="Pause slideshow"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/><path d="M6 4l13 8-13 8z"/></svg></button>
+      <button type="button" aria-label="Next trade image"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <span class="home-count" aria-hidden="true"><span>01</span><i></i><span>10</span></span>
+    </div>
+  </div>
+</section>
+<div class="nt-home-band home-trust">
+  <div class="home-wrap">
+    <div><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3" fill="#ffb319"/></svg><div><strong>Local search</strong><span id="nt-search-note">Within 25 miles of your postcode</span></div></div>
+    <div><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M6 16l-4 4V6q0-3 3-3h14q3 0 3 3v7q0 3-3 3z"/><path stroke="#cc8200" d="M7 8h10M7 12h6"/></svg><div><strong>Free quote requests</strong><span>No account needed</span></div></div>
+    <div><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="4" y="3" width="16" height="18" rx="3"/><path stroke="#c57c00" stroke-width="2.3" d="m8 12 3 3 5-6"/></svg><div><strong>You choose who to contact</strong><span>Review recipients before sending</span></div></div>
+  </div>
+</div>
+<section class="nt-home-band" id="trade-categories">
+  <div class="home-wrap">
+    <div class="home-row"><h2>Popular trades</h2><a class="home-link nt-text-link" href="/categories">All trades <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a></div>
+    <div class="home-cards" data-nt-reveal>
+      <a data-photo="plumbing" class="home-card" href="/suppliers?category=Plumbing" data-trade-category="Plumbing">
+        <img src="/assets/nowtrades/home/plumbing-320.webp" srcset="/assets/nowtrades/home/plumbing-320.webp 320w, /assets/nowtrades/home/plumbing-640.webp 640w" sizes="(max-width: 720px) 45vw, 22vw" width="320" height="213" loading="lazy" decoding="async" alt="">
+        <div><strong class="home-label">Plumbing</strong><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></div>
+      </a>
+      <a data-photo="electrical" class="home-card" href="/suppliers?category=Electrical" data-trade-category="Electrical">
+        <img src="/assets/nowtrades/home/electrical-work-320.webp" srcset="/assets/nowtrades/home/electrical-work-320.webp 320w, /assets/nowtrades/home/electrical-work-640.webp 640w" sizes="(max-width: 720px) 45vw, 22vw" width="320" height="213" loading="lazy" decoding="async" alt="">
+        <div><strong class="home-label">Electrical</strong><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></div>
+      </a>
+      <a data-photo="roofing" class="home-card" href="/suppliers?category=Roofing" data-trade-category="Roofing">
+        <img src="/assets/nowtrades/home/roofing-work-320.webp" srcset="/assets/nowtrades/home/roofing-work-320.webp 320w, /assets/nowtrades/home/roofing-work-640.webp 640w" sizes="(max-width: 720px) 45vw, 22vw" width="320" height="213" loading="lazy" decoding="async" alt="">
+        <div><strong class="home-label">Roofing</strong><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></div>
+      </a>
+      <a data-photo="carpentry" class="home-card" href="/suppliers?category=Carpentry" data-trade-category="Carpentry">
+        <img src="/assets/nowtrades/home/carpentry-work-320.webp" srcset="/assets/nowtrades/home/carpentry-work-320.webp 320w, /assets/nowtrades/home/carpentry-work-640.webp 640w" sizes="(max-width: 720px) 45vw, 22vw" width="320" height="213" loading="lazy" decoding="async" alt="">
+        <div><strong class="home-label">Carpentry</strong><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></div>
+      </a>
+    </div>
+    <div class="home-list">
+      <a data-photo="decorating" href="/suppliers?category=Decorating" data-trade-category="Decorating"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 3h15v6H3zM18 6h3v6l-10 2v2m-2 0h4v6H9z"/></svg><span class="home-label">Decorating</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m9 6 6 6-6 6"/></svg></a>
+      <a data-photo="heating-gas" href="/suppliers?category=Heating%20%26%20Gas" data-trade-category="Heating &amp; Gas"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M13 2Q12 8 6 11C2 17 7 22 12 22s10-5 7-12l-3 3Q17 7 13 2ZM12 16q-4 4 0 6 4-2 0-6"/></svg><span class="home-label">Heating &amp; Gas</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m9 6 6 6-6 6"/></svg></a>
+      <a data-photo="landscaping" href="/suppliers?category=Landscaping" data-trade-category="Landscaping"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 19C-1 7 10 5 21 3c0 12-4 19-15 16M3 22 15 10"/></svg><span class="home-label">Landscaping</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m9 6 6 6-6 6"/></svg></a>
+      <a data-photo="tiling" href="/suppliers?category=Tiling" data-trade-category="Tiling"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 3h8v8H3zM14 3h7v8h-7zM3 14h8v7H3zM14 14h7v7h-7z"/></svg><span class="home-label">Tiling</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m9 6 6 6-6 6"/></svg></a>
+      <a data-photo="handyman" href="/suppliers?category=Handyman" data-trade-category="Handyman"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M14 5a6 6 0 0 1 5-2l-4 4 3 3 4-4a6 6 0 0 1-8 8l-7 7a3 3 0 0 1-4-4l8-7q-1-3 3-5"/></svg><span class="home-label">Handyman</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m9 6 6 6-6 6"/></svg></a>
+      <a data-photo="building" href="/suppliers?category=Building" data-trade-category="Building"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 5h20v14H2zM2 12h20M12 5v7m-5 0v7m10-7v7"/></svg><span class="home-label">Building</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m9 6 6 6-6 6"/></svg></a>
+      <a data-photo="plastering" href="/suppliers?category=Plastering" data-trade-category="Plastering"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 19 13 4l8 15ZM12 13h4v3h-4L8 22H5z"/></svg><span class="home-label">Plastering</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m9 6 6 6-6 6"/></svg></a>
+      <a data-photo="windows-doors" href="/suppliers?category=Windows%20%26%20Doors" data-trade-category="Windows &amp; Doors"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 2h18v20H3zM12 2v20M3 10h18M9 14v2m6-2v2"/></svg><span class="home-label">Windows &amp; Doors</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m9 6 6 6-6 6"/></svg></a>
+    </div>
+  </div>
+</section>
+<section id="trade-locations" class="nt-home-band" aria-label="Search by area">
+  <div class="home-wrap">
+      <div class="home-local">
+        <button class="home-link" type="button" id="nt-nearby" hidden><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3" fill="#ffb319"/></svg> Use my location</button>
+        <a class="home-link" href="/locations">Browse locations <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
+      </div>
+      <p role="status" id="nt-place-feedback"></p>
+      <div class="nt-quick-search nt-location-links"></div>
+  </div>
+</section>
+<section class="nt-home-band home-how" id="launch-section">
+  <div class="home-wrap">
+    <div class="home-row nt-quote-start"><h2>How NowTrades works</h2><a class="home-link home-btn" href="#request-quotes">Request quotes <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a></div>
+    <div class="home-steps">
+      <div data-nt-reveal data-nt-reveal-order="0"><svg aria-hidden="true" viewBox="0 0 90 72" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path fill="white" d="m10 24 23-9 21 9 23-9v41l-23 9-21-9-23 9z"/><path d="M33 16v40m21-32v40" stroke="#a1afbb"/><path d="M17 50q7-17 16-11t12 10l19-9" stroke-dasharray="3 4"/><path fill="#ffb819" d="M66 22c0 10-15 24-15 24S36 32 36 22a15 15 0 0 1 30 0Z"/><circle fill="white" cx="51" cy="22" r="5"/></svg><div><h3><span>01</span> Describe the job</h3><p>Add your postcode, a few details and up to three photos.</p></div></div>
+      <div data-nt-reveal data-nt-reveal-order="1"><svg aria-hidden="true" viewBox="0 0 90 72" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="18" y="8" width="46" height="51" rx="5" fill="white" transform="rotate(-9 41 33)"/><rect x="24" y="13" width="46" height="51" rx="5" fill="white"/><circle cx="39" cy="28" r="5" fill="#ffb819"/><path d="M31 41a8 8 0 0 1 16 0z" fill="#ffb819"/><path d="M53 26h10m-10 6h6M32 49h21m-21 6h10"/><path stroke-width="5" d="m69 54 10 10"/><circle cx="61" cy="46" r="12" fill="#fff"/><path stroke-width="3" stroke="#df8f00" d="m55 46 4 4 7-8"/></svg><div><h3><span>02</span> Compare local trades</h3><p>Look through profiles, past work and customer reviews.</p></div></div>
+      <div data-nt-reveal data-nt-reveal-order="2"><svg aria-hidden="true" viewBox="0 0 90 72" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path fill="white" d="M15 48V18q0-6 6-6h35q6 0 6 6v20q0 6-6 6H26l-11 9Z"/><path d="M24 23h25M24 30h13"/><path fill="#ffb819" d="M75 64 65 56H43q-6 0-6-6V36q0-6 6-6h27q6 0 6 6z"/><path stroke-width="2.6" d="m50 43 5 5 9-10"/></svg><div><h3><span>03</span> Choose who to ask</h3><p>Send your request to the businesses you pick. Agree a price directly.</p></div></div>
+    </div>
+    <div id="request-quotes">
+      <noscript><a href="/suppliers">Browse tradespeople and their contact options</a></noscript>
+      <form id="nt-brief" method="post" aria-label="Request quotes" hidden>
+        <div class="brief-title"><h3 tabindex="-1">Request quotes</h3><a href="#launch-section">Close</a></div>
+        <fieldset>
+          <legend>1 of 3 · Your job</legend>
+          <div class="brief-grid">
+            <label>Trade<select name="trade" required><option value="">Choose a trade</option></select></label>
+            <label>Town or postcode<input name="area" required maxlength="100" autocomplete="off" placeholder="e.g. Plymouth or PL1 2AA"></label>
+            <label>Job type<select name="eventType" required><option value="">Choose the work</option><option>Repair</option><option>Maintenance</option><option>Installation</option><option>Renovation</option><option>Inspection</option><option>Other</option></select></label>
+            <label>Preferred start (optional)<input type="date" name="eventDate"></label>
+          </div>
+          <p>Postcodes search within 25 miles. You choose which businesses to contact.</p>
+          <button class="nt-button" type="submit">Find matches →</button>
+        </fieldset>
+        <fieldset disabled hidden>
+          <legend>2 of 3 · Choose your tradespeople</legend>
+          <p id="nt-matches"></p>
+          <div id="nt-recipients"></div>
+          <button type="button" data-more hidden>Show more results</button>
+          <div class="brief-actions"><button type="button" data-back>Change search</button><button class="nt-button" type="submit">Add details →</button></div>
+        </fieldset>
+        <fieldset disabled hidden>
+          <legend>3 of 3 · Job details and contact</legend>
+          <p id="nt-review-job"></p>
+          <label>Describe the work<textarea name="notes" required rows="3" maxlength="4000" placeholder="What needs doing? Include measurements or access details if useful."></textarea></label>
+          <label>Job photos (optional, up to 3)<input name="pictures" type="file" multiple accept="image/jpeg,image/png,image/webp"></label>
+          <p>JPEG, PNG or WebP, up to 10 MB each. Leave out faces, documents and house numbers.</p>
+          <div class="brief-grid">
+            <label>Your name<input name="name" required minlength="2" maxlength="120" autocomplete="name"></label>
+            <label>Email for replies<input type="email" name="email" required maxlength="254" autocomplete="email"></label>
+            <label>Phone for replies (optional)<input type="tel" name="phone" maxlength="40" autocomplete="tel" pattern="[0-9 +\(\)\-]*[0-9][0-9 +\(\)\-]*"></label>
+            <label>Budget<select name="budget"><option>Flexible</option><option>Under £100</option><option>£100 - £500</option><option>£500 - £1,000</option><option>£1,000 - £2,000</option><option>£2,000 - £5,000</option><option>£5,000 - £10,000</option><option>Over £10,000</option></select></label>
+          </div>
+          <p id="nt-confirm-list"></p>
+          <div class="brief-actions"><button type="button" data-back>Edit selection</button><button type="submit" class="nt-button">Send request</button></div>
+        </fieldset>
+        <p role="status" tabindex="-1" id="nt-brief-status"></p>
+        <button type="button" data-reset hidden>Start another request</button>
+      </form>
+      <p id="nt-brief-fallback">For quotes, <a href="/suppliers">choose a trade profile</a> or <a href="/start">plan your project</a>.</p>
+
+    </div>
+  </div>
+</section>
+<section class="nt-shell nt-section" id="featured-trades" hidden>
+  <div class="nt-section-head"><h2>Meet the trades</h2><a href="/suppliers">All tradespeople →</a></div>
+  <div id="nt-featured" class="nt-featured" aria-live="polite"></div>
+  <div id="nt-reviews" hidden><h2>Customer reviews</h2><div class="nt-feedback"></div></div>
+</section>
+<section class="nt-home-band home-pro">
+  <div class="home-van"><img src="/assets/nowtrades/home/local-work-640.webp" srcset="/assets/nowtrades/home/local-work-640.webp 640w, /assets/nowtrades/home/local-work-1280.webp 1280w" sizes="(max-width: 720px) 100vw, 50vw" width="640" height="427" loading="lazy" decoding="async" alt=""></div>
+  <div class="home-words" data-nt-reveal>
+    <small>For tradespeople</small>
+    <h2>Find work <em>closer to home.</em></h2>
+    <p>Show your past jobs, set the areas you cover and <a href="/auth?redirect=%2Fdashboard%2Fsupplier">manage enquiries</a> in one place.</p>
+    <div>
+      <a class="home-link home-btn" href="/auth?tab=create&amp;role=supplier">List your business <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
+      <a class="home-link" href="/pricing">See pricing <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
+    </div>
+  </div>
+</section>
+<section id="about" class="nt-home-band home-faq">
+  <div class="home-wrap">
+    <div><h2>Common questions</h2><a class="home-link" href="/faq">Visit the help centre <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a></div>
+    <div>
+      <details class="home-question" id="quotes-info" open><summary>Who gets my details when I request a quote?</summary><p>You select the businesses before sending. Only those you choose receive your request and the contact details you include.</p></details>
+      <details class="home-question" id="costs"><summary>Is it free to request a quote?</summary><p>You can search and request quotes for free. Agree the price of any work directly with the tradesperson before it starts.</p></details>
+      <details class="home-question" id="listing-standards"><summary>What does NowTrades check before listing a business?</summary><p>Profiles are reviewed for publication. Approval does not independently verify identity, insurance, qualifications or workmanship. Ask for recent references and check the credentials needed for your job.</p></details>
+      <details class="home-question" id="reviews-info"><summary>Where can I read customer reviews?</summary><p>Customers can leave feedback about a business. Published reviews appear on its profile. Follow the rating to read individual comments. A new listing may have no reviews yet.</p></details>
+      <details class="home-question" id="support"><summary>What if there’s a problem with the work?</summary><p>Keep a copy of your agreement and raise the issue with your tradesperson. To report a listing, review or problem using NowTrades, <a href="/contact">contact support</a>.</p></details>
+    </div>
+  </div>
+</section>
+</main><footer class="nt-home-band home-foot" role="contentinfo" data-nowtrades-footer>
+  <div class="home-wrap">
+    <div class="home-groups">
+      <div>
+        <a href="/" aria-label="NowTrades home"><img src="/assets/nowtrades/logo-dark.svg?v=3f56d3ef48c1" alt="NowTrades"></a>
+        <p>The UK trades marketplace<br>Operated by <a href="https://vexi.co.uk" target="_blank" rel="noopener noreferrer">VEXI</a></p>
+      </div>
+      <nav aria-label="Find a trade">
+        <h2>Find a trade</h2>
+        <ul>
+          <li><a href="/categories">Browse trades</a></li>
+          <li><a href="/locations">Browse locations</a></li>
+          <li><a href="/#request-quotes">Request quotes</a></li>
+          <li><a href="/guides">Project guides</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="For tradespeople">
+        <h2>For tradespeople</h2>
+        <ul>
+          <li><a href="/auth?tab=create&amp;role=supplier">List your business</a></li>
+          <li><a href="/pricing">Membership &amp; pricing</a></li>
+          <li><a href="/contact">Trade support</a></li>
+          <li><a href="/marketplace">Marketplace</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="NowTrades">
+        <h2>NowTrades</h2>
+        <ul>
+          <li><a href="/about">About us</a></li>
+          <li><a href="/community">Community</a></li>
+          <li><a href="/faq">Help centre</a></li>
+          <li><a href="/contact">Contact us</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Legal &amp; safety">
+        <h2>Legal &amp; safety</h2>
+        <ul>
+          <li><a href="/terms">Terms &amp; conditions</a></li>
+          <li><a href="/privacy">Privacy policy</a></li>
+          <li><a href="/data-rights">Data rights</a></li>
+          <li><a href="/legal#illegal-content">Report a problem</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="nt-site-footer-meta home-end">
       <span>© NowTrades</span>
       <button type="button" data-cookie-prefs>Cookie preferences</button>
-      <a href="#top" class="nt-site-footer-top">Back to top <span aria-hidden="true">↑</span></a>
+      <a href="#top">Back to top <span aria-hidden="true">↑</span></a>
     </div>
   </div>
 </footer><nav aria-label="Mobile bottom navigation" class="ef-bottom-nav" role="navigation">
@@ -301,7 +415,9 @@
 <script src="/assets/js/utils/supplier-link.js" defer></script>
 <script src="/assets/js/utils/category-link.js" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
-<script src="/assets/js/pages/nowtrades-home.js?v=63e818319b93" defer></script>
+<script src="/assets/js/pages/nowtrades-home.js?v=2d9c2d88ab41" defer></script>
+<script src="/assets/js/pages/nowtrades-hero.js?v=00625527b306" defer></script>
 <script src="/assets/js/pages/nowtrades-home-motion.js?v=0c4c4a2a2961" defer></script>
 <script src="/assets/js/pages/nowtrades-logo-preview.js?v=57c44bdc017c" defer></script>
-<script src="/assets/js/components/quote-request-modal.js?v=1294e768f737" type="module"></script></body></html>
+<script src="/assets/js/pages/homepage-quote.js?v=f64458b3c646" type="module"></script>
+</body></html>

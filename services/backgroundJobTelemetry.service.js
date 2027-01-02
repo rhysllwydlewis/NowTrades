@@ -364,6 +364,111 @@ function displayJobMetrics(run) {
   return metrics;
 }
 
+const NEWSLETTER_OPTIONAL_COUNTS = [
+  'queued',
+  'suppressed',
+  'outbox',
+  'unknown',
+  'pending',
+  'claimed',
+  'outboxUnavailable',
+];
+
+function isNewsletterCount(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function newsletterSkippedOutcome(metrics) {
+  const countKeys = ['total', 'accepted', 'failed', 'sent', ...NEWSLETTER_OPTIONAL_COUNTS];
+  if (
+    (Object.hasOwn(metrics, 'skipped') && metrics.skipped !== true) ||
+    countKeys.some(key => Object.hasOwn(metrics, key) && metrics[key] !== 0)
+  ) {
+    return 'unconfirmed';
+  }
+  return metrics.reason === 'not-due'
+    ? 'not-due'
+    : metrics.reason === 'email-disabled'
+      ? 'email-disabled'
+      : 'skipped';
+}
+
+function hasValidNewsletterBatchMetrics(metrics) {
+  return !(
+    (Object.hasOwn(metrics, 'skipped') && metrics.skipped !== false) ||
+    ['not-due', 'email-disabled'].includes(metrics.reason) ||
+    ![metrics.total, metrics.accepted, metrics.failed].every(isNewsletterCount) ||
+    NEWSLETTER_OPTIONAL_COUNTS.some(
+      key => Object.hasOwn(metrics, key) && !isNewsletterCount(metrics[key])
+    ) ||
+    (Object.hasOwn(metrics, 'complete') && typeof metrics.complete !== 'boolean')
+  );
+}
+
+function hasBalancedNewsletterCounts(metrics, { total, accepted, failed }) {
+  const accounted =
+    accepted +
+    failed +
+    ['queued', 'suppressed', 'outbox', 'unknown', 'pending'].reduce(
+      (sum, key) => sum + (metrics[key] || 0),
+      0
+    );
+  return !(accounted !== total || (metrics.claimed || 0) > (metrics.unknown || 0));
+}
+
+function newsletterBatchOutcome(metrics) {
+  if (!hasValidNewsletterBatchMetrics(metrics)) {
+    return 'unconfirmed';
+  }
+  const { total, accepted, failed } = metrics;
+  if (!hasBalancedNewsletterCounts(metrics, { total, accepted, failed })) {
+    return 'unconfirmed';
+  }
+  if (metrics.pending || metrics.claimed || metrics.complete === false) {
+    return 'attention';
+  }
+  if (total > 0 && failed === total) {
+    return 'all-failed';
+  }
+  if (metrics.outboxUnavailable) {
+    return 'attention';
+  }
+  if (total === 0) {
+    return 'no-recipients';
+  }
+  return accepted === total ? 'accepted' : 'attention';
+}
+
+// The cadence wrapper records success when its callback returns. That is not
+// a receipt of email acceptance. Keep the stored run status intact and classify
+// only the recorded outcome for the operational read model.
+function newsletterRunOutcome(run) {
+  if (!run) {
+    return null;
+  }
+  const metrics = run.metrics || {};
+  if (run.status === 'failed') {
+    return 'check-failed';
+  }
+  return run.status === 'skipped'
+    ? newsletterSkippedOutcome(metrics)
+    : newsletterBatchOutcome(metrics);
+}
+
+// The outcome is classified once on the raw receipt before display metrics are
+// redacted, truncated or stripped of non-primitive values. Every read-model
+// consumer must use that projection, never reinterpret the sanitized metrics.
+function newsletterOutcomeHealth(run) {
+  const outcome = run ? run.newsletterOutcome || 'unconfirmed' : null;
+  if (['check-failed', 'all-failed'].includes(outcome)) {
+    return 'failed';
+  }
+  if (run?.status === 'warning') {
+    return 'warning';
+  }
+  return [null, 'not-due', 'no-recipients', 'accepted'].includes(outcome) ? 'healthy' : 'warning';
+}
+
 function normaliseTelemetryRun(run, source = 'background_job_runs') {
   return {
     id: run.id || (run._id ? String(run._id) : null),
@@ -373,6 +478,9 @@ function normaliseTelemetryRun(run, source = 'background_job_runs') {
     finishedAt: toIso(run.finishedAt || run.createdAt || run.startedAt),
     durationMs: Number.isFinite(run.durationMs) ? run.durationMs : null,
     metrics: displayJobMetrics(run),
+    ...(run.jobKey === JOB_KEYS.NEWSLETTER_CADENCE
+      ? { newsletterOutcome: newsletterRunOutcome({ ...run, status: normaliseStatus(run.status) }) }
+      : {}),
     error: sanitizeError(run.error),
     source,
   };
@@ -472,7 +580,8 @@ function classifyHealth(definition, history, now = new Date()) {
   if (!latest) {
     return 'unknown';
   }
-  if (latest.status === 'failed') {
+  const newsletter = definition.key === JOB_KEYS.NEWSLETTER_CADENCE;
+  if (latest.status === 'failed' || (newsletter && latest.newsletterOutcome === 'all-failed')) {
     return 'failed';
   }
   const latestSuccess = history.find(run => run.status === 'success' || run.status === 'warning');
@@ -495,6 +604,15 @@ function classifyHealth(definition, history, now = new Date()) {
     }
   } else if (successAt && now.getTime() - successAt.getTime() > definition.staleAfterMs) {
     return 'overdue';
+  }
+  if (newsletter) {
+    // A routine not-due check is fresh scheduler evidence, not a new batch.
+    // Don't let it erase the most recent recorded failed/unfinished attempt.
+    const effectiveRun =
+      latest.newsletterOutcome === 'not-due'
+        ? history.find(run => run.status !== 'skipped')
+        : latest;
+    return newsletterOutcomeHealth(effectiveRun);
   }
   if (latest.status === 'warning' || latest.status === 'skipped') {
     return 'warning';
@@ -563,6 +681,19 @@ function describeJobEvidence(definition, selected, now, readState) {
     latestDurationMs: latest ? latest.durationMs : null,
     latestMetrics: latest ? latest.metrics : {},
     latestError: latest ? latest.error : null,
+    ...(definition.key === JOB_KEYS.NEWSLETTER_CADENCE
+      ? {
+          latestNewsletterCheck: unavailable ? null : latestScheduled?.newsletterOutcome || null,
+          latestNewsletterBatch:
+            !unavailable && latestSuccess
+              ? {
+                  outcome: latestSuccess.newsletterOutcome || 'unconfirmed',
+                  finishedAt: runTimestamp(latestSuccess),
+                  metrics: latestSuccess.metrics,
+                }
+              : null,
+        }
+      : {}),
   };
 }
 
