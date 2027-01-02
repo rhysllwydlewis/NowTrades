@@ -84,6 +84,24 @@
     })
   );
 
+  function focusReadyControl() {
+    const target = currentTarget();
+    const active = target?.closest('[data-settings-panel]');
+    if (!target || !active || target === active) {
+      return;
+    }
+    const canFocus =
+      document.activeElement === document.body ||
+      (document.activeElement === active.querySelector('.settings-task-heading') &&
+        !target.matches(':disabled'));
+    if (canFocus && getComputedStyle(workspace).visibility === 'visible') {
+      focusTask(active, target);
+    }
+  }
+  document.addEventListener('settingsControlReady', () =>
+    window.requestAnimationFrame(focusReadyControl)
+  );
+
   window.addEventListener('hashchange', () => displayFromLocation({ moveFocus: true }));
   // Back/forward also fires hashchange when the fragment changes.
   displayFromLocation();
@@ -99,8 +117,12 @@
           return;
         }
         window.removeEventListener('auth-state-changed', afterReveal);
-        if (location.hash === initialHash && document.activeElement === document.body) {
-          displayFromLocation({ moveFocus: true });
+        if (location.hash === initialHash) {
+          if (document.activeElement === document.body) {
+            displayFromLocation({ moveFocus: true });
+          } else {
+            focusReadyControl();
+          }
         }
       });
     };

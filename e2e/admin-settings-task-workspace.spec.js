@@ -11,7 +11,7 @@ const tasks = [
   ['Content & operations', 'settings-operations', '#generateOpsAssistantSecret'],
 ];
 
-async function fixture(page, baseURL) {
+async function fixture(page, baseURL, { emailAvailable = true } = {}) {
   const origin = new URL(baseURL).origin;
   const writes = [];
   await page
@@ -34,7 +34,25 @@ async function fixture(page, baseURL) {
       });
     if (url.pathname.endsWith('/settings/site'))
       return route.fulfill({
-        json: { siteName: 'NowTrades', siteTagline: '', contactEmail: 'fixture@example.invalid' },
+        json: { name: 'NowTrades', tagline: '', contactEmail: 'fixture@example.invalid', supportEmail:'support@example.invalid' },
+      });
+    if (emailAvailable && url.pathname.endsWith('/settings/email-automation'))
+      return route.fulfill({
+        json: {
+          enabled: false,
+          cron: '0 9 * * *',
+          cronInvalid: false,
+          promptTypes: {
+            missingPackages: true,
+            incompleteProfile: true,
+            missingPhotos: true,
+            uncategorized: true,
+            packagesMissingPhotos: true,
+          },
+          lastRun: null,
+          lastForceRunAt: null,
+          runHistory: [],
+        },
       });
     return route.fulfill({
       json: { ok: true, items: [], counts: {}, features: {}, runHistory: [] },
@@ -150,6 +168,21 @@ test('legacy control fragments and history focus the visible target without acti
   await expectVisibleFocus(page, sendNow);
   await page.goForward();
   await expectVisibleFocus(page, page.locator('#settings-heading-website'));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+
+test('legacy control fragment falls back to the section heading if current settings are unavailable', async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const writes = await fixture(page, baseURL, { emailAvailable: false });
+  await page.goto('/admin-settings#emailAutoSendNow');
+  await expect(page.locator('#emailAutomationStatusText')).toContainText(/unavailable/i);
+  await expect(page.locator('#emailAutoSendNow')).toBeDisabled();
+  await expectVisibleFocus(page, page.locator('#settings-heading-automation'));
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(writes).toEqual([]);
 });
