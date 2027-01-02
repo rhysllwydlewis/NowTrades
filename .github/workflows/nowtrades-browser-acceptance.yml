@@ -298,6 +298,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-legacy-tab-bookmarks.spec.js --project=chromium
       - name: Verify Email Centre provider event timeline and receipt times
         run: npx --no-install playwright test e2e/admin-email-timeline-evidence.spec.js --project=chromium
+      - name: Verify admin command palette and native keyboard ownership
+        run: npx --no-install playwright test e2e/admin-command-palette.spec.js --project=chromium
       - name: Verify directory search results on phone, tablet and desktop
         run: >-
           npx playwright test e2e/nowtrades-public-journeys.spec.js --project=chromium
