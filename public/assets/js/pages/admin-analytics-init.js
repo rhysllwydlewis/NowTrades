@@ -7,8 +7,8 @@
 'use strict';
 (function () {
   const AUTO_REFRESH_INTERVAL_MS = 15 * 1000;
-  const DECISION_STYLE = '/assets/css/admin-analytics-decision.css?v=e6c128732704';
-  const DECISION_SCRIPT = '/assets/js/pages/admin-analytics-decision.js?v=79e78cdb9106';
+  const DECISION_STYLE = '/assets/css/admin-analytics-decision.css?v=f04c64f4fa6d';
+  const DECISION_SCRIPT = '/assets/js/pages/admin-analytics-decision.js?v=d9def7a2e18d';
   let autoRefreshTimer = null;
   let refreshInFlight = false;
   let refreshButton = null;
@@ -280,7 +280,7 @@
       renderPendingCount('an-suppliersPending', counts.pendingSuppliers);
       renderPendingCount('an-packagesPending', counts.pendingPackages);
       renderRoleBreakdown(counts);
-      return { availability, series: data.series };
+      return { availability, series: data.series, coverage: data.coverage };
     } catch {
       [
         'usersTotal',
@@ -329,34 +329,58 @@
     });
   }
 
-  async function loadUserGrowth(confirmedSeries) {
+  function validGrowthCoverage(coverage) {
+    return (
+      coverage?.timeZone === 'UTC' &&
+      [coverage.unknownSignupDates, coverage.unknownPlanDates].every(
+        count => Number.isSafeInteger(count) && count >= 0
+      )
+    );
+  }
+
+  function growthCoverage(message) {
+    const note = document.getElementById('an-growthCoverage');
+    if (note) {
+      note.textContent = message;
+      note.hidden = !message;
+    }
+  }
+
+  async function loadUserGrowth(confirmedSeries, confirmedCoverage) {
     try {
       // A legacy response without a series can use the standalone report.
-      // An explicitly unavailable or incomplete combined series is not a fresh report.
-      const series =
+      // An explicitly unavailable or incomplete combined receipt is not a fresh report.
+      const data =
         confirmedSeries === undefined
-          ? (await AdminShared.api('/api/admin/metrics/timeseries'))?.series
-          : confirmedSeries;
-      if (!confirmedGrowthRange(series)) {
+          ? await AdminShared.api('/api/admin/metrics/timeseries')
+          : { series: confirmedSeries, coverage: confirmedCoverage };
+      if (!confirmedGrowthRange(data?.series) || !validGrowthCoverage(data.coverage)) {
         throw new Error('Incomplete growth report');
       }
       const body = document.getElementById('an-timeseriesBody');
       if (!body) {
         return 'unknown';
       }
-      body.innerHTML = series.length
-        ? series
-            .map(
-              (row, index) => `<tr style="${index % 2 ? 'background:#f7f6f3' : ''}">
-                <td style="padding:.5rem 1rem;font-size:.875rem;color:#3d4955">${row.date}</td>
-                <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.signups}</td>
-                <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.plans}</td>
-              </tr>`
-            )
-            .join('')
-        : '<tr><td colspan="3" style="padding:1.5rem;text-align:center;color:#566176">No data available</td></tr>';
+      body.innerHTML = data.series
+        .map(
+          (row, index) => `<tr style="${index % 2 ? 'background:#f7f6f3' : ''}">
+            <td style="padding:.5rem 1rem;font-size:.875rem;color:#3d4955">${row.date}</td>
+            <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.signups}</td>
+            <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.plans}</td>
+          </tr>`
+        )
+        .join('');
+      const { unknownSignupDates, unknownPlanDates } = data.coverage;
+      if (unknownSignupDates || unknownPlanDates) {
+        growthCoverage(
+          `Unknown or invalid creation dates excluded (any age): ${unknownSignupDates} signup records, ${unknownPlanDates} plan records.`
+        );
+        return 'partial';
+      }
+      growthCoverage('');
       return 'available';
     } catch {
+      growthCoverage('');
       const body = document.getElementById('an-timeseriesBody');
       if (body) {
         body.innerHTML =
@@ -372,7 +396,7 @@
       loadMetrics(),
     ]);
     if (generation === overviewGeneration && window.AdminOverviewActive === true) {
-      const growth = await loadUserGrowth(metrics.series);
+      const growth = await loadUserGrowth(metrics.series, metrics.coverage);
       if (generation === overviewGeneration && window.AdminOverviewActive === true) {
         snapshot = [...revenue, metrics.availability, growth];
       }

@@ -12,7 +12,7 @@
 <link rel='stylesheet' href='/assets/css/styles.css?v=04f19d0f630c'>
 <link rel='stylesheet' href='/assets/css/eventflow-17.0.0.css?v=18.3.0'>
   <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653">
-  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=64a662c65c12">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=c246fdd67909">
   <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=ed6e7ed2c0fb">
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c">
 <link rel='stylesheet' href='/assets/css/utilities.css?v=18.3.0'>
@@ -527,10 +527,11 @@
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
         <h3 style="margin:0;">Maintenance Mode</h3>
-        <button class="ef-cta btn" id="quickToggleMaintenance" style="min-width:120px;">
+        <button class="ef-cta btn" id="quickToggleMaintenance" style="min-width:120px;" aria-describedby="maintenanceQuickHint" disabled>
           <span id="maintenanceStatusText">Loading...</span>
         </button>
       </div>
+      <p class="small" id="maintenanceQuickHint" role="status" hidden></p>
       <div class="warning-banner">
         <strong>⚠︎ Warning:</strong> Enabling maintenance mode will make the site inaccessible to all users except admins.
       </div>
@@ -559,7 +560,7 @@
           <option value="1440">24 hours</option>
         </select>
         <div class="small" style="margin-top:0.5rem;color:#667;">
-          When set, maintenance mode will automatically disable after the selected duration. Leave blank to disable manually.
+          Saving the notice keeps the current end time. Change the duration to set a new timer from save time, or choose manual disable.
         </div>
         <div id="maintenanceCountdown" style="display:none;margin-top:0.5rem;padding:0.5rem;background:#f0f7ff;border-radius:6px;color:#4f46e5;font-weight:500;">
         </div>
@@ -570,7 +571,7 @@
         <textarea id="maintenanceMessage" rows="3" placeholder="We're performing scheduled maintenance. We'll be back soon!"></textarea>
       </div>
 
-      <button class="ef-cta btn btn-danger" id="saveMaintenanceMode">Update Maintenance Mode</button>
+      <button class="ef-cta btn btn-danger" id="saveMaintenanceMode" disabled>Update Maintenance Mode</button>
     </div>
         </section>
         <section id="settings-backups" class="settings-task-panel" data-settings-panel="backups" aria-labelledby="settings-heading-backups">
@@ -761,9 +762,9 @@
   </div>
   </footer>
 
-<script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
+<script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
 <script src="/assets/js/pages/admin-settings-workspace.js?v=e82e48680418" defer></script>
-<script src="/assets/js/pages/admin-settings-init.js?v=c62c75dfb6a6" defer></script>
+<script src="/assets/js/pages/admin-settings-init.js?v=c463cab655ca" defer></script>
 <script src="/assets/js/pages/admin-signup-popup-init.js?v=1.0.0" defer></script>
 <script src="/assets/js/pages/admin-seasonal-theme-init.js?v=1.0.0" defer></script>
 <script src="/assets/js/pages/admin-ops-assistant-init.js?v=ba9919e698d7" defer></script>

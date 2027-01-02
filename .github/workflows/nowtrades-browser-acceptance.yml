@@ -140,7 +140,7 @@ jobs:
           tests/unit/partner-cashout-strict-store.test.js
           tests/unit/partner-cashout-strict-store-edge-coverage.test.js
           tests/unit/partner-cashout-admin-ui.test.js
-          tests/unit/admin-group7.test.js
+          tests/unit/admin-group7.test.js tests/unit/admin-growth-reporting.test.js
       - name: Verify complete community report and held-content queues
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -300,6 +300,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-legacy-tab-bookmarks.spec.js --project=chromium
       - name: Verify Email Centre provider event timeline and receipt times
         run: npx --no-install playwright test e2e/admin-email-timeline-evidence.spec.js --project=chromium
+      - name: Verify admin command palette and native keyboard ownership
+        run: npx --no-install playwright test e2e/admin-command-palette.spec.js --project=chromium
       - name: Verify directory search results on phone, tablet and desktop
         run: >-
           npx playwright test e2e/nowtrades-public-journeys.spec.js --project=chromium
@@ -355,7 +357,7 @@ jobs:
         run: npx --no-install playwright test e2e/admin-case-dialog-responsive.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
         run: >-
-          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js e2e/admin-export-scope.spec.js
+          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js e2e/admin-export-scope.spec.js e2e/admin-maintenance-deadline.spec.js e2e/admin-maintenance-quick-action.spec.js
           --project=chromium --output=test-results/admin-confirmation-layout
       - name: Verify persisted closure billing review receipts
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/account-closure-billing.test.js
@@ -367,8 +369,12 @@ jobs:
         run: npx --no-install playwright test e2e/signup-popup-guest-preference.spec.js --project=chromium
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
+      - name: Verify selected trade review pagination and publication state
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/public-reviews-both-shapes.test.js tests/unit/reviews-route-loading.test.js
+      - name: Verify trade detail photo and review evidence
+        run: npx --no-install playwright test e2e/admin-trade-evidence.spec.js --project=chromium
       - name: Verify confirmed reporting period, CSV and analytics freshness
-        run: npx --no-install playwright test e2e/admin-reporting-period.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-reporting-period.spec.js e2e/admin-growth-date-quality.spec.js --project=chromium
       - name: Verify compact current Overview queue counts
         run: npx --no-install playwright test e2e/admin-overview-queue-counts.spec.js --project=chromium
       - name: Stripe reporting unit and receipt checks

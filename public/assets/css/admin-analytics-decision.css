@@ -22,9 +22,16 @@
 }
 
 .analytics-decision-header p,
+#analyticsCoverageSummary,
 .analytics-decision-card__intro,
 .analytics-definition-grid p {
   color: #475569;
+}
+
+#analyticsCoverageSummary {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
 }
 
 .analytics-decision-eyebrow,

@@ -222,8 +222,14 @@ describe('behaviour analytics decision summary', () => {
     );
     const routeSource = fs.readFileSync(path.join(root, 'routes/behaviour-analytics.js'), 'utf8');
     expect(decisionScript).toContain('offsetDays=${encodeURIComponent(days)}');
-    expect(decisionScript).toContain('retentionDays < days * 2');
-    expect(decisionScript).toContain('earliestEventAt');
+    const behaviourScript = fs.readFileSync(
+      path.join(root, 'public/assets/js/pages/admin-behaviour-analytics.js'),
+      'utf8'
+    );
+    expect(decisionScript).toMatch(/report\.retainedCoverage\(\s*state\.current\.window/);
+    expect(decisionScript).toMatch(/report\.retainedCoverage\(\s*state\.previous\.window/);
+    expect(behaviourScript).toContain('status?.earliestEventAt');
+    expect(behaviourScript).toContain('asOf - retention * DAY_MS');
     expect(decisionScript).toContain('/admin-supplier-detail?id=${encodeURIComponent(id)}');
     expect(decisionScript).toContain('/^\\s*[=+\\-@]/');
     expect(collectorScript).toContain('function currentEntityContext()');

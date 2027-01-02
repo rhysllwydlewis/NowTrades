@@ -417,12 +417,28 @@
 .behaviour-trend {
   min-height: 250px;
   padding: 1rem 1.1rem 0.85rem;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.behaviour-period-coverage {
+  margin: 0 0 0.8rem;
+  font-size: 0.82rem;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.behaviour-trend__legend {
+  color: #475569;
+  font-size: 0.75rem;
+  margin: 0 0 0.75rem;
 }
 
 .behaviour-trend__plot {
   display: grid;
   height: 220px;
-  grid-template-columns: repeat(auto-fit, minmax(34px, 1fr));
+  grid-template-columns: repeat(var(--trend-days), minmax(65px, 1fr));
+  min-width: calc(var(--trend-days) * 72px);
   align-items: end;
   gap: 0.45rem;
 }
@@ -463,11 +479,18 @@
 
 .behaviour-trend__bar {
   width: 100%;
-  min-height: 4px;
   border-radius: 7px 7px 3px 3px;
   background: var(--nt-brand-link, #934900);
   box-shadow: 0 4px 10px rgba(11, 128, 115, 0.18);
   transition: height 220ms ease;
+}
+
+.behaviour-trend__column[data-state='unavailable'] .behaviour-trend__track {
+  background: #e2e8f0;
+}
+
+.behaviour-trend__column[data-state='observed'] .behaviour-trend__bar {
+  opacity: 0.55;
 }
 
 .behaviour-trend__label {
@@ -906,10 +929,6 @@
 
   .behaviour-trend {
     overflow-x: auto;
-  }
-
-  .behaviour-trend__plot {
-    min-width: 620px;
   }
 
   .behaviour-recommendations {
