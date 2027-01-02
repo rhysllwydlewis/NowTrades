@@ -75,7 +75,8 @@ describe('Admin Reports Endpoints - CSRF Protection', () => {
   describe('Audit Logging', () => {
     it('should create audit logs for resolve actions', () => {
       expect(reportsRoutesContent).toContain('AUDIT_ACTIONS.REPORT_RESOLVED');
-      expect(reportsRoutesContent).toContain('auditLog({');
+      expect(reportsRoutesContent).toContain('recordReportDecision({');
+      expect(reportsRoutesContent).toContain('auditLog,');
     });
 
     it('should create audit logs for dismiss actions', () => {
@@ -83,7 +84,11 @@ describe('Admin Reports Endpoints - CSRF Protection', () => {
         /POST \/api\/admin\/reports\/:id\/dismiss[\s\S]*?module\.exports/
       );
       expect(dismissRoute).toBeTruthy();
-      expect(dismissRoute[0]).toContain('auditLog({');
+      expect(dismissRoute[0]).toContain('recordReportDecision({');
+      expect(dismissRoute[0]).toContain('auditAction: AUDIT_ACTIONS.REPORT_DISMISSED');
+      const decision = fs.readFileSync(path.join(__dirname, '../../services/adminReportDecision.service.js'), 'utf8');
+      expect(decision).toContain('await auditLog(auditEntry)');
+      expect(decision).toContain("await db.findOne('audit_logs', { id: history.id }, strict)");
     });
   });
 });

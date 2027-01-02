@@ -54,8 +54,15 @@ test('Payments view shows pending refund separately and labels a confirmed parti
         json: {
           items: payments,
           summary: {
+            revenueBasis: {
+              source: 'local_ledger',
+              calendarMonthUtc: '2026-12',
+              currency: 'gbp',
+              status: 'confirmed',
+            },
             totalRevenue: 175,
             refundedTotal: 25,
+            undatedIncomeTotal: 0,
             undatedRefundTotal: 10,
             monthRevenue: -15,
             totalTransactions: 2,
@@ -79,9 +86,9 @@ test('Payments view shows pending refund separately and labels a confirmed parti
   await expect(pending).not.toContainText('£100.00 refunded');
   await expect(page.locator('#totalRevenue')).toHaveText('£175.00');
   await expect(page.locator('#monthChange')).toHaveText(
-    'Dated net this month; £10.00 refunds have no confirmed date'
+    '2026-12 UTC · Partial · dated net receipts; £10.00 refunds have no confirmed date'
   );
   await expect
     .poll(() => page.evaluate(() => window.Chart.getChart('revenueChart')?.data.datasets[0].label))
-    .toBe('Dated net revenue (£)');
+    .toBe('Dated local net receipts (£)');
 });

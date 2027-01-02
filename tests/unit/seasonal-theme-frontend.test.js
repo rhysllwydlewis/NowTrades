@@ -14,6 +14,7 @@
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const root = path.join(__dirname, '..', '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -305,9 +306,8 @@ describe('navbar hook', () => {
 describe('admin card', () => {
   it('matches the markup it is written for, and is loaded by the settings page', () => {
     expect(report.admin.initial.markupHasIds).toBe(true);
-    expect(read('public/admin-settings.html')).toMatch(
-      /pages\/admin-seasonal-theme-init\.js\?v=1\.0\.0/
-    );
+    const pin = crypto.createHash('sha256').update(fs.readFileSync(path.join(root,'public/assets/js/pages/admin-seasonal-theme-init.js'))).digest('hex').slice(0,12);
+    expect(read('public/admin-settings.html')).toContain(`pages/admin-seasonal-theme-init.js?v=${pin}`);
   });
 
   it('shows what is live and what happens next, and hides the manual controls while auto is on', () => {
@@ -386,6 +386,6 @@ describe('admin card', () => {
   });
 
   it('says so, rather than staying on "Loading", if the settings cannot be read', () => {
-    expect(report.admin.loadFails.statusText).toMatch(/Could not load/);
+    expect(report.admin.loadFails.statusText).toMatch(/unavailable/i);
   });
 });

@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="/assets/css/components.css?v=5f9437b80062">
   <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2">
   <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653">
-  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=c246fdd67909">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=dc01c52f4fde">
   <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=ed6e7ed2c0fb">
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c">
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
@@ -35,7 +35,7 @@
     <meta name="msapplication-config" content="/browserconfig.xml">
   <script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
   <script src="/assets/js/components.js?v=dd847386f6e2" defer></script>
-  <script src="/assets/js/admin-navbar.js?v=269bf5e5e8a3" defer></script>
+  <script src="/assets/js/admin-navbar.js?v=42b7a0ffa14b" defer></script>
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=9e22e880ae39">
 <style>
     /* The card captions were picking up the full heading size (about 2rem), so "Total Revenue
@@ -67,6 +67,13 @@
     .payment-status--failed { background: #fee2e2; color: #991b1b; }
     .payment-status--refunded { background: #e0e7ff; color: #3730a3; }
     .payment-status--disputed { background: #ffedd5; color: #9a3412; }
+    .payments-detail-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
+    .payments-detail-grid .chart-container { min-width: 0; }
+    .payments-detail-grid canvas[hidden] { display: none !important; }
+    .payment-chart-data summary { cursor: pointer; font-weight: 600; padding: .65rem 0; }
+    .payment-chart-data table { width: 100%; }
+    .payment-reference { display: block; max-width: 18rem; overflow-wrap: anywhere; white-space: normal; }
+    .payment-reference-cell button { margin-top: .35rem; }
   </style>
 </head>
 <body class="has-admin-navbar admin">
@@ -155,8 +162,9 @@
           </svg>
         </div>
         <div class="stat-content">
-          <div class="stat-label">MRR (Subscriptions)</div>
+          <div class="stat-label">Estimated monthly recurring revenue</div>
           <div class="stat-value" id="an-mrr">—</div>
+          <div class="stat-change">Local active/trialling plan prices · monthly equivalent, not receipts</div>
         </div>
       </div>
 
@@ -391,9 +399,8 @@
           <span id="stripeStatus" class="status-pill"></span>
         </div>
         <p>
-          Revenue is what paid invoices brought in, less refunds, and active subscriptions are the
-          subscriptions on record (the same count the Analytics page shows). When Stripe is connected,
-          the "This Month's Revenue" card also shows Stripe's own figure for the last 30 days, net of refunds.
+          Local net receipts are recorded paid invoices and other recorded payments, less recorded refunds.
+          The calendar-month figure uses UTC dates. Stripe's rolling 30-day net receipts are a separate measure.
         </p>
       </div>
 
@@ -410,7 +417,7 @@
       <!-- Stats Overview -->
       <div class="stats-grid payments-stats-grid">
         <div class="stat-card">
-          <h3>Total Revenue (All Time)</h3>
+          <h3>Local net receipts (all recorded)</h3>
           <p class="stat-value" id="totalRevenue">—</p>
           <p class="stat-change" id="revenueChange">—</p>
         </div>
@@ -428,22 +435,38 @@
         </div>
         
         <div class="stat-card">
-          <h3>This Month's Revenue</h3>
+          <h3>Local net receipts (calendar month)</h3>
           <p class="stat-value" id="monthRevenue">—</p>
           <p class="stat-change" id="monthChange">—</p>
+          <p class="stat-change" id="providerRollingReceipts">—</p>
         </div>
       </div>
 
       <!-- Charts -->
       <div class="payments-detail-grid">
         <div class="chart-container">
-          <h3>Revenue Over Time</h3>
-          <canvas id="revenueChart"></canvas>
+          <h3>Local net receipts · last 12 UTC months</h3>
+          <p class="small" id="revenueChartEvidence" role="status"></p>
+          <canvas id="revenueChart" aria-hidden="true"></canvas>
+          <details id="revenueChartData" class="payment-chart-data">
+            <summary>Revenue by month (table)</summary>
+            <div class="table-wrapper"><table aria-label="Revenue over time, last 12 UTC months">
+              <thead><tr><th scope="col">Month (UTC)</th><th scope="col" id="revenueChartDataHeading">Dated local net receipts (£)</th></tr></thead>
+              <tbody id="revenueChartDataBody"><tr><td colspan="2">Loading revenue data…</td></tr></tbody>
+            </table></div>
+          </details>
         </div>
         
         <div class="chart-container">
           <h3>Subscription Plans Distribution</h3>
-          <canvas id="plansChart"></canvas>
+          <canvas id="plansChart" aria-hidden="true"></canvas>
+          <details id="plansChartData" class="payment-chart-data">
+            <summary>Subscription plans (table)</summary>
+            <div class="table-wrapper"><table aria-label="Active and trialing subscription plan distribution">
+              <thead><tr><th scope="col">Plan</th><th scope="col">Subscriptions</th></tr></thead>
+              <tbody id="plansChartDataBody"><tr><td colspan="2">Loading plan data…</td></tr></tbody>
+            </table></div>
+          </details>
         </div>
       </div>
 
@@ -496,7 +519,7 @@
                 <th>Plan</th>
                 <th>Amount</th>
                 <th>Status</th>
-                <th>Transaction ID</th>
+                <th>Payment reference</th>
               </tr>
             </thead>
             <tbody id="paymentsTableBody">
@@ -532,7 +555,7 @@
 <script src="/assets/vendor/chart.umd.js?v=18.5.14" defer></script>
 <script src="/assets/js/pages/closure-billing-review.js?v=84d984532329" defer></script>
 <script src="/assets/js/utils/admin-stripe-reporting.js?v=7b368b8d1cf6" defer></script>
-<script src="/assets/js/pages/admin-payments-init.js?v=0236516a8c9a" defer></script>
+<script src="/assets/js/pages/admin-payments-init.js?v=8428cbb5597e" defer></script>
 <script src="/assets/js/pages/admin-analytics-init.js?v=2845f3622248" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>

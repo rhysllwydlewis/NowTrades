@@ -8,6 +8,7 @@
  */
 (function () {
   const ENDPOINT = '/api/admin/settings/seasonal-theme';
+  const evidence = window.AdminSettingsEvidence;
 
   const autoInput = document.getElementById('seasonalAuto');
   const statusBox = document.getElementById('seasonalStatus');
@@ -17,12 +18,35 @@
   const occasionList = document.getElementById('seasonalOccasionList');
   const tableNote = document.getElementById('seasonalTableNote');
   const saveButton = document.getElementById('saveSeasonalTheme');
+  const retry = document.getElementById('retrySeasonalTheme');
 
-  if (!autoInput || !statusBox || !themeSelect || !occasionList || !saveButton) {
+  if (
+    !autoInput ||
+    !statusBox ||
+    !manualBox ||
+    !themeSelect ||
+    !returnInput ||
+    !occasionList ||
+    !saveButton ||
+    !retry
+  ) {
     return;
   }
 
   let state = null;
+  let loading = false;
+  let saving = false;
+  function enableEditor(enabled) {
+    [
+      autoInput,
+      themeSelect,
+      returnInput,
+      saveButton,
+      ...occasionList.querySelectorAll('input[data-occasion]'),
+    ].forEach(control => {
+      control.disabled = !enabled;
+    });
+  }
 
   const parseDate = iso => {
     const [year, month, day] = iso.split('-').map(Number);
@@ -135,16 +159,40 @@
   }
 
   async function load() {
+    if (loading || saving) {
+      return;
+    }
+    loading = true;
+    state = null;
+    enableEditor(false);
+    autoInput.indeterminate = true;
+    evidence.showRetry(retry, false);
+    statusBox.textContent = 'Loading…';
     try {
-      state = await AdminShared.adminFetch(ENDPOINT, { method: 'GET' });
+      const result = await AdminShared.adminFetch(ENDPOINT, { method: 'GET' });
+      if (!evidence.validSeasonal(result)) {
+        throw new Error('Seasonal theme settings unavailable.');
+      }
+      state = result;
       render();
+      autoInput.indeterminate = false;
+      enableEditor(true);
+      document.dispatchEvent(new Event('settingsControlReady'));
     } catch (error) {
       AdminShared.debugError('Failed to load seasonal theme settings:', error);
-      statusBox.textContent = 'Could not load the seasonal theme settings. Refresh to try again.';
+      state = null;
+      statusBox.textContent = 'Seasonal theme settings unavailable.';
+      evidence.showRetry(retry, true);
+    } finally {
+      loading = false;
     }
   }
+  retry.addEventListener('click', load);
 
   autoInput.addEventListener('change', () => {
+    if (!state || saving) {
+      return;
+    }
     manualBox.hidden = autoInput.checked;
     // Turning auto off keeps whatever is live now, so nothing jumps.
     if (!autoInput.checked && !themeSelect.value && state?.resolved.theme) {
@@ -153,27 +201,37 @@
   });
 
   saveButton.addEventListener('click', async () => {
-    if (!state) {
+    if (!state || saving || saveButton.disabled) {
       return;
     }
     const excluded = Array.from(occasionList.querySelectorAll('input[data-occasion]'))
       .filter(box => !box.checked)
       .map(box => box.dataset.occasion);
-
+    const draft = {
+      auto: autoInput.checked,
+      manualTheme: themeSelect.value || null,
+      returnToAutoOn: returnInput.value || null,
+      excluded,
+    };
+    saving = true;
+    statusBox.textContent = 'Saving seasonal theme settings…';
     try {
       await AdminShared.safeAction(
         saveButton,
         async () => {
-          await AdminShared.fetchCSRFToken();
-          const result = await AdminShared.adminFetch(ENDPOINT, {
-            method: 'PUT',
-            body: {
-              auto: autoInput.checked,
-              manualTheme: themeSelect.value || null,
-              returnToAutoOn: returnInput.value || null,
-              excluded,
-            },
+          [
+            autoInput,
+            themeSelect,
+            returnInput,
+            ...occasionList.querySelectorAll('input[data-occasion]'),
+          ].forEach(control => {
+            control.disabled = true;
           });
+          await AdminShared.fetchCSRFToken();
+          const result = await AdminShared.adminFetch(ENDPOINT, { method: 'PUT', body: draft });
+          if (result?.success !== true || !evidence.matchesSeasonal(result, draft)) {
+            throw new Error('Seasonal theme save not confirmed. Draft retained.');
+          }
           state = result;
           render();
           return result;
@@ -185,7 +243,14 @@
         }
       );
     } catch {
-      // safeAction has already shown the error; keep the form as the admin left it.
+      state = null;
+      statusBox.textContent =
+        'Save not confirmed. Draft retained; reload current settings to review.';
+      evidence.showRetry(retry, true, 'Reload current settings');
+    } finally {
+      saving = false;
+      enableEditor(Boolean(state));
+      autoInput.indeterminate = !state;
     }
   });
 

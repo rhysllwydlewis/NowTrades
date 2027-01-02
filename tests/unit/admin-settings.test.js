@@ -254,7 +254,8 @@ describe('Admin Settings — Sign-up Popup', () => {
   });
 
   it('loads the sign-up popup controls from an isolated cache-busted script', () => {
-    expect(settingsHtmlContent).toContain('/assets/js/pages/admin-signup-popup-init.js?v=1.0.0');
+    const version = crypto.createHash('sha256').update(fs.readFileSync(SIGNUP_POPUP_INIT)).digest('hex').slice(0,12);
+    expect(settingsHtmlContent).toContain(`/assets/js/pages/admin-signup-popup-init.js?v=${version}`);
     expect(signupPopupInitContent).toContain('/api/admin/settings/signup-popup');
     expect(signupPopupInitContent).toContain('loadSettings');
     expect(signupPopupInitContent).toContain("document.getElementById('saveSignupPopup')");
@@ -371,10 +372,9 @@ describe('Admin Settings — Availability and Booking Feature Flags', () => {
     expect(settingsInitContent).toContain('featureQuoteBooking');
     expect(settingsInitContent).toContain('featureBookingPayments');
     expect(settingsInitContent).toContain(
-      'marketplaceAvailability: flags.marketplaceAvailability === true'
+      "marketplaceAvailability: 'featureMarketplaceAvailability'"
     );
-    expect(settingsInitContent).toContain(
-      "bookingPayments: getCheckboxValue('featureBookingPayments')"
-    );
+    expect(settingsInitContent).toContain("bookingPayments: getCheckboxValue('featureBookingPayments')");
+    expect(settingsInitContent).toContain('evidence.validFeatures(flags)');
   });
 });

@@ -25,6 +25,15 @@ function esc(val, max = 500) {
   return val.trim().slice(0, max);
 }
 
+// Accept only non-negative decimal integers, not arrays or fractional offsets.
+function pageInteger(raw, minimum) {
+  if (!/^\d+$/.test(typeof raw === 'string' || typeof raw === 'number' ? String(raw) : '')) {
+    return null;
+  }
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= minimum ? value : null;
+}
+
 // ── GET /api/v1/admin/external-contacts ──────────────────────────────────────
 router.get('/', authRequired, roleRequired('admin'), notificationLimiter, async (req, res) => {
   try {
@@ -36,6 +45,14 @@ router.get('/', authRequired, roleRequired('admin'), notificationLimiter, async 
       skip: rawSkip = 0,
       sort: rawSort = 'createdAt:desc',
     } = req.query;
+
+    const requestedLimit = pageInteger(rawLimit, 1);
+    const skip = pageInteger(rawSkip, 0);
+    if (requestedLimit === null || skip === null) {
+      res.status(400).json({ ok: false, error: 'Invalid pagination values' });
+      return;
+    }
+    const limit = Math.min(requestedLimit, 100);
 
     let all = await dbUnified.read('external_contacts', {
       throwOnError: true,
@@ -79,13 +96,21 @@ router.get('/', authRequired, roleRequired('admin'), notificationLimiter, async 
     all.sort((a, b) => {
       const va = a[sortField] || '';
       const vb = b[sortField] || '';
-      return sortDir === 'asc' ? (va > vb ? 1 : -1) : va < vb ? 1 : -1;
+      if (va < vb) {
+        return sortDir === 'asc' ? -1 : 1;
+      }
+      if (va > vb) {
+        return sortDir === 'asc' ? 1 : -1;
+      }
+      // Equal primary values must have the same order across successive reads.
+      const idA = String(a.id ?? '');
+      const idB = String(b.id ?? '');
+      return idA < idB ? -1 : idA > idB ? 1 : 0;
     });
 
     const total = all.length;
-    const limit = Math.min(Number(rawLimit) || 50, 100);
-    const skip = Math.max(Number(rawSkip) || 0, 0);
-    const items = all.slice(skip, skip + limit);
+    const start = Math.min(skip, total);
+    const items = all.slice(start, start + limit);
 
     // Summary counts
     const summary = {

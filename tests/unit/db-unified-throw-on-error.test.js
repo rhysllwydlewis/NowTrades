@@ -71,6 +71,33 @@ describe('db-unified throwOnError', () => {
     );
   });
 
+  it('passes current local authority through to account health, never malformed receipts as valid empty', async () => {
+    jest.restoreAllMocks();
+    const { buildUserSummary, listUsers } = require('../../services/adminUserSummary.service');
+    let supplierJson = '{}';
+    const localRead = jest.spyOn(store, 'read').mockImplementation(collection => {
+      if (collection === 'users') {
+        return [{ id: 'fixture', role: 'supplier', name: 'Fixture', verified: true }];
+      }
+      if (collection === 'suppliers') {
+        return JSON.parse(supplierJson);
+      }
+      return [];
+    });
+
+    for (const malformed of ['{}', 'null', 'false', '"bad receipt"']) {
+      supplierJson = malformed;
+      await expect(buildUserSummary()).rejects.toThrow('suppliers');
+      await expect(listUsers({ issue: 'any' })).rejects.toThrow('suppliers');
+    }
+    supplierJson = '[]';
+    const summary = await buildUserSummary();
+    expect(summary.suppliers.suppliersWithoutProfile).toBe(1);
+    const filtered = await listUsers({ issue: 'supplier_profile_missing' });
+    expect(filtered.total).toBe(1);
+    expect(localRead).toHaveBeenCalledWith('suppliers', { requireCurrent: true });
+  });
+
   it('trade picker projection requires the current local source and preserves only existing labels', async () => {
     const { readTradePicker } = require('../../services/adminTradePicker.service');
     await expect(readTradePicker(dbUnified)).rejects.toThrow('storage unavailable');

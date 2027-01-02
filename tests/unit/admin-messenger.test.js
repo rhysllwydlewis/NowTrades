@@ -66,8 +66,11 @@ describe('Admin Messenger Init (admin-messenger-init.js)', () => {
     expect(messengerInitContent).toContain('AdminShared.escapeHtml');
   });
 
-  it('handles empty conversations array (data.conversations || [])', () => {
-    expect(messengerInitContent).toMatch(/data\.conversations\s*\|\|/);
+  it('requires a confirmed conversation array and total before showing an empty state', () => {
+    expect(messengerInitContent).toContain('data?.success !== true');
+    expect(messengerInitContent).toContain('Array.isArray(data.conversations)');
+    expect(messengerInitContent).toContain('Number.isSafeInteger(data.total)');
+    expect(messengerInitContent).not.toMatch(/data\.conversations\s*\|\|/);
   });
 
   it('shows empty-state row when no conversations found', () => {

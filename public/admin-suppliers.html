@@ -14,11 +14,11 @@
 <link rel='stylesheet' href='/assets/css/components.css?v=5f9437b80062'>
 <link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'>
 <link rel='stylesheet' href='/assets/css/admin.css?v=2cc59e526653'>
-<link rel='stylesheet' href='/assets/css/admin-enhanced.css?v=c246fdd67909'>
+<link rel='stylesheet' href='/assets/css/admin-enhanced.css?v=dc01c52f4fde'>
 <link rel='stylesheet' href='/assets/css/admin-navbar.css?v=ed6e7ed2c0fb'>
 <link rel='stylesheet' href='/assets/css/admin-cards.css?v=ce7f951fbc3c'><script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
 <script src="/assets/js/components.js?v=dd847386f6e2" defer></script>
-<script src="/assets/js/admin-navbar.js?v=269bf5e5e8a3" defer></script>
+<script src="/assets/js/admin-navbar.js?v=42b7a0ffa14b" defer></script>
 <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
 <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=e5bbe9f12f9c">
@@ -58,12 +58,16 @@
         <span id="autoApproveVerificationDesc">When ON, newly created trade business profiles are automatically approved and can immediately create services, send messages and appear in search. Calendar publishing still follows the trade business category or an explicit admin override. When OFF, new trade businesses start unapproved and must submit a verification request for admin review.</span>
       </div>
       <div class="ap-toggle-control">
-        <span class="ap-toggle-state ap-toggle-state--off" id="verificationToggleStateLabel" aria-live="polite">OFF</span>
+        <span class="ap-toggle-state" id="verificationToggleStateLabel" aria-live="polite">Checking…</span>
         <label class="toggle-switch" for="autoApproveVerificationToggle" aria-label="Toggle auto-approve for new trade businesses">
-          <input type="checkbox" id="autoApproveVerificationToggle" aria-describedby="autoApproveVerificationDesc">
+          <input type="checkbox" id="autoApproveVerificationToggle" aria-describedby="autoApproveVerificationDesc verificationPolicyReceipt" disabled>
           <span class="toggle-slider" role="presentation"></span>
         </label>
       </div>
+    </div>
+    <div class="flex-gap" style="align-items:center;flex-wrap:wrap">
+      <p class="small" id="verificationPolicyReceipt" role="status" aria-live="polite" hidden></p>
+      <button type="button" class="ef-cta btn btn-secondary" id="verificationPolicyRetry" hidden style="display:none">Retry</button>
     </div>
   </div>
 
@@ -224,7 +228,7 @@
   </footer>
 
 <script src="/assets/js/admin-deletion-receipt.js?v=de179ce56d39" defer></script>
-<script src="/assets/js/pages/admin-suppliers-init.js?v=a8470018ea8c" defer></script>
+<script src="/assets/js/pages/admin-suppliers-init.js?v=c19b186ad566" defer></script>
 <script src="/assets/js/pages/admin-suppliers-health-consistency.js?v=2.0.1" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>

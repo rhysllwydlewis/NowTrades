@@ -42,12 +42,17 @@
   const PERCENT_METRICS = new Set(['answeredPercentage', 'helpfulAnswerRate']);
   const HOUR_METRICS = new Set(['medianHoursToFirstReply', 'medianHoursToReportResolution']);
 
-  function tabFromHash() {
-    const key = window.location.hash.slice(1);
-    return TABS.some(tab => tab.key === key) ? key : 'dashboard';
+  // Dashboard is the safe default for an absent or unsupported fragment.
+  const DEFAULT_TAB = 'dashboard';
+  function normaliseTab(key) {
+    return TABS.some(tab => tab.key === key) ? key : DEFAULT_TAB;
   }
 
-  let active = tabFromHash();
+  function tabFromHash() {
+    return normaliseTab(window.location.hash.slice(1));
+  }
+
+  let active = null;
 
   /**
    * Render the tab strip and the active panel container.
@@ -97,23 +102,37 @@
     selected?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
-  function selectTab(key, focus, updateAddress = true) {
-    active = key;
-    if (updateAddress && window.location.hash !== `#${active}`) {
-      window.location.hash = active;
+  function selectTab(key, focus, fromAddress = false) {
+    const next = normaliseTab(key);
+    const hash = `#${next}`;
+    if (window.location.hash !== hash) {
+      if (fromAddress) {
+        // Canonicalise unknown/empty navigation without adding a history entry.
+        window.history.replaceState(window.history.state, '', hash);
+      } else {
+        window.history.pushState(window.history.state, '', hash);
+      }
     }
+    if (active === next) {
+      if (focus && !fromAddress) {
+        revealSelectedTab(true);
+      }
+      return;
+    }
+    active = next;
     // Preserve the previous detached-panel boundary for outstanding queue reads.
     shell();
     revealSelectedTab(focus);
     load();
   }
 
-  window.addEventListener('hashchange', () => {
-    const key = tabFromHash();
-    if (key !== active) {
-      selectTab(key, root.contains(document.activeElement), false);
-    }
-  });
+  function navigateFromAddress() {
+    selectTab(tabFromHash(), root.contains(document.activeElement), true);
+  }
+
+  // Back/Forward can emit both events; the shared selection path is idempotent.
+  window.addEventListener('popstate', navigateFromAddress);
+  window.addEventListener('hashchange', navigateFromAddress);
 
   /**
    * Render a definition list of metrics.
@@ -751,7 +770,5 @@
   // showing a faint, wrongly-positioned "Community centre" heading behind
   // the real admin UI once this script took over.
   EFC.hideFallback();
-  shell();
-  revealSelectedTab(false);
-  load();
+  navigateFromAddress();
 })();

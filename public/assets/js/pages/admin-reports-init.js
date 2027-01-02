@@ -6,6 +6,29 @@
   const MAX_PAGES = 50;
   let allReports = [];
   let totalReports = 0;
+  let loadGeneration = 0;
+  let rowsReady = false;
+  const openStatuses = new Set(['pending', 'reviewing', 'open']);
+  const failedDrafts = new Map();
+  const draftOwners = new Map();
+
+  function isOpenReport(report) {
+    return report && openStatuses.has(report.status);
+  }
+
+  function reviewedVersion(report) {
+    return { expectedStatus: report.status, expectedUpdatedAt: report.updatedAt ?? null };
+  }
+
+  function requireDecisionReceipt(data, id, status, resolution, previous) {
+    const report = data?.report;
+    const revision = typeof report?.updatedAt === 'string' ? Date.parse(report.updatedAt) : NaN;
+    if (report?.id !== id || report.status !== status || report.resolution !== resolution ||
+        !Number.isFinite(revision) || (previous !== null && revision <= Date.parse(previous))) {
+      throw new Error('Report decision was not confirmed.');
+    }
+    return report;
+  }
 
   async function fetchAllReports() {
     const items = [];
@@ -21,12 +44,24 @@
   }
 
   async function loadReports() {
+    const generation = ++loadGeneration;
+    rowsReady = false;
+    allReports = [];
+    totalReports = 0;
+    document.getElementById('reportsContainer').textContent = 'Loading reports…';
     try {
       const { items, total } = await fetchAllReports();
+      if (generation !== loadGeneration) {
+        return;
+      }
       allReports = items;
       totalReports = total;
+      rowsReady = true;
       renderReports();
     } catch (error) {
+      if (generation !== loadGeneration) {
+        return;
+      }
       console.error('Error loading reports:', error);
       document.getElementById('reportsContainer').innerHTML =
         '<div class="data-section"><p class="small" style="color:#dc2626;">Failed to load reports. Please try again.</p></div>';
@@ -47,7 +82,7 @@
 
   function renderReports() {
     const container = document.getElementById('reportsContainer');
-    if (!container) {
+    if (!container || !rowsReady) {
       return;
     }
 
@@ -101,7 +136,7 @@
           <td>
             <button class="ef-cta btn-sm btn-secondary" data-action="view-report" data-id="${report.id}">View case</button>
             ${
-              report.status !== 'resolved' && report.status !== 'dismissed'
+              isOpenReport(report)
                 ? `<button class="ef-cta btn-sm btn-success" data-action="resolve" data-id="${report.id}">Resolve</button>
                  <button class="ef-cta btn-sm btn-quiet" data-action="dismiss" data-id="${report.id}">Dismiss</button>`
                 : '<span class="small">—</span>'
@@ -215,7 +250,12 @@
     }
   }
 
-  function showResolveModal(reportId) {
+  function showResolveModal(reportId, reviewed) {
+    const version = reviewedVersion(reviewed);
+    const owner = Symbol('report draft');
+    draftOwners.set(reportId, owner);
+    const restoredDraft = failedDrafts.get(reportId);
+    let preserveDraft = Boolean(restoredDraft);
     const modal = document.createElement('div');
     modal.className = 'modal-overlay active admin-case-overlay';
     modal.innerHTML = `
@@ -247,6 +287,7 @@
             <label for="resolveNotes">Notes (optional)</label>
             <textarea id="resolveNotes" rows="3" placeholder="Any additional notes for audit trail..."></textarea>
           </div>
+          <p class="small" id="resolveDecisionStatus" role="status" aria-live="polite"></p>
           <div class="action-buttons">
             <button type="submit" class="ef-cta btn btn-success">Save report decision</button>
             <button type="button" class="ef-cta btn btn-secondary" id="cancelResolve">Cancel</button>
@@ -270,6 +311,13 @@
         );
       },
     });
+    if (restoredDraft) {
+      modal.querySelector('#resolveResolution').value = restoredDraft.resolution;
+      modal.querySelector('#resolveAction').value = restoredDraft.action;
+      modal.querySelector('#resolveNotes').value = restoredDraft.notes;
+      modal.querySelector('#resolveDecisionStatus').textContent =
+        'Previous draft restored. Review this current case before submitting.';
+    }
     modal.querySelector('#closeResolve').addEventListener('click', () => modal.remove());
     modal.querySelector('#cancelResolve').addEventListener('click', () => modal.remove());
     modal.addEventListener('click', e => {
@@ -277,27 +325,57 @@
         modal.remove();
       }
     });
-    modal.querySelector('#resolveForm').addEventListener('submit', async e => {
+    const form = modal.querySelector('#resolveForm');
+    const rememberDraft = () => {
+      if (preserveDraft && draftOwners.get(reportId) === owner) {
+        failedDrafts.set(reportId, {
+          resolution: modal.querySelector('#resolveResolution').value,
+          action: modal.querySelector('#resolveAction').value,
+          notes: modal.querySelector('#resolveNotes').value,
+        });
+      }
+    };
+    form.addEventListener('input', rememberDraft);
+    form.addEventListener('change', rememberDraft);
+    form.addEventListener('submit', async e => {
       e.preventDefault();
-      const resolution = document.getElementById('resolveResolution').value;
-      const action = document.getElementById('resolveAction').value;
-      const notes = document.getElementById('resolveNotes').value.trim();
+      const resolution = modal.querySelector('#resolveResolution').value;
+      const action = modal.querySelector('#resolveAction').value;
+      const draftNotes = modal.querySelector('#resolveNotes').value;
+      const notes = draftNotes.trim();
       const submitBtn = modal.querySelector('button[type="submit"]');
+      if (submitBtn.disabled) {
+        return;
+      }
+      const status = modal.querySelector('#resolveDecisionStatus');
       submitBtn.disabled = true;
       submitBtn.textContent = 'Submitting decision…';
+      status.textContent = 'Confirming the report decision…';
       try {
-        await AdminShared.api(`/api/admin/reports/${reportId}/resolve`, 'POST', {
+        const result = await AdminShared.api(`/api/admin/reports/${encodeURIComponent(reportId)}/resolve`, 'POST', {
           resolution,
           action,
           notes,
+          ...version,
         });
-        AdminShared.showToast('Report decision submitted. No moderation performed here.', 'info');
+        requireDecisionReceipt(result, reportId, 'resolved', resolution, version.expectedUpdatedAt);
+        if (draftOwners.get(reportId) === owner) {
+          failedDrafts.delete(reportId);
+          draftOwners.delete(reportId);
+        }
+        AdminShared.showToast('Report decision recorded. No moderation performed here.', 'success');
         await loadReports();
         modal.remove();
       } catch (error) {
-        AdminShared.showToast(error.message || 'Failed to resolve report', 'error');
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Save report decision';
+        const message = error.message || 'Failed to resolve report';
+        AdminShared.showToast(message, 'error');
+        // Keep the failed draft only in this page and only for this case.
+        // A slower, superseded dialog cannot overwrite a newer draft.
+        preserveDraft = true;
+        rememberDraft();
+        status.textContent = `${message} Your draft is retained for this case. Close and review the current case before trying again.`;
+        submitBtn.textContent = 'Review case before retrying';
+        await loadReports();
       }
     });
   }
@@ -315,8 +393,16 @@
     if (action === 'view-report' && id) {
       await showReportCase(id);
     } else if (action === 'resolve' && id) {
-      showResolveModal(id);
+      const reviewed = rowsReady && allReports.find(report => report.id === id);
+      if (isOpenReport(reviewed)) {
+        showResolveModal(id, reviewed);
+      }
     } else if (action === 'dismiss' && id) {
+      const reviewed = rowsReady && allReports.find(report => report.id === id);
+      if (!isOpenReport(reviewed)) {
+        return;
+      }
+      const version = reviewedVersion(reviewed);
       const confirmed = await AdminShared.showConfirmModal({
         title: 'Dismiss Report',
         message: 'Are you sure you want to dismiss this report? This action cannot be undone.',
@@ -327,12 +413,13 @@
       }
       try {
         button.disabled = true;
-        await AdminShared.api(`/api/admin/reports/${id}/dismiss`, 'POST', {});
+        const result = await AdminShared.api(`/api/admin/reports/${encodeURIComponent(id)}/dismiss`, 'POST', version);
+        requireDecisionReceipt(result, id, 'dismissed', 'invalid', version.expectedUpdatedAt);
         AdminShared.showToast('Report dismissed', 'success');
         await loadReports();
       } catch (error) {
         AdminShared.showToast(error.message || 'Failed to dismiss report', 'error');
-        button.disabled = false;
+        await loadReports();
       }
     }
   });

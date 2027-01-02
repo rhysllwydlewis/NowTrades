@@ -98,6 +98,7 @@ describe('buildPaymentsView with the records Stripe checkout really creates', ()
     },
     {
       id: 'pay_3',
+      currency: 'gbp',
       userId: 'u1',
       stripePaymentId: 'pi_3',
       amount: 20,
@@ -118,7 +119,13 @@ describe('buildPaymentsView with the records Stripe checkout really creates', ()
     },
   ];
   const invoices = [
-    { status: 'paid', amount: 129, stripePaymentIntentId: 'cs_1', paidAt: '2026-10-20T00:00:00Z' },
+    {
+      status: 'paid',
+      currency: 'gbp',
+      amount: 129,
+      stripePaymentIntentId: 'cs_1',
+      paidAt: '2026-10-20T00:00:00Z',
+    },
     { status: 'open', amount: 50, stripePaymentIntentId: 'cs_2' },
   ];
   const subscriptions = [
@@ -181,8 +188,8 @@ describe('buildPaymentsView with the records Stripe checkout really creates', ()
       users: [],
       subscriptions: [],
       invoices: [
-        { status: 'paid', amount: 0.1, paidAt: '2026-10-01T00:00:00Z' },
-        { status: 'paid', amount: 0.2, paidAt: '2026-10-02T00:00:00Z' },
+        { status: 'paid', currency: 'gbp', amount: 0.1, paidAt: '2026-10-01T00:00:00Z' },
+        { status: 'paid', currency: 'gbp', amount: 0.2, paidAt: '2026-10-02T00:00:00Z' },
       ],
       now: NOW,
     });
@@ -195,6 +202,7 @@ describe('provider-linked revenue and refunds', () => {
     stripeInvoiceId: 'in_1',
     userId: 'u1',
     status: 'paid',
+    currency: 'gbp',
     amount: 29,
     paidAmount: 29,
     paidAt: '2026-10-01T00:00:00Z',
@@ -205,6 +213,7 @@ describe('provider-linked revenue and refunds', () => {
     userId: 'u1',
     stripePaymentId: 'cs_1',
     type: 'subscription',
+    currency: 'gbp',
     amount: 29,
     status: 'succeeded',
     metadata: {
@@ -331,5 +340,199 @@ describe('the Payments page', () => {
       .digest('hex')
       .slice(0, 12);
     expect(html).toContain(`admin-payments-init.js?v=${fingerprint}`);
+  });
+});
+
+describe('recorded local receipt period and currency evidence', () => {
+  const view = (invoices, payments = []) =>
+    buildPaymentsView({
+      invoices,
+      payments,
+      users: [],
+      subscriptions: [{ status: 'active', plan: 'pro' }],
+      now: new Date('2027-01-15T00:00:00Z'),
+    });
+  const invoice = (amount, date, currency = 'gbp') => ({
+    status: 'paid',
+    amount,
+    paidAt: date,
+    currency,
+  });
+
+  test('all-recorded net and dated UTC calendar month reconcile to the confirmed paid invoices', () => {
+    const result = view(
+      [
+        invoice(100, '2026-12-20T00:00:00Z'),
+        invoice(25, '2027-01-03T00:00:00Z'),
+        invoice(10, '2026-11-30T00:00:00Z'),
+      ],
+      [
+        {
+          id: 'fixture-refund',
+          status: 'partially_refunded',
+          currency: 'gbp',
+          amount: 10,
+          createdAt: '2026-12-31T23:59:59Z',
+          metadata: {
+            refundAmount: 5,
+            refundHistory: [{ fromMinor: 0, toMinor: 500, date: '2027-01-01T00:00:00Z' }],
+          },
+        },
+      ]
+    );
+    expect(result.summary).toMatchObject({
+      revenueBasis: {
+        source: 'local_ledger',
+        calendarMonthUtc: '2027-01',
+        currency: 'gbp',
+        status: 'confirmed',
+      },
+      totalRevenue: 140,
+      monthRevenue: 20,
+      refundedTotal: 5,
+      revenueByMonth: { '2026-11': 10, '2026-12': 110, '2027-01': 20 },
+    });
+  });
+
+  test.each(['usd', null, { code: 'gbp' }])(
+    'never combines local sterling receipts with unconfirmed units (%j)',
+    currency => {
+      const result = view(
+        [invoice(100, '2026-12-20T00:00:00Z'), invoice(25, '2027-01-03T00:00:00Z', currency)],
+        [
+          { id: 'confirmed-row', status: 'succeeded', amount: 10, currency: 'gbp' },
+          { id: 'other-row', status: 'pending', amount: 0, currency: 'usd' },
+        ]
+      );
+      expect(result.summary).toMatchObject({
+        revenueBasis: {
+          source: 'local_ledger',
+          calendarMonthUtc: '2027-01',
+          currency: null,
+          status: 'currency_unconfirmed',
+        },
+        totalRevenue: null,
+        monthRevenue: null,
+        refundedTotal: null,
+        undatedRefundTotal: null,
+        revenueByMonth: {},
+        totalTransactions: 2,
+        activeSubscriptions: 1,
+      });
+      expect(result.items.find(row => row.id === 'confirmed-row')).toMatchObject({
+        amount: 10,
+        currency: 'gbp',
+        amountCurrency: 'gbp',
+      });
+    }
+  );
+
+  test('a covered payment with contradictory units withholds aggregates and never claims an inferred amount currency', () => {
+    const result = view(
+      [{ ...invoice(25, '2027-01-03T00:00:00Z'), stripePaymentIntentId: 'fixture-covered' }],
+      [
+        {
+          id: 'covered',
+          stripePaymentId: 'fixture-covered',
+          status: 'succeeded',
+          amount: 0,
+          currency: 'usd',
+        },
+      ]
+    );
+    expect(result.summary.totalRevenue).toBeNull();
+    expect(result.items[0]).toMatchObject({ amount: 25, currency: 'usd', amountCurrency: null });
+  });
+});
+
+describe('independent recorded receipt evidence', () => {
+  const view = (invoices, payments = []) =>
+    buildPaymentsView({
+      invoices,
+      payments,
+      users: [],
+      subscriptions: [{ status: 'active' }],
+      now: new Date('2027-01-15T00:00:00Z'),
+    });
+
+  test('an invoice creation date cannot establish its cash receipt month; valid dates remain in dated series', () => {
+    const result = view([
+      { status: 'paid', currency: 'gbp', amount: 100, createdAt: '2027-01-01T00:00:00Z' },
+      { status: 'paid', currency: 'gbp', amount: 25, paidAt: '2027-01-02T01:00:00+01:00' },
+      { status: 'paid', currency: 'gbp', amount: 20, paidAt: '2027-02-30T00:00:00Z' },
+      { status: 'paid', currency: 'gbp', amount: 15, paidAt: '2027-01-20T00:00:00Z' },
+    ]);
+    expect(result.summary).toMatchObject({
+      totalRevenue: 160,
+      monthRevenue: 25,
+      undatedIncomeTotal: 135,
+      revenueByMonth: { '2027-01': 25 },
+      activeSubscriptions: 1,
+    });
+  });
+
+  test.each(['not-an-amount', null, false, -1, {}])(
+    'invalid actual paid amount %j cannot become confirmed zero',
+    amount => {
+      const result = view([
+        { status: 'paid', currency: 'usd', amount, paidAt: '2027-01-02T00:00:00Z' },
+      ]);
+      expect(result.summary).toMatchObject({
+        revenueBasis: { currency: null, status: 'amount_unconfirmed' },
+        totalRevenue: null,
+        monthRevenue: null,
+        undatedIncomeTotal: null,
+      });
+    }
+  );
+
+  test('invalid explicit paidAmount cannot fall back to sticker amount; partial refunds without amount are unresolved', () => {
+    expect(
+      view([{ status: 'paid', amount: 100, paidAmount: 'unknown', currency: 'gbp' }]).summary
+        .totalRevenue
+    ).toBeNull();
+    expect(
+      view([], [{ status: 'partially_refunded', amount: 10, currency: 'gbp' }]).summary.totalRevenue
+    ).toBeNull();
+  });
+
+  test('exact independently denominated invoice rows survive unrelated mixed currencies; padded own units normalize', () => {
+    const result = view(
+      [
+        { status: 'paid', currency: ' GBP ', amount: 25, stripePaymentIntentId: 'pi_gbp' },
+        { status: 'paid', currency: 'usd', amount: 15, stripePaymentIntentId: 'pi_usd' },
+      ],
+      [
+        { id: 'linked-gbp', status: 'succeeded', amount: 0, stripePaymentId: 'pi_gbp' },
+        {
+          id: 'linked-usd',
+          status: 'succeeded',
+          amount: 0,
+          stripePaymentId: 'pi_usd',
+          currency: 'USD',
+        },
+        { id: 'own', status: 'succeeded', amount: 5, currency: ' GBP ' },
+      ]
+    );
+    expect(result.summary.totalRevenue).toBeNull();
+    expect(result.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'linked-gbp', amount: 25, amountCurrency: 'gbp' }),
+        expect.objectContaining({ id: 'linked-usd', amount: 15, amountCurrency: 'usd' }),
+        expect.objectContaining({ id: 'own', amount: 5, amountCurrency: 'gbp' }),
+      ])
+    );
+  });
+
+  test('mixed currencies behind the same exact allocation cannot label an invoice-derived row', () => {
+    const result = view(
+      [
+        { status: 'paid', currency: 'gbp', amount: 25, stripePaymentIntentId: 'pi_mixed' },
+        { status: 'paid', currency: 'usd', amount: 15, stripePaymentIntentId: 'pi_mixed' },
+      ],
+      [{ id: 'linked', status: 'succeeded', amount: 0, stripePaymentId: 'pi_mixed' }]
+    );
+    expect(result.items[0].amountCurrency).toBeNull();
+    expect(result.summary.totalRevenue).toBeNull();
   });
 });

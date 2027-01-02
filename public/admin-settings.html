@@ -12,13 +12,13 @@
 <link rel='stylesheet' href='/assets/css/styles.css?v=04f19d0f630c'>
 <link rel='stylesheet' href='/assets/css/eventflow-17.0.0.css?v=18.3.0'>
   <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653">
-  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=c246fdd67909">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=dc01c52f4fde">
   <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=ed6e7ed2c0fb">
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c">
 <link rel='stylesheet' href='/assets/css/utilities.css?v=18.3.0'>
 <link rel='stylesheet' href='/assets/css/components.css?v=5f9437b80062'>
 <link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'><script src="/assets/js/components.js?v=dd847386f6e2" defer></script>
-<script src="/assets/js/admin-navbar.js?v=269bf5e5e8a3" defer></script>
+<script src="/assets/js/admin-navbar.js?v=42b7a0ffa14b" defer></script>
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=e5bbe9f12f9c">
@@ -67,51 +67,55 @@
     <!-- Site Configuration -->
     <div class="card">
       <h3>Site Configuration</h3>
+      <p id="siteConfigStatus" class="small" role="status" aria-live="polite">Loading site configuration…</p>
+      <button type="button" id="retrySiteConfig" class="ef-cta btn btn-secondary" style="display:none;" hidden>Retry</button>
       <form id="siteConfigForm" action="#">
         <div class="form-row">
           <label for="siteName">Site Name</label>
-          <input type="text" id="siteName" placeholder="NowTrades">
+          <input type="text" id="siteName" disabled placeholder="NowTrades">
         </div>
         
         <div class="form-row">
           <label for="siteTagline">Tagline</label>
-          <input type="text" id="siteTagline" placeholder="Find Local Trades, Now.">
+          <input type="text" id="siteTagline" disabled placeholder="Find Local Trades, Now.">
         </div>
         
         <div class="form-row">
           <label for="contactEmail">Contact Email</label>
-          <input type="email" id="contactEmail" placeholder="hello@nowtrades.com">
+          <input type="email" id="contactEmail" disabled placeholder="hello@nowtrades.com">
         </div>
         
         <div class="form-row">
           <label for="supportEmail">Support Email</label>
-          <input type="email" id="supportEmail" placeholder="support@nowtrades.com">
+          <input type="email" id="supportEmail" disabled placeholder="support@nowtrades.com">
         </div>
         
-        <button type="submit" class="ef-cta btn btn-primary">Save Site Configuration</button>
+        <button type="submit" class="ef-cta btn btn-primary" disabled>Save Site Configuration</button>
       </form>
     </div>
     <!-- Sign-up Popup -->
     <div class="card">
       <h3 style="margin:0 0 0.25rem;">Sign-up Popup</h3>
+      <p id="signupPopupStatus" class="small" role="status" aria-live="polite">Loading sign-up popup settings…</p>
+      <button type="button" id="retrySignupPopup" class="ef-cta btn btn-secondary" style="display:none;" hidden>Retry</button>
       <p class="small" style="margin-bottom:1rem;">Show a homepage sign-up prompt to confirmed signed-out visitors. Dismissal or opening sign-up is remembered in their browser when functional storage is allowed.</p>
 
       <div class="form-row">
         <label id="signupPopupModeLabel">Mode</label>
         <div class="signup-popup-mode-toggle" role="radiogroup" aria-labelledby="signupPopupModeLabel">
-          <button type="button" class="signup-popup-mode-btn is-selected" data-mode="disabled" aria-pressed="true">Disabled</button>
-          <button type="button" class="signup-popup-mode-btn" data-mode="popup" aria-pressed="false">Popup</button>
-          <button type="button" class="signup-popup-mode-btn" data-mode="banner" aria-pressed="false">Banner</button>
+          <button type="button" class="signup-popup-mode-btn" data-mode="disabled" aria-pressed="false" disabled>Disabled</button>
+          <button type="button" class="signup-popup-mode-btn" data-mode="popup" aria-pressed="false" disabled>Popup</button>
+          <button type="button" class="signup-popup-mode-btn" data-mode="banner" aria-pressed="false" disabled>Banner</button>
         </div>
         <div class="small" style="margin-top:0.5rem;color:#667;">
           Disabled: never shown. Popup: full sign-up dialog. Banner: a compact bar with the same message.
         </div>
-        <input type="hidden" id="signupPopupMode" value="disabled">
+        <input type="hidden" id="signupPopupMode" value="">
       </div>
 
       <div class="form-row" style="margin-top:1rem;">
         <label for="signupPopupDelay">Delay before showing (seconds)</label>
-        <input type="number" id="signupPopupDelay" min="0" max="300" step="1" value="5">
+        <input type="number" id="signupPopupDelay" min="0" max="300" step="1" disabled>
         <div class="small" style="margin-top:0.5rem;color:#667;">
           Whole number of seconds after the homepage loads before the popup or banner appears.
         </div>
@@ -130,7 +134,7 @@
         }
       </style>
 
-      <button class="ef-cta btn btn-primary" id="saveSignupPopup">Save Sign-up Popup Settings</button>
+      <button class="ef-cta btn btn-primary" id="saveSignupPopup" disabled>Save Sign-up Popup Settings</button>
     </div>
     <!-- Seasonal Navbar Theme -->
     <div class="card" id="seasonalThemeCard">
@@ -143,21 +147,22 @@
           <div class="small" id="seasonalAutoHelp">On: each theme switches on at 00:00 UK time on the first day of its occasion and off after its last day, and the site is plain in between. Off: you choose the theme yourself below.</div>
         </div>
         <label class="toggle-switch">
-          <input type="checkbox" id="seasonalAuto" aria-label="Auto schedule" aria-describedby="seasonalAutoHelp">
+          <input type="checkbox" id="seasonalAuto" disabled aria-label="Auto schedule" aria-describedby="seasonalAutoHelp">
           <span class="toggle-slider"></span>
         </label>
       </div>
 
       <div class="seasonal-status" id="seasonalStatus" role="status" aria-live="polite">Loading…</div>
+      <button type="button" id="retrySeasonalTheme" class="ef-cta btn btn-secondary" style="display:none;" hidden>Retry</button>
 
       <div id="seasonalManual" hidden>
         <div class="form-row" style="margin-top:1rem;">
           <label for="seasonalManualTheme">Theme</label>
-          <select id="seasonalManualTheme"></select>
+          <select id="seasonalManualTheme" disabled></select>
         </div>
         <div class="form-row" style="margin-top:1rem;">
           <label for="seasonalReturn">Return to the auto schedule on (optional)</label>
-          <input type="date" id="seasonalReturn" min="2025-01-01" max="2035-12-31">
+          <input type="date" id="seasonalReturn" disabled min="2025-01-01" max="2035-12-31">
           <div class="small" style="margin-top:0.5rem;color:#667;">
             Leave blank to keep this theme until you change it. Set a date so it can't be left on by mistake.
           </div>
@@ -183,7 +188,7 @@
       </style>
 
       <p class="small seasonal-save-note">Saved changes reach visitors within about five minutes.</p>
-      <button class="ef-cta btn btn-primary" id="saveSeasonalTheme">Save Seasonal Theme</button>
+      <button class="ef-cta btn btn-primary" id="saveSeasonalTheme" disabled>Save Seasonal Theme</button>
     </div>
         </section>
         <section id="settings-features" class="settings-task-panel" data-settings-panel="features" aria-labelledby="settings-heading-features">
@@ -192,9 +197,10 @@
     <div class="card">
       <h3>Feature Flags</h3>
       
-      <div id="featureFlagsStatus" class="feature-flags-status" style="display: none;">
+      <div id="featureFlagsStatus" class="feature-flags-status" role="status" aria-live="polite">
         <strong>Status:</strong> <span id="featureFlagsStatusText">Loading...</span>
       </div>
+      <button type="button" id="retryFeatureFlags" class="ef-cta btn btn-secondary" style="display:none;" hidden>Retry</button>
       
       <div id="featureFlags">
         <div class="feature-item">
@@ -258,7 +264,7 @@
             <div class="small">When enabled, new services require admin approval before being visible</div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="featureRequirePackageApproval" aria-label="Require Service Approval — New services require admin approval before being visible">
+            <input type="checkbox" id="featureRequirePackageApproval" disabled aria-label="Require Service Approval — New services require admin approval before being visible">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -269,7 +275,7 @@
             <div class="small">When enabled, new trade business calendar events go to pending review instead of publishing automatically</div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="featureRequirePublicCalendarApproval" aria-label="Require Public Event Approval — New supplier calendar events go to pending review instead of publishing automatically">
+            <input type="checkbox" id="featureRequirePublicCalendarApproval" disabled aria-label="Require Public Event Approval — New supplier calendar events go to pending review instead of publishing automatically">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -282,7 +288,7 @@
             <div class="small">Enable date, postcode, radius and availability-aware trade business search when the rollout is ready</div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="featureMarketplaceAvailability" aria-label="Marketplace Availability — Enable date, postcode, radius and availability-aware supplier search">
+            <input type="checkbox" id="featureMarketplaceAvailability" disabled aria-label="Marketplace Availability — Enable date, postcode, radius and availability-aware supplier search">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -293,7 +299,7 @@
             <div class="small">Enable structured quote-to-booking journeys for controlled accounts</div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="featureQuoteBooking" aria-label="Quote Booking — Enable structured quote-to-booking journeys for controlled accounts">
+            <input type="checkbox" id="featureQuoteBooking" disabled aria-label="Quote Booking — Enable structured quote-to-booking journeys for controlled accounts">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -304,7 +310,7 @@
             <div class="small">Enable booking deposit collection only after Stripe booking-payment verification</div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="featureBookingPayments" aria-label="Booking Payments — Enable booking deposit collection after Stripe verification">
+            <input type="checkbox" id="featureBookingPayments" disabled aria-label="Booking Payments — Enable booking deposit collection after Stripe verification">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -318,7 +324,7 @@
             </div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="featurePexelsCollage" aria-label="Pexels Dynamic Collage — Enable cycling Pexels photos on homepage hero collage (legacy)">
+            <input type="checkbox" id="featurePexelsCollage" disabled aria-label="Pexels Dynamic Collage — Enable cycling Pexels photos on homepage hero collage (legacy)">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -372,9 +378,10 @@
 
       <div id="emailAutoSchedulerHealth" style="margin-bottom:0.75rem;padding:0.6rem 0.875rem;border-radius:8px;font-size:0.82rem;display:none;"></div>
 
-      <div id="emailAutomationStatus" class="feature-flags-status" style="display: none;">
+      <div id="emailAutomationStatus" class="feature-flags-status" role="status" aria-live="polite">
         <strong>Status:</strong> <span id="emailAutomationStatusText">Loading...</span>
       </div>
+      <button type="button" id="retryEmailAutomation" class="ef-cta btn btn-secondary" style="display:none;" hidden>Retry</button>
 
       <div id="emailAutomationSettings">
         <div class="feature-item" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:0.875rem 1rem;margin-bottom:0.5rem;">
@@ -383,7 +390,7 @@
             <div class="small">Master switch — when off, no automated reminders are sent</div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="emailAutoEnabled" aria-label="Enable Action-Prompt Emails — master switch, when off no automated reminders are sent">
+            <input type="checkbox" id="emailAutoEnabled" disabled aria-label="Enable Action-Prompt Emails — master switch, when off no automated reminders are sent">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -395,7 +402,7 @@
               <div class="small">Email trade businesses who have not created any services</div>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" id="emailAutoMissingPackages" aria-label="Remind: Missing Services — Email suppliers who have not created any services">
+              <input type="checkbox" id="emailAutoMissingPackages" disabled aria-label="Remind: Missing Services — Email suppliers who have not created any services">
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -406,7 +413,7 @@
               <div class="small">Email trade businesses whose profiles are missing required fields</div>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" id="emailAutoIncompleteProfile" aria-label="Remind: Incomplete Profile — Email suppliers whose profiles are missing required fields">
+              <input type="checkbox" id="emailAutoIncompleteProfile" disabled aria-label="Remind: Incomplete Profile — Email suppliers whose profiles are missing required fields">
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -417,7 +424,7 @@
               <div class="small">Email trade businesses who haven't uploaded any photos to their listing</div>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" id="emailAutoMissingPhotos" aria-label="Remind: Missing Photos — Email suppliers who haven't uploaded any photos">
+              <input type="checkbox" id="emailAutoMissingPhotos" disabled aria-label="Remind: Missing Photos — Email suppliers who haven't uploaded any photos">
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -428,7 +435,7 @@
               <div class="small">Email trade businesses whose listing has no category, or is still set to "Other"</div>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" id="emailAutoUncategorized" aria-label="Remind: Uncategorized Listing — Email suppliers whose listing has no category or is set to Other">
+              <input type="checkbox" id="emailAutoUncategorized" disabled aria-label="Remind: Uncategorized Listing — Email suppliers whose listing has no category or is set to Other">
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -439,7 +446,7 @@
               <div class="small">Email trade businesses who have at least one service with no photo of its own (profile photos don't count)</div>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" id="emailAutoPackagesMissingPhotos" aria-label="Remind: Service Photos Missing — Email suppliers who have a service with no photo">
+              <input type="checkbox" id="emailAutoPackagesMissingPhotos" disabled aria-label="Remind: Service Photos Missing — Email suppliers who have a service with no photo">
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -447,7 +454,7 @@
 
         <div class="form-row" style="margin-top:0.5rem;">
           <label for="emailAutoCron" style="font-weight:600;font-size:0.9rem;">Cron Schedule</label>
-          <input type="text" id="emailAutoCron" placeholder="0 9 * * *" style="font-family:monospace;max-width:220px;" aria-describedby="emailAutoCronHint">
+          <input type="text" id="emailAutoCron" disabled placeholder="0 9 * * *" style="font-family:monospace;max-width:220px;" aria-describedby="emailAutoCronHint">
           <p id="emailAutoCronHint" class="small" style="margin-top:0.25rem;color:#566176;">Default: <code>0 9 * * *</code> (9 am daily). Stored in the database and applied at runtime — the active job is rescheduled automatically within 5 minutes of saving, or instantly after clicking <em>Save Email Automation</em>. The <code>ACTION_PROMPTS_CRON</code> env var overrides this value if set.</p>
         </div>
       </div>
@@ -470,8 +477,8 @@
 
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-top:1rem;">
         <button class="ef-cta btn btn-primary" id="saveEmailAutomation" disabled>Save Email Automation</button>
-        <button class="ef-cta btn btn-secondary" id="emailAutoDryRun" type="button">Dry Run</button>
-        <button class="ef-cta btn btn-secondary" id="emailAutoSendNow" type="button" style="border-color:#dc2626;color:#dc2626;">Send Now…</button>
+        <button class="ef-cta btn btn-secondary" id="emailAutoDryRun" type="button" disabled>Dry Run</button>
+        <button class="ef-cta btn btn-secondary" id="emailAutoSendNow" type="button" disabled style="border-color:#dc2626;color:#dc2626;">Send Now…</button>
       </div>
     </div>
         </section>
@@ -542,14 +549,14 @@
           <div class="small">Put the site in maintenance mode</div>
         </div>
         <label class="toggle-switch">
-          <input type="checkbox" id="maintenanceMode" aria-label="Maintenance Mode — Put the site in maintenance mode">
+          <input type="checkbox" id="maintenanceMode" disabled aria-label="Maintenance Mode — Put the site in maintenance mode">
           <span class="toggle-slider"></span>
         </label>
       </div>
       
       <div class="form-row" style="margin-top:1rem;">
         <label for="maintenanceDuration">Auto-Disable Timer (Optional)</label>
-        <select id="maintenanceDuration">
+        <select id="maintenanceDuration" disabled>
           <option value="">No auto-disable (manual only)</option>
           <option value="15">15 minutes</option>
           <option value="30">30 minutes</option>
@@ -568,7 +575,7 @@
       
       <div class="form-row" style="margin-top:1rem;">
         <label for="maintenanceMessage">Maintenance Message</label>
-        <textarea id="maintenanceMessage" rows="3" placeholder="We're performing scheduled maintenance. We'll be back soon!"></textarea>
+        <textarea id="maintenanceMessage" disabled rows="3" placeholder="We're performing scheduled maintenance. We'll be back soon!"></textarea>
       </div>
 
       <button class="ef-cta btn btn-danger" id="saveMaintenanceMode" disabled>Update Maintenance Mode</button>
@@ -763,10 +770,11 @@
   </footer>
 
 <script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
-<script src="/assets/js/pages/admin-settings-workspace.js?v=e82e48680418" defer></script>
-<script src="/assets/js/pages/admin-settings-init.js?v=c463cab655ca" defer></script>
-<script src="/assets/js/pages/admin-signup-popup-init.js?v=1.0.0" defer></script>
-<script src="/assets/js/pages/admin-seasonal-theme-init.js?v=1.0.0" defer></script>
+<script src="/assets/js/utils/admin-settings-evidence.js?v=84e3447d20da" defer></script>
+<script src="/assets/js/pages/admin-settings-workspace.js?v=70ddd24902df" defer></script>
+<script src="/assets/js/pages/admin-settings-init.js?v=e84ee521fa87" defer></script>
+<script src="/assets/js/pages/admin-signup-popup-init.js?v=a68302beb26d" defer></script>
+<script src="/assets/js/pages/admin-seasonal-theme-init.js?v=a467244f9299" defer></script>
 <script src="/assets/js/pages/admin-ops-assistant-init.js?v=ba9919e698d7" defer></script>
 
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>

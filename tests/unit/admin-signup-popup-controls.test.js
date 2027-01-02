@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const evidence = require('../../public/assets/js/utils/admin-settings-evidence');
 
 const SCRIPT = fs.readFileSync(
   path.join(__dirname, '../../public/assets/js/pages/admin-signup-popup-init.js'),
@@ -16,6 +17,10 @@ function createPage() {
       this.dataset = mode ? { mode } : {};
       this.value = value;
       this.attributes = {};
+      this.style = {};
+      this.disabled = false;
+      this.hidden = false;
+      this.textContent = '';
       this.handlers = {};
       this.classes = new Set();
       this.classList = {
@@ -45,9 +50,12 @@ function createPage() {
     signupPopupMode: new Element({ id: 'signupPopupMode', value: 'disabled' }),
     signupPopupDelay: new Element({ id: 'signupPopupDelay', value: '5' }),
     saveSignupPopup: new Element({ id: 'saveSignupPopup' }),
+    signupPopupStatus: new Element({ id: 'signupPopupStatus' }),
+    retrySignupPopup: new Element({ id: 'retrySignupPopup' }),
   };
   const document = {
     getElementById: id => elements[id] || null,
+    dispatchEvent: jest.fn(),
     querySelectorAll: selector => (selector === '.signup-popup-mode-btn' ? modeButtons : []),
     querySelector: selector => {
       const match = selector.match(/^\[data-mode="(.+)"\]$/);
@@ -56,20 +64,27 @@ function createPage() {
   };
 
   const requests = [];
+  let current = { mode: 'disabled', enabled: false, delaySeconds: 5 };
   const AdminShared = {
     adminFetch: jest.fn(async (url, options) => {
       requests.push({ url, options });
       if (options.method === 'GET') {
-        return { mode: 'disabled', delaySeconds: 5 };
+        return current;
       }
-      return { success: true };
+      current = { ...options.body, enabled: options.body.mode !== 'disabled' };
+      return { success: true, signupPopup: current };
     }),
     debugError: jest.fn(),
     fetchCSRFToken: jest.fn(async () => {}),
     safeAction: jest.fn(async (_button, action) => action()),
     showToast: jest.fn(),
   };
-  vm.runInNewContext(SCRIPT, { AdminShared, document });
+  vm.runInNewContext(SCRIPT, {
+    AdminShared,
+    document,
+    window: { AdminSettingsEvidence: evidence },
+    Event: class {},
+  });
   return { document, requests };
 }
 

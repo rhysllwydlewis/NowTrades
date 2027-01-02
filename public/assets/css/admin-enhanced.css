@@ -2226,8 +2226,9 @@ tbody tr.selected td {
 }
 
 .command-close {
-  min-width: 44px;
-  min-height: 44px;
+  /* Keep a full 44px hit target even with fractional animation coordinates. */
+  min-width: 45px;
+  min-height: 45px;
   font-size: 1.4rem;
   background: transparent;
   border: 1px solid #e8e5de;
