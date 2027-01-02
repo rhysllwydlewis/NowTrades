@@ -19,6 +19,12 @@ const footerLinks = [
   '/guides', '/marketplace', '/faq', '/community', '/public-calendar', '/for-suppliers',
   '/pricing', '/contact', '/terms', '/privacy', '/legal', '/data-rights',
 ];
+const homepageFooterLinks = [
+  '/categories', '/locations', '/#request-quotes', '/guides',
+  '/auth?tab=create&role=supplier', '/pricing', '/contact', '/marketplace',
+  '/#about', '/community', '/faq', '/contact', '/terms', '/privacy',
+  '/data-rights', '/legal#illegal-content',
+];
 const guestBottom = ['/#request-quotes', '/suppliers', '/categories'];
 const roleBottom = {
   customer: { publicLinks: ['/start', '/suppliers', '/guides'], dashboard: '/dashboard/customer' },
@@ -107,14 +113,21 @@ test('desktop menus keep every destination and the footer order stays consistent
 
     const sharedFooter = footer(page);
     await expect(sharedFooter).toHaveCount(1);
-    for (const heading of ['For homeowners', 'For tradespeople', 'About NowTrades']) {
+    const groups = path === '/'
+      ? ['Find a trade', 'For tradespeople', 'NowTrades', 'Legal & safety']
+      : ['For homeowners', 'For tradespeople', 'About NowTrades'];
+    for (const heading of groups) {
       await expect(sharedFooter.getByRole('heading', { name: heading })).toBeVisible();
     }
     const foundFooter = await paths(sharedFooter.locator('a[href]:visible'));
-    expect(foundFooter).toEqual(expect.arrayContaining(footerLinks));
+    expect(foundFooter).toEqual(expect.arrayContaining(path === '/' ? homepageFooterLinks : footerLinks));
     expect(foundFooter).toContain('#top');
-    if (!firstFooter) firstFooter = foundFooter;
-    expect(foundFooter).toEqual(firstFooter);
+    if (path === '/') {
+      expect(await paths(sharedFooter.locator('nav a[href]:visible'))).toEqual(homepageFooterLinks);
+    } else {
+      if (!firstFooter) firstFooter = foundFooter;
+      expect(foundFooter).toEqual(firstFooter);
+    }
     await expect(sharedFooter.getByRole('button', { name: 'Cookie preferences' })).toBeVisible();
     await expectNoOverflow(page);
   }
@@ -193,7 +206,9 @@ for (const width of [320, 390, 768]) {
       if (path === '/' && width <= 720) {
         await footer(page).getByRole('button', { name: 'For tradespeople' }).click();
       }
-      const footerPricing = footer(page).getByRole('link', { name: 'Pricing', exact: true });
+      const footerPricing = footer(page).getByRole('link', {
+        name: path === '/' ? 'Membership & pricing' : 'Pricing', exact: true,
+      });
       await footerPricing.scrollIntoViewIfNeeded();
       await expect(footerPricing).toBeInViewport();
       await expectNoOverflow(page);
@@ -234,7 +249,7 @@ test.describe('markup before JavaScript loads', () => {
       expect(await paths(desktop.locator('a[href]:visible'))).toEqual(tradePage ? tradePrimary : primary);
       await desktop.locator('.ef-nav-more > summary').click();
       expect(await paths(desktop.locator('a[href]:visible'))).toEqual(tradePage ? tradeMenu : menu);
-      expect(await paths(footer(page).locator('a[href]:visible'))).toEqual(expect.arrayContaining(footerLinks));
+      expect(await paths(footer(page).locator('a[href]:visible'))).toEqual(expect.arrayContaining(path === '/' ? homepageFooterLinks : footerLinks));
     }
   });
 });

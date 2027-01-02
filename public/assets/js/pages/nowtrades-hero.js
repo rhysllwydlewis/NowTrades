@@ -23,6 +23,15 @@
     '10-plasterer',
   ];
   const [previous, toggle, next] = controls.querySelectorAll('button');
+  const counter = controls.querySelector('.home-count');
+  function updateCounter(index) {
+    if (counter) {
+      counter.firstElementChild.textContent = String(index + 1).padStart(2, '0');
+      counter.lastElementChild.textContent = String(scenes.length).padStart(2, '0');
+      counter.style.setProperty('--position', ((index + 1) / scenes.length) * 100 + '%');
+    }
+  }
+  updateCounter(0);
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
   controls.append(status);
@@ -154,6 +163,7 @@
         return;
       }
       current = index;
+      updateCounter(current);
       manualTarget = null;
       reveal(image, direction);
       // The artwork is decorative. Announce button and swipe results, never autoplay.
