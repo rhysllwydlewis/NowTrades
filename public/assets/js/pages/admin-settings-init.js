@@ -1,25 +1,71 @@
 (function () {
-  // Load site configuration
+  const evidence = window.AdminSettingsEvidence;
+  const siteForm = document.getElementById('siteConfigForm');
+  const siteStatus = document.getElementById('siteConfigStatus');
+  const siteRetry = document.getElementById('retrySiteConfig');
+  const siteFields = {
+    name: 'siteName',
+    tagline: 'siteTagline',
+    contactEmail: 'contactEmail',
+    supportEmail: 'supportEmail',
+  };
+  let siteLoaded = false;
+  let siteReading = false;
+  let siteSaving = false;
+
+  function enableSiteEditor(enabled) {
+    siteForm.querySelectorAll('input, button[type="submit"]').forEach(control => {
+      control.disabled =
+        !enabled || (control.matches('button[type="submit"]') && !window.__CSRF_TOKEN__);
+    });
+  }
+  function applySite(config) {
+    Object.entries(siteFields).forEach(([key, id]) => {
+      document.getElementById(id).value = config[key];
+    });
+  }
   async function loadSiteConfig() {
+    if (siteReading || siteSaving) {
+      return;
+    }
+    siteReading = true;
+    siteLoaded = false;
+    enableSiteEditor(false);
+    evidence.showRetry(siteRetry, false);
+    siteStatus.textContent = 'Loading site configuration…';
     try {
       const config = await AdminShared.adminFetch('/api/admin/settings/site', { method: 'GET' });
-      document.getElementById('siteName').value = config.name || '';
-      document.getElementById('siteTagline').value = config.tagline || '';
-      document.getElementById('contactEmail').value = config.contactEmail || '';
-      document.getElementById('supportEmail').value = config.supportEmail || '';
+      if (!evidence.validSite(config)) {
+        throw new Error('Site configuration unavailable.');
+      }
+      applySite(config);
+      siteLoaded = true;
+      enableSiteEditor(true);
+      siteStatus.textContent = '';
+      document.dispatchEvent(new Event('settingsControlReady'));
     } catch (err) {
       AdminShared.debugError('Failed to load site config:', err);
+      siteStatus.textContent = 'Site configuration unavailable.';
+      evidence.showRetry(siteRetry, true);
+    } finally {
+      siteReading = false;
     }
   }
+  siteRetry.addEventListener('click', loadSiteConfig);
+  siteForm.addEventListener('input', () => {
+    if (siteLoaded && !siteSaving) {
+      siteStatus.textContent = 'Unsaved changes.';
+    }
+  });
 
-  // Save site configuration with email validation
-  document.getElementById('siteConfigForm').addEventListener('submit', async e => {
+  // Save site configuration with the existing email validation and unchanged payload.
+  siteForm.addEventListener('submit', async e => {
     e.preventDefault();
-
+    if (!siteLoaded || siteSaving || !window.__CSRF_TOKEN__) {
+      return;
+    }
     const contactEmail = document.getElementById('contactEmail').value.trim();
     const supportEmail = document.getElementById('supportEmail').value.trim();
-
-    // Email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (contactEmail && !emailRegex.test(contactEmail)) {
       AdminShared.showToast('Invalid contact email address', 'error');
@@ -29,38 +75,59 @@
       AdminShared.showToast('Invalid support email address', 'error');
       return;
     }
-
     const data = {
       name: document.getElementById('siteName').value.trim(),
       tagline: document.getElementById('siteTagline').value.trim(),
-      contactEmail: contactEmail,
-      supportEmail: supportEmail,
+      contactEmail,
+      supportEmail,
     };
-
-    const submitBtn = e.target.querySelector('button[type="submit"]');
-    await AdminShared.safeAction(
-      submitBtn,
-      async () => {
-        return await AdminShared.adminFetch('/api/admin/settings/site', {
-          method: 'PUT',
-          body: data,
-        });
-      },
-      {
-        loadingText: 'Saving...',
-        successMessage: 'Site configuration saved',
-        errorMessage: 'Failed to save configuration',
-      }
-    );
+    const submitBtn = siteForm.querySelector('button[type="submit"]');
+    if (submitBtn.disabled) {
+      return;
+    }
+    siteSaving = true;
+    siteStatus.textContent = 'Saving site configuration…';
+    try {
+      await AdminShared.safeAction(
+        submitBtn,
+        async () => {
+          siteForm.querySelectorAll('input').forEach(control => {
+            control.disabled = true;
+          });
+          const result = await AdminShared.adminFetch('/api/admin/settings/site', {
+            method: 'PUT',
+            body: data,
+          });
+          if (result?.success !== true || !evidence.matchesSite(result.site, data)) {
+            throw new Error('Site save not confirmed. Draft retained.');
+          }
+          applySite(result.site);
+          siteStatus.textContent = 'Site configuration saved.';
+          return result;
+        },
+        {
+          loadingText: 'Saving...',
+          successMessage: 'Site configuration saved',
+          errorMessage: 'Failed to save configuration',
+        }
+      );
+    } catch {
+      siteLoaded = false;
+      siteStatus.textContent =
+        'Save not confirmed. Draft retained; reload current settings to review.';
+      evidence.showRetry(siteRetry, true, 'Reload current settings');
+    } finally {
+      siteSaving = false;
+      enableSiteEditor(siteLoaded);
+    }
   });
 
-  // Constants
-  const STATUS_HIDE_DELAY_MS = 3000;
-
-  // State management for feature flags
+  // Feature flags: core features are deliberately locked on by the existing policy.
   let featureFlagsLoaded = false;
-  let originalFeatureFlags = {};
+  let featureFlagsReading = false;
   let isSavingFeatureFlags = false;
+  let originalFeatureFlags = {};
+  const retryFeatureFlags = document.getElementById('retryFeatureFlags');
   const LOCKED_ON_FEATURE_IDS = new Set([
     'featureRegistration',
     'featureSupplierApply',
@@ -68,64 +135,44 @@
     'featurePhotoUploads',
     'featureSupportTickets',
   ]);
-
-  // Update feature flags status UI
+  const editableFlagFields = {
+    pexelsCollage: 'featurePexelsCollage',
+    requirePackageApproval: 'featureRequirePackageApproval',
+    requirePublicCalendarApproval: 'featureRequirePublicCalendarApproval',
+    marketplaceAvailability: 'featureMarketplaceAvailability',
+    quoteBooking: 'featureQuoteBooking',
+    bookingPayments: 'featureBookingPayments',
+  };
+  const featureCheckboxIds = [...LOCKED_ON_FEATURE_IDS, ...Object.values(editableFlagFields)];
   function updateFeatureFlagsStatus(status, text) {
     const statusEl = document.getElementById('featureFlagsStatus');
     const statusTextEl = document.getElementById('featureFlagsStatusText');
-
     if (statusEl && statusTextEl) {
       statusEl.style.display = status === 'hidden' ? 'none' : 'block';
       statusTextEl.textContent = text || '';
-
-      // Update colors based on status
       statusEl.className = `feature-flags-status feature-flags-status-${status}`;
     }
   }
-
-  // Enable or disable feature flag checkboxes
   function setFeatureFlagsEnabled(enabled) {
-    const checkboxes = [
-      'featureRegistration',
-      'featureSupplierApply',
-      'featureReviews',
-      'featurePhotoUploads',
-      'featureSupportTickets',
-      'featurePexelsCollage',
-      'featureRequirePackageApproval',
-      'featureRequirePublicCalendarApproval',
-      'featureMarketplaceAvailability',
-      'featureQuoteBooking',
-      'featureBookingPayments',
-    ];
-
-    checkboxes.forEach(id => {
+    for (const id of featureCheckboxIds) {
       const checkbox = document.getElementById(id);
-      if (checkbox) {
-        if (LOCKED_ON_FEATURE_IDS.has(id)) {
-          checkbox.checked = true;
-          checkbox.disabled = true;
-          checkbox.setAttribute('aria-disabled', 'true');
-        } else {
-          checkbox.disabled = !enabled;
-        }
+      if (!checkbox) {
+        continue;
       }
-    });
-  }
-
-  // Check if feature flags have been modified (dirty state)
-  function hasFeatureFlagsChanged() {
-    if (!featureFlagsLoaded) {
-      return false;
+      if (LOCKED_ON_FEATURE_IDS.has(id)) {
+        checkbox.checked = true;
+        checkbox.disabled = true;
+        checkbox.setAttribute('aria-disabled', 'true');
+      } else {
+        checkbox.disabled = !enabled;
+        checkbox.indeterminate = !featureFlagsLoaded;
+      }
     }
-
-    // Safely get checkbox values with null checks
-    const getCheckboxValue = id => {
-      const el = document.getElementById(id);
-      return el ? el.checked : false;
-    };
-
-    const current = {
+    updatePexelsTestSection();
+  }
+  function getFeatureDraft() {
+    const getCheckboxValue = id => document.getElementById(id)?.checked ?? false;
+    return {
       registration: true,
       supplierApplications: true,
       reviews: true,
@@ -138,297 +185,167 @@
       quoteBooking: getCheckboxValue('featureQuoteBooking'),
       bookingPayments: getCheckboxValue('featureBookingPayments'),
     };
-
-    return JSON.stringify(current) !== JSON.stringify(originalFeatureFlags);
   }
-
-  // Update save button state based on conditions
+  function hasFeatureFlagsChanged() {
+    return (
+      featureFlagsLoaded &&
+      JSON.stringify(getFeatureDraft()) !== JSON.stringify(originalFeatureFlags)
+    );
+  }
   function updateSaveButtonState() {
     const saveBtn = document.getElementById('saveFeatureFlags');
-    if (!saveBtn) {
+    if (saveBtn) {
+      saveBtn.disabled = !(
+        featureFlagsLoaded &&
+        window.__CSRF_TOKEN__ &&
+        hasFeatureFlagsChanged() &&
+        !isSavingFeatureFlags
+      );
+    }
+  }
+  function renderFeatureUpdatedInfo(flags) {
+    const updatedTimeEl = document.getElementById('featureUpdatedTime');
+    const updatedByEl = document.getElementById('featureUpdatedBy');
+    const lastUpdatedEl = document.getElementById('featureFlagsLastUpdated');
+    if (updatedTimeEl && updatedByEl && lastUpdatedEl) {
+      const valid =
+        evidence.validInstant(flags.updatedAt) &&
+        typeof flags.updatedBy === 'string' &&
+        Boolean(flags.updatedBy.trim());
+      updatedTimeEl.textContent = valid ? new Date(flags.updatedAt).toLocaleString() : 'Unknown';
+      updatedByEl.textContent = valid ? flags.updatedBy : 'Unknown';
+      lastUpdatedEl.style.display = 'block';
+    }
+  }
+  function applyFeatureFlags(flags) {
+    for (const [key, id] of Object.entries(editableFlagFields)) {
+      const control = document.getElementById(id);
+      if (control) {
+        control.checked = flags[key];
+      }
+    }
+    featureFlagsLoaded = true;
+    originalFeatureFlags = getFeatureDraft();
+    renderFeatureUpdatedInfo(flags);
+    setFeatureFlagsEnabled(!isSavingFeatureFlags);
+    updateSaveButtonState();
+  }
+  async function readFeatureFlags() {
+    const flags = await AdminShared.adminFetch('/api/admin/settings/features', { method: 'GET' });
+    if (!evidence.validFeatures(flags)) {
+      throw new Error('Feature flags unavailable.');
+    }
+    return flags;
+  }
+  async function loadFeatureFlags() {
+    if (featureFlagsReading || isSavingFeatureFlags) {
       return;
     }
-
-    // Enable only if:
-    // 1. Flags are loaded
-    // 2. CSRF token is available
-    // 3. User has made changes
-    // 4. Not currently saving
-    const canSave =
-      featureFlagsLoaded &&
-      window.__CSRF_TOKEN__ &&
-      hasFeatureFlagsChanged() &&
-      !isSavingFeatureFlags;
-
-    saveBtn.disabled = !canSave;
-  }
-
-  // Load feature flags
-  async function loadFeatureFlags() {
+    featureFlagsReading = true;
+    featureFlagsLoaded = false;
+    evidence.showRetry(retryFeatureFlags, false);
+    updateFeatureFlagsStatus('loading', 'Loading feature flags…');
+    setFeatureFlagsEnabled(false);
+    updateSaveButtonState();
+    document.getElementById('featureFlagsLastUpdated').style.display = 'none';
     try {
-      updateFeatureFlagsStatus('loading', 'Loading feature flags...');
-      setFeatureFlagsEnabled(false);
-      featureFlagsLoaded = false;
-
-      const flags = await AdminShared.adminFetch('/api/admin/settings/features', {
-        method: 'GET',
-      });
-
-      // Store original values
-      originalFeatureFlags = {
-        registration: true,
-        supplierApplications: true,
-        reviews: true,
-        photoUploads: true,
-        supportTickets: true,
-        pexelsCollage: flags.pexelsCollage === true,
-        requirePackageApproval: flags.requirePackageApproval === true,
-        requirePublicCalendarApproval: flags.requirePublicCalendarApproval === true,
-        marketplaceAvailability: flags.marketplaceAvailability === true,
-        quoteBooking: flags.quoteBooking === true,
-        bookingPayments: flags.bookingPayments === true,
-      };
-
-      // Set checkbox values with null checks
-      const setCheckboxValue = (id, value) => {
-        const el = document.getElementById(id);
-        if (el) {
-          el.checked = value;
-        }
-      };
-
-      setCheckboxValue('featureRegistration', originalFeatureFlags.registration);
-      setCheckboxValue('featureSupplierApply', originalFeatureFlags.supplierApplications);
-      setCheckboxValue('featureReviews', originalFeatureFlags.reviews);
-      setCheckboxValue('featurePhotoUploads', originalFeatureFlags.photoUploads);
-      setCheckboxValue('featureSupportTickets', originalFeatureFlags.supportTickets);
-      setCheckboxValue('featurePexelsCollage', originalFeatureFlags.pexelsCollage);
-      setCheckboxValue(
-        'featureRequirePackageApproval',
-        originalFeatureFlags.requirePackageApproval
-      );
-      setCheckboxValue(
-        'featureRequirePublicCalendarApproval',
-        originalFeatureFlags.requirePublicCalendarApproval
-      );
-      setCheckboxValue(
-        'featureMarketplaceAvailability',
-        originalFeatureFlags.marketplaceAvailability
-      );
-      setCheckboxValue('featureQuoteBooking', originalFeatureFlags.quoteBooking);
-      setCheckboxValue('featureBookingPayments', originalFeatureFlags.bookingPayments);
-
-      // Display last updated info
-      const updatedTimeEl = document.getElementById('featureUpdatedTime');
-      const updatedByEl = document.getElementById('featureUpdatedBy');
-      const lastUpdatedEl = document.getElementById('featureFlagsLastUpdated');
-
-      if (updatedTimeEl && updatedByEl && lastUpdatedEl) {
-        if (flags.updatedAt && flags.updatedBy) {
-          const updatedDate = new Date(flags.updatedAt);
-          updatedTimeEl.textContent = updatedDate.toLocaleString();
-          updatedByEl.textContent = flags.updatedBy;
-          lastUpdatedEl.style.display = 'block';
-        } else {
-          updatedTimeEl.textContent = 'unknown';
-          updatedByEl.textContent = 'unknown';
-          lastUpdatedEl.style.display = 'block';
-        }
-      }
-
+      applyFeatureFlags(await readFeatureFlags());
       updateFeatureFlagsStatus('hidden');
-      setFeatureFlagsEnabled(true);
-      featureFlagsLoaded = true;
-
-      // Update save button state
-      updateSaveButtonState();
-
-      // Update Pexels test section visibility
-      updatePexelsTestSection();
+      document.dispatchEvent(new Event('settingsControlReady'));
     } catch (err) {
-      AdminShared.debugError('Failed to load feature flags:', err);
-      updateFeatureFlagsStatus('error', 'Error loading feature flags');
-      setFeatureFlagsEnabled(false);
       featureFlagsLoaded = false;
+      setFeatureFlagsEnabled(false);
+      updateSaveButtonState();
+      updateFeatureFlagsStatus('error', 'Feature flags unavailable.');
+      evidence.showRetry(retryFeatureFlags, true);
+      AdminShared.debugError('Failed to load feature flags:', err);
+    } finally {
+      featureFlagsReading = false;
     }
   }
-
-  // Add change listeners to all feature flag checkboxes
+  retryFeatureFlags.addEventListener('click', loadFeatureFlags);
   function initFeatureFlagChangeListeners() {
-    const checkboxIds = [
-      'featureRegistration',
-      'featureSupplierApply',
-      'featureReviews',
-      'featurePhotoUploads',
-      'featureSupportTickets',
-      'featurePexelsCollage',
-      'featureRequirePackageApproval',
-      'featureRequirePublicCalendarApproval',
-      'featureMarketplaceAvailability',
-      'featureQuoteBooking',
-      'featureBookingPayments',
-    ];
-
-    checkboxIds.forEach(id => {
-      const checkbox = document.getElementById(id);
-      if (checkbox) {
-        checkbox.addEventListener('change', updateSaveButtonState);
-      }
+    featureCheckboxIds.forEach(id => {
+      document.getElementById(id)?.addEventListener('change', () => {
+        updateSaveButtonState();
+        if (featureFlagsLoaded && !isSavingFeatureFlags) {
+          updateFeatureFlagsStatus(
+            hasFeatureFlagsChanged() ? 'loading' : 'hidden',
+            'Unsaved changes.'
+          );
+        }
+      });
     });
   }
-
-  // Save feature flags with confirmation for critical toggles
   document.getElementById('saveFeatureFlags').addEventListener('click', async () => {
-    // Prevent double-submit
-    if (isSavingFeatureFlags) {
-      return;
-    }
-
-    // Helper to safely get checkbox value
-    const getCheckboxValue = id => {
-      const el = document.getElementById(id);
-      return el ? el.checked : false;
-    };
-
-    const registrationChecked = true;
-    const reviewsChecked = true;
-
-    // Confirmation dialog for disabling critical features
-    if (!registrationChecked || !reviewsChecked) {
-      const disabledFeatures = [];
-      if (!registrationChecked) {
-        disabledFeatures.push('User Registration');
-      }
-      if (!reviewsChecked) {
-        disabledFeatures.push('Package Reviews');
-      }
-
-      const confirmMessage = `You are about to disable: ${disabledFeatures.join(', ')}.\n\nThis will prevent users from using these features.\n\nAre you sure you want to continue?`;
-
-      const confirmed = await AdminShared.showConfirmModal({
-        title: 'Disable Critical Features?',
-        message: confirmMessage,
-        confirmText: 'Yes, Disable',
-        cancelText: 'Cancel',
-        type: 'warning',
-      });
-
-      if (!confirmed) {
-        return;
-      }
-    }
-
     const saveBtn = document.getElementById('saveFeatureFlags');
-    if (!saveBtn) {
-      AdminShared.showToast('Save button not found', 'error');
+    if (
+      !featureFlagsLoaded ||
+      isSavingFeatureFlags ||
+      !hasFeatureFlagsChanged() ||
+      !window.__CSRF_TOKEN__ ||
+      saveBtn.disabled
+    ) {
       return;
     }
-
-    const data = {
-      registration: registrationChecked,
-      supplierApplications: true,
-      reviews: reviewsChecked,
-      photoUploads: true,
-      supportTickets: true,
-      pexelsCollage: getCheckboxValue('featurePexelsCollage'),
-      requirePackageApproval: getCheckboxValue('featureRequirePackageApproval'),
-      requirePublicCalendarApproval: getCheckboxValue('featureRequirePublicCalendarApproval'),
-      marketplaceAvailability: getCheckboxValue('featureMarketplaceAvailability'),
-      quoteBooking: getCheckboxValue('featureQuoteBooking'),
-      bookingPayments: getCheckboxValue('featureBookingPayments'),
-    };
-
-    // Set saving state
+    const draft = getFeatureDraft();
     isSavingFeatureFlags = true;
     setFeatureFlagsEnabled(false);
-    updateFeatureFlagsStatus('saving', 'Saving feature flags...');
-    // Note: Don't call updateSaveButtonState() here - it disables the button before safeAction(),
-    // causing safeAction to exit early without making API calls due to race condition
-
-    // Create a hard 15-second timeout wrapper to guarantee operation completes
-    let timeoutId;
-    const hardTimeoutPromise = new Promise((_, reject) => {
-      timeoutId = setTimeout(() => {
-        reject(new Error('Operation timed out after 15 seconds'));
-      }, 15000); // 15 second hard timeout
-    });
-
+    updateFeatureFlagsStatus('saving', 'Saving feature flags…');
+    // safeAction owns the submit-button lock. Do not retry an ambiguous PUT.
     try {
-      // Race the save operation against the hard timeout
-      await Promise.race([
-        (async () => {
-          await AdminShared.safeAction(
-            saveBtn,
-            async () => {
-              // Use new adminFetchWithTimeout with 10 second timeout and 2 retries
-              const result = await AdminShared.adminFetchWithTimeout(
-                '/api/admin/settings/features',
-                {
-                  method: 'PUT',
-                  body: data,
-                  timeout: 10000, // 10 second timeout
-                  retries: 2, // Retry up to 2 times
-                }
-              );
-
-              // safeAction will show success toast, we add status message
-              updateFeatureFlagsStatus('saved', 'Feature flags saved successfully');
-              setTimeout(() => updateFeatureFlagsStatus('hidden'), STATUS_HIDE_DELAY_MS);
-
-              // Re-fetch flags from server (single source of truth)
-              await loadFeatureFlags();
-              return result;
-            },
-            {
-              loadingText: 'Saving...',
-              successMessage: 'Feature flags updated',
-              errorMessage: 'Failed to save feature flags',
-            }
-          );
-        })(),
-        hardTimeoutPromise,
-      ]);
-
-      // Clear timeout on success
-      clearTimeout(timeoutId);
+      await AdminShared.safeAction(
+        saveBtn,
+        async () => {
+          const result = await AdminShared.adminFetchWithTimeout('/api/admin/settings/features', {
+            method: 'PUT',
+            body: draft,
+            timeout: 10000,
+            retries: 0,
+          });
+          if (result?.success !== true || !evidence.matchesFeatures(result.features, draft)) {
+            throw new Error('Feature flag save not confirmed. Draft retained.');
+          }
+          const current = await readFeatureFlags();
+          if (!evidence.matchesFeatures(current, draft)) {
+            throw new Error('Current feature flags differ. Draft retained.');
+          }
+          applyFeatureFlags(current);
+          updateFeatureFlagsStatus('saved', 'Feature flags saved.');
+          return result;
+        },
+        {
+          loadingText: 'Saving...',
+          successMessage: 'Feature flags updated',
+          errorMessage: 'Failed to save feature flags',
+        }
+      );
     } catch (error) {
-      // Clear timeout on error
-      clearTimeout(timeoutId);
-
-      // safeAction already showed error toast and restored button state
-      // Show detailed error message with status and response
-      let errorDetail = 'Error saving feature flags';
-
-      if (error.message.includes('timed out')) {
-        errorDetail = error.message.includes('15 seconds')
-          ? 'Request timed out after 15 seconds. Database may be slow or unavailable.'
-          : 'Request timed out after 10 seconds. Database may be slow or unavailable.';
-        AdminShared.showToast(errorDetail, 'error');
-      } else if (error.status === 504) {
-        errorDetail = 'Gateway timeout. Please try again in a moment.';
-      } else if (error.message) {
-        errorDetail += `: ${error.message}`;
-      }
-
-      updateFeatureFlagsStatus('error', errorDetail);
-
-      // Keep user's current toggles (don't revert)
+      featureFlagsLoaded = false;
+      document.getElementById('featureFlagsLastUpdated').style.display = 'none';
+      updateFeatureFlagsStatus(
+        'error',
+        'Save not confirmed. Draft retained; reload current settings to review.'
+      );
+      evidence.showRetry(retryFeatureFlags, true, 'Reload current settings');
       AdminShared.debugError('Feature flags save error:', error);
     } finally {
-      // Always reset state and re-enable checkboxes - GUARANTEED to execute
       isSavingFeatureFlags = false;
-      setFeatureFlagsEnabled(true);
+      setFeatureFlagsEnabled(featureFlagsLoaded);
       updateSaveButtonState();
     }
   });
-
   // Show/hide Pexels test section based on feature flag
   function updatePexelsTestSection() {
     const pexelsCheckbox = document.getElementById('featurePexelsCollage');
     const testSection = document.getElementById('pexelsTestSection');
 
     if (pexelsCheckbox && testSection) {
-      testSection.style.display = pexelsCheckbox.checked ? 'block' : 'none';
+      testSection.style.display = featureFlagsLoaded && pexelsCheckbox.checked ? 'block' : 'none';
+      const testButton = document.getElementById('testPexelsBtn');
+      if (testButton) {
+        testButton.disabled = !featureFlagsLoaded || isSavingFeatureFlags;
+      }
     }
   }
 
@@ -438,12 +355,16 @@
     pexelsCheckbox.addEventListener('change', updatePexelsTestSection);
   }
 
+  function canTestPexels(btn, resultDiv) {
+    return featureFlagsLoaded && !isSavingFeatureFlags && btn && !btn.disabled && resultDiv;
+  }
+
   // Test Pexels Connection button
   document.getElementById('testPexelsBtn')?.addEventListener('click', async () => {
     const btn = document.getElementById('testPexelsBtn');
     const resultDiv = document.getElementById('pexelsTestResult');
 
-    if (!btn || !resultDiv) {
+    if (!canTestPexels(btn, resultDiv)) {
       return;
     }
 
@@ -545,7 +466,7 @@
       AdminShared.showToast('Failed to test Pexels connection', 'error');
       AdminShared.debugError('Pexels test error:', error);
     } finally {
-      btn.disabled = false;
+      btn.disabled = !featureFlagsLoaded || isSavingFeatureFlags;
       btn.textContent = 'Test Connection';
     }
   });
@@ -780,6 +701,10 @@
     const usable = currentMaintenanceReview(reviewed);
     const dirty = maintenanceFormDirty(reviewed);
     const disabled = maintenanceBusy || !usable || !window.__CSRF_TOKEN__;
+    ['maintenanceMode', 'maintenanceMessage', 'maintenanceDuration'].forEach(id => {
+      document.getElementById(id).disabled = !usable;
+    });
+    document.getElementById('maintenanceMode').indeterminate = !usable;
     document.getElementById('saveMaintenanceMode').disabled = disabled;
     btn.disabled = disabled || dirty;
     if (!text) {
@@ -1268,6 +1193,8 @@
 
   // Initial load
   async function initializeSettings() {
+    // The existing actions stay locked until a current review is available.
+    updateMaintenanceButton();
     // Fetch CSRF token first
     await AdminShared.fetchCSRFToken();
 
@@ -1403,10 +1330,21 @@
 
 // ── Email Automation Settings ─────────────────────────────────────────────
 (function () {
+  const evidence = window.AdminSettingsEvidence;
+  const emailAutoRetry = document.getElementById('retryEmailAutomation');
+  const promptFields = {
+    missingPackages: 'emailAutoMissingPackages',
+    incompleteProfile: 'emailAutoIncompleteProfile',
+    missingPhotos: 'emailAutoMissingPhotos',
+    uncategorized: 'emailAutoUncategorized',
+    packagesMissingPhotos: 'emailAutoPackagesMissingPhotos',
+  };
+  const emailFields = ['emailAutoEnabled', ...Object.values(promptFields), 'emailAutoCron'];
   let emailAutoLoaded = false;
+  let emailAutoReading = false;
+  let emailAutoBusy = false;
   let originalEmailAuto = {};
-
-  const STATUS_HIDE_MS = 3000;
+  let confirmedLastForceRunAt = null;
 
   function updateEmailAutoStatus(status, text) {
     const el = document.getElementById('emailAutomationStatus');
@@ -1417,11 +1355,23 @@
       el.className = `feature-flags-status feature-flags-status-${status}`;
     }
   }
-
+  function setEmailEditorEnabled(enabled) {
+    for (const id of emailFields) {
+      const control = document.getElementById(id);
+      if (!control) {
+        continue;
+      }
+      control.disabled = !enabled;
+      if (control.type === 'checkbox') {
+        control.indeterminate = !emailAutoLoaded;
+      }
+    }
+    document.getElementById('emailAutoDryRun').disabled = !enabled || hasEmailAutoChanged();
+  }
   function getEmailAutoValues() {
     return {
       enabled: document.getElementById('emailAutoEnabled')?.checked ?? false,
-      cron: document.getElementById('emailAutoCron')?.value?.trim() || '0 9 * * *',
+      cron: document.getElementById('emailAutoCron')?.value?.trim() ?? '',
       promptTypes: {
         missingPackages: document.getElementById('emailAutoMissingPackages')?.checked ?? true,
         incompleteProfile: document.getElementById('emailAutoIncompleteProfile')?.checked ?? true,
@@ -1432,209 +1382,286 @@
       },
     };
   }
-
   function hasEmailAutoChanged() {
-    if (!emailAutoLoaded) {
-      return false;
-    }
-    const current = getEmailAutoValues();
-    return JSON.stringify(current) !== JSON.stringify(originalEmailAuto);
+    return (
+      emailAutoLoaded && JSON.stringify(getEmailAutoValues()) !== JSON.stringify(originalEmailAuto)
+    );
   }
-
   function updateEmailAutoSaveBtn() {
     const btn = document.getElementById('saveEmailAutomation');
     if (btn) {
-      btn.disabled = !(emailAutoLoaded && window.__CSRF_TOKEN__ && hasEmailAutoChanged());
+      btn.disabled = !(
+        emailAutoLoaded &&
+        !emailAutoBusy &&
+        window.__CSRF_TOKEN__ &&
+        Boolean(getEmailAutoValues().cron) &&
+        hasEmailAutoChanged()
+      );
+    }
+    const dry = document.getElementById('emailAutoDryRun');
+    if (dry) {
+      dry.disabled = !emailAutoLoaded || emailAutoBusy || hasEmailAutoChanged();
+      dry.title = hasEmailAutoChanged() ? 'Save or revert changes before running current settings.' : '';
+    }
+    updateSendNowAvailability();
+  }
+  function hideUnconfirmedEmailEvidence() {
+    ['emailAutoLastUpdated', 'emailAutoLastRun'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.style.display = 'none';
+      }
+    });
+    const history = document.getElementById('emailAutoRunHistoryContainer');
+    if (history) {
+      history.textContent = 'Current email automation history unavailable.';
     }
   }
-
-  async function loadEmailAutoSettings() {
-    updateEmailAutoStatus('loading', 'Loading...');
+  function lockEmailReview(message, label = 'Retry') {
     emailAutoLoaded = false;
+    setEmailEditorEnabled(false);
+    updateEmailAutoSaveBtn();
+    confirmedLastForceRunAt = null;
+    updateSendNowAvailability();
+    hideUnconfirmedEmailEvidence();
+    updateEmailAutoStatus('error', message);
+    evidence.showRetry(emailAutoRetry, true, label);
+    document.dispatchEvent(new Event('settingsControlReady'));
+  }
+  async function readEmailAutoSettings() {
+    const data = await AdminShared.adminFetch('/api/admin/settings/email-automation', {
+      method: 'GET',
+    });
+    if (!evidence.validEmailRead(data)) {
+      throw new Error('Email automation settings unavailable or invalid.');
+    }
+    return data;
+  }
+  function applyEmailAutoSettings(data) {
+    document.getElementById('emailAutoEnabled').checked = data.enabled;
+    for (const [key, id] of Object.entries(promptFields)) {
+      document.getElementById(id).checked = data.promptTypes[key];
+    }
+    document.getElementById('emailAutoCron').value = data.cron;
+    emailAutoLoaded = true;
+    originalEmailAuto = getEmailAutoValues();
+    confirmedLastForceRunAt = data.lastForceRunAt;
+    const updatedAtEl = document.getElementById('emailAutoUpdatedTime');
+    const updatedByEl = document.getElementById('emailAutoUpdatedBy');
+    const lastUpdEl = document.getElementById('emailAutoLastUpdated');
+    if (updatedAtEl && updatedByEl && lastUpdEl) {
+      const valid =
+        evidence.validInstant(data.updatedAt) &&
+        typeof data.updatedBy === 'string' &&
+        Boolean(data.updatedBy.trim());
+      updatedAtEl.textContent = valid ? new Date(data.updatedAt).toLocaleString() : 'Unknown';
+      updatedByEl.textContent = valid ? data.updatedBy : 'Unknown';
+      lastUpdEl.style.display = 'block';
+    }
+    renderLastRun(data.lastRun);
+    setEmailEditorEnabled(!emailAutoBusy);
+    updateEmailAutoSaveBtn();
+    updateSendNowAvailability();
+    document.dispatchEvent(new Event('settingsControlReady'));
+    document.dispatchEvent(new CustomEvent('emailAutoSettingsLoaded', { detail: data }));
+  }
+  async function loadEmailAutoSettings() {
+    if (emailAutoReading || emailAutoBusy) {
+      return;
+    }
+    emailAutoReading = true;
+    emailAutoLoaded = false;
+    evidence.showRetry(emailAutoRetry, false);
+    updateEmailAutoStatus('loading', 'Loading…');
+    setEmailEditorEnabled(false);
+    updateEmailAutoSaveBtn();
+    confirmedLastForceRunAt = null;
+    updateSendNowAvailability();
+    hideUnconfirmedEmailEvidence();
     try {
-      const data = await AdminShared.adminFetch('/api/admin/settings/email-automation', {
-        method: 'GET',
-      });
-
-      const setVal = (id, val) => {
-        const el = document.getElementById(id);
-        if (el) {
-          el.checked = val;
-        }
-      };
-      const setTxt = (id, val) => {
-        const el = document.getElementById(id);
-        if (el) {
-          el.value = val || '';
-        }
-      };
-
-      setVal('emailAutoEnabled', data.enabled);
-      setVal('emailAutoMissingPackages', data.promptTypes?.missingPackages !== false);
-      setVal('emailAutoIncompleteProfile', data.promptTypes?.incompleteProfile !== false);
-      setVal('emailAutoMissingPhotos', data.promptTypes?.missingPhotos !== false);
-      setVal('emailAutoUncategorized', data.promptTypes?.uncategorized !== false);
-      setVal('emailAutoPackagesMissingPhotos', data.promptTypes?.packagesMissingPhotos !== false);
-      setTxt('emailAutoCron', data.cron || '0 9 * * *');
-
-      originalEmailAuto = getEmailAutoValues();
-      emailAutoLoaded = true;
-
-      const updatedAtEl = document.getElementById('emailAutoUpdatedTime');
-      const updatedByEl = document.getElementById('emailAutoUpdatedBy');
-      const lastUpdEl = document.getElementById('emailAutoLastUpdated');
-      if (updatedAtEl && updatedByEl && lastUpdEl && data.updatedAt && data.updatedBy) {
-        updatedAtEl.textContent = new Date(data.updatedAt).toLocaleString();
-        updatedByEl.textContent = data.updatedBy;
-        lastUpdEl.style.display = 'block';
-      }
-
-      // Populate last-run status chip
-      renderLastRun(data.lastRun);
-      updateSendNowAvailability(data.lastForceRunAt);
-
+      applyEmailAutoSettings(await readEmailAutoSettings());
       updateEmailAutoStatus('hidden');
-      updateEmailAutoSaveBtn();
-
-      // Notify other IIFEs that settings have been loaded (for run history, etc.)
-      document.dispatchEvent(new CustomEvent('emailAutoSettingsLoaded', { detail: data }));
     } catch (err) {
       AdminShared.debugError('Failed to load email automation settings:', err);
-      updateEmailAutoStatus('error', 'Error loading settings');
+      lockEmailReview('Email automation settings unavailable or invalid.');
+    } finally {
+      emailAutoReading = false;
+    }
+  }
+  emailAutoRetry.addEventListener('click', loadEmailAutoSettings);
+
+  function renderLastRunIndicators(lastRun) {
+    const errorsEl = document.getElementById('emailAutoLastRunErrors');
+    const errCountEl = document.getElementById('emailAutoLastRunErrorCount');
+    if (errorsEl && errCountEl) {
+      errCountEl.textContent = lastRun.errors ?? '—';
+      errorsEl.style.display = lastRun.errors === 0 ? 'none' : '';
+    }
+    const cappedEl = document.getElementById('emailAutoLastRunCapped');
+    if (cappedEl) {
+      cappedEl.style.display = lastRun.cappedByLimit === true ? '' : 'none';
     }
   }
 
   function renderLastRun(lastRun) {
     const el = document.getElementById('emailAutoLastRun');
-    if (!el || !lastRun) {
+    if (!el) {
+      return;
+    }
+    if (!lastRun || !evidence.validHistoryRow(lastRun)) {
+      el.style.display = 'none';
       return;
     }
     el.style.display = 'block';
-    const timeEl = document.getElementById('emailAutoLastRunTime');
-    const scannedEl = document.getElementById('emailAutoLastRunScanned');
-    const sentEl = document.getElementById('emailAutoLastRunSent');
-    const skippedEl = document.getElementById('emailAutoLastRunSkipped');
-    const errorsEl = document.getElementById('emailAutoLastRunErrors');
-    const errCountEl = document.getElementById('emailAutoLastRunErrorCount');
-    const cappedEl = document.getElementById('emailAutoLastRunCapped');
-    if (timeEl) {
-      timeEl.textContent = lastRun.finishedAt ? new Date(lastRun.finishedAt).toLocaleString() : '?';
-    }
-    if (scannedEl) {
-      scannedEl.textContent = lastRun.scanned ?? '-';
-    }
-    if (sentEl) {
-      sentEl.textContent = lastRun.sent ?? '-';
-    }
-    if (skippedEl) {
-      skippedEl.textContent = lastRun.skippedCadence ?? '-';
-    }
-    if (errorsEl && errCountEl) {
-      if (lastRun.errors > 0) {
-        errCountEl.textContent = lastRun.errors;
-        errorsEl.style.display = '';
-      } else {
-        errorsEl.style.display = 'none';
+    const fields = {
+      emailAutoLastRunTime: lastRun.finishedAt
+        ? new Date(lastRun.finishedAt).toLocaleString()
+        : 'Unknown',
+      emailAutoLastRunScanned: lastRun.scanned ?? '—',
+      emailAutoLastRunSent: lastRun.sent ?? '—',
+      emailAutoLastRunSkipped: lastRun.skippedCadence ?? '—',
+    };
+    for (const [id, value] of Object.entries(fields)) {
+      const control = document.getElementById(id);
+      if (control) {
+        control.textContent = value;
       }
     }
-    if (cappedEl) {
-      cappedEl.style.display = lastRun.cappedByLimit ? '' : 'none';
-    }
+    renderLastRunIndicators(lastRun);
   }
 
-  // Change listeners
-  [
-    'emailAutoEnabled',
-    'emailAutoMissingPackages',
-    'emailAutoIncompleteProfile',
-    'emailAutoMissingPhotos',
-    'emailAutoCron',
-  ].forEach(id => {
+  // Every existing visible prompt toggle participates in the same draft.
+  emailFields.forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       el.addEventListener('change', updateEmailAutoSaveBtn);
-    }
-    if (el && el.type === 'text') {
-      el.addEventListener('input', updateEmailAutoSaveBtn);
+      if (el.type === 'text') {
+        el.addEventListener('input', updateEmailAutoSaveBtn);
+      }
     }
   });
 
-  // Save button
   document.getElementById('saveEmailAutomation')?.addEventListener('click', async () => {
     const btn = document.getElementById('saveEmailAutomation');
-    if (!btn || btn.disabled) {
+    if (!emailAutoLoaded || emailAutoBusy || !btn || btn.disabled) {
       return;
     }
-
-    const data = getEmailAutoValues();
-    await AdminShared.safeAction(
-      btn,
-      async () => {
-        const result = await AdminShared.adminFetch('/api/admin/settings/email-automation', {
-          method: 'PUT',
-          body: data,
-        });
-        updateEmailAutoStatus('saved', 'Saved');
-        setTimeout(() => updateEmailAutoStatus('hidden'), STATUS_HIDE_MS);
-        await loadEmailAutoSettings();
-        return result;
-      },
-      {
-        loadingText: 'Saving...',
-        successMessage: 'Email automation settings saved',
-        errorMessage: 'Failed to save settings',
-      }
-    );
+    const draft = getEmailAutoValues();
+    emailAutoBusy = true;
+    updateEmailAutoStatus('saving', 'Saving email automation…');
+    try {
+      await AdminShared.safeAction(
+        btn,
+        async () => {
+          setEmailEditorEnabled(false);
+          updateSendNowAvailability();
+          const result = await AdminShared.adminFetch('/api/admin/settings/email-automation', {
+            method: 'PUT',
+            body: draft,
+          });
+          if (
+            result?.success !== true ||
+            !evidence.matchesEmailValues(result.actionPrompts, draft)
+          ) {
+            throw new Error('Email automation save not confirmed. Draft retained.');
+          }
+          // This existing PUT returns the proposed fields; only an exact current
+          // GET can confirm what the admin editor should show as saved.
+          const current = await readEmailAutoSettings();
+          if (!evidence.matchesEmailValues(current, draft)) {
+            throw new Error('Current email automation differs. Draft retained.');
+          }
+          applyEmailAutoSettings(current);
+          updateEmailAutoStatus('saved', 'Email automation settings saved.');
+          return result;
+        },
+        {
+          loadingText: 'Saving...',
+          successMessage: 'Email automation settings saved',
+          errorMessage: 'Failed to save settings',
+        }
+      );
+    } catch {
+      lockEmailReview(
+        'Save not confirmed. Draft retained; reload current settings to review.',
+        'Reload current settings'
+      );
+    } finally {
+      emailAutoBusy = false;
+      setEmailEditorEnabled(emailAutoLoaded);
+      updateEmailAutoSaveBtn();
+      updateSendNowAvailability();
+    }
   });
 
-  // Dry Run button
+  function confirmedRunSummary(result, dryRun) {
+    const summary = result?.summary;
+    return result?.success === true &&
+      summary &&
+      summary.dryRun === dryRun &&
+      summary.force === true &&
+      ['scanned', 'sent', 'skippedCadence', 'errors'].every(
+        key => Number.isSafeInteger(summary[key]) && summary[key] >= 0
+      ) &&
+      evidence.validInstant(summary.finishedAt)
+      ? summary
+      : null;
+  }
+
   document.getElementById('emailAutoDryRun')?.addEventListener('click', async () => {
     const btn = document.getElementById('emailAutoDryRun');
-    if (!btn) {
+    if (!emailAutoLoaded || emailAutoBusy || hasEmailAutoChanged() || !btn || btn.disabled) {
       return;
     }
-    await AdminShared.safeAction(
-      btn,
-      async () => {
-        // force:true so this preview matches exactly what "Send Now" would do
-        // (including first-time suppliers who'd otherwise show 0 here despite
-        // being sent to for real) — dry runs never persist state or hit
-        // Postmark, and are exempt from the force cooldown, so this is safe.
-        const result = await AdminShared.adminFetch(
-          '/api/admin/email-automation/action-prompts/run',
-          { method: 'POST', body: { dryRun: true, force: true } }
-        );
-        const summary = result.summary || {};
-        updateEmailAutoStatus(
-          'saved',
-          `Dry run: scanned ${summary.scanned ?? 0}, would-send ${summary.sent ?? 0}, skipped ${summary.skippedCadence ?? 0}`
-        );
-        setTimeout(() => updateEmailAutoStatus('hidden'), 6000);
-        return result;
-      },
-      {
-        loadingText: 'Running dry run…',
-        successMessage: 'Dry run complete',
-        errorMessage: 'Dry run failed',
-      }
-    );
+    emailAutoBusy = true;
+    try {
+      await AdminShared.safeAction(
+        btn,
+        async () => {
+          setEmailEditorEnabled(false);
+          updateEmailAutoSaveBtn();
+          updateSendNowAvailability();
+          // Same existing dry-run endpoint and body. This does not send messages.
+          const result = await AdminShared.adminFetch(
+            '/api/admin/email-automation/action-prompts/run',
+            { method: 'POST', body: { dryRun: true, force: true } }
+          );
+          const summary = confirmedRunSummary(result, true);
+          if (!summary) {
+            throw new Error('Dry run result unavailable.');
+          }
+          updateEmailAutoStatus(
+            'saved',
+            `Dry run: scanned ${summary.scanned}, would-send ${summary.sent}, skipped ${summary.skippedCadence}`
+          );
+          return result;
+        },
+        {
+          loadingText: 'Running dry run…',
+          successMessage: 'Dry run complete',
+          errorMessage: 'Dry run failed',
+        }
+      );
+    } catch {
+      updateEmailAutoStatus('error', 'Dry run result unavailable.');
+    } finally {
+      emailAutoBusy = false;
+      setEmailEditorEnabled(emailAutoLoaded);
+      updateEmailAutoSaveBtn();
+      updateSendNowAvailability();
+    }
   });
 
-  // Client-side mirror of the server's cooldown (routes/admin.js
-  // FORCE_RUN_COOLDOWN_MS) — the server is the source of truth and rejects
-  // the request with 429 if this drifts, but disabling the button locally
-  // avoids a pointless round-trip for the common case.
+  // Mirror the existing server cooldown only when a current known read exists.
   const FORCE_RUN_COOLDOWN_MS = 24 * 60 * 60 * 1000;
   let sendNowCooldownTimer = null;
-
   function formatRemaining(ms) {
     const totalMinutes = Math.max(1, Math.ceil(ms / 60000));
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
     return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
   }
-
-  function updateSendNowAvailability(lastForceRunAt) {
+  function updateSendNowAvailability() {
     const btn = document.getElementById('emailAutoSendNow');
     if (!btn) {
       return;
@@ -1644,7 +1671,15 @@
       sendNowCooldownTimer = null;
     }
     const tick = () => {
-      const lastMs = lastForceRunAt ? Date.parse(lastForceRunAt) : NaN;
+      if (!emailAutoLoaded || emailAutoBusy || hasEmailAutoChanged()) {
+        btn.disabled = true;
+        btn.textContent = 'Send Now…';
+        btn.title = hasEmailAutoChanged()
+          ? 'Save or revert changes before running current settings.'
+          : 'Current email automation status unavailable or busy.';
+        return;
+      }
+      const lastMs = confirmedLastForceRunAt ? Date.parse(confirmedLastForceRunAt) : NaN;
       const remaining = Number.isFinite(lastMs) ? FORCE_RUN_COOLDOWN_MS - (Date.now() - lastMs) : 0;
       if (remaining > 0) {
         btn.disabled = true;
@@ -1661,14 +1696,17 @@
       }
     };
     tick();
-    if (lastForceRunAt) {
+    if (emailAutoLoaded && !emailAutoBusy && !hasEmailAutoChanged() && confirmedLastForceRunAt) {
       sendNowCooldownTimer = setInterval(tick, 60 * 1000);
     }
   }
-
-  // Use the shared body-mounted, focus-managed confirmation. Keeping it
-  // inside a transformed Settings card pinned it to the card, not the viewport.
   document.getElementById('emailAutoSendNow')?.addEventListener('click', async () => {
+    const btn = document.getElementById('emailAutoSendNow');
+    if (!emailAutoLoaded || emailAutoBusy || hasEmailAutoChanged() || !btn || btn.disabled) {
+      return;
+    }
+    const reviewed = originalEmailAuto;
+    const reviewedForceRun = confirmedLastForceRunAt;
     if (
       !(await AdminShared.showConfirmModal({
         title: 'Send action-prompt emails now?',
@@ -1680,22 +1718,41 @@
     ) {
       return;
     }
-    const btn = document.getElementById('emailAutoSendNow');
+    if (
+      !emailAutoLoaded ||
+      emailAutoBusy ||
+      hasEmailAutoChanged() ||
+      btn.disabled ||
+      reviewed !== originalEmailAuto ||
+      reviewedForceRun !== confirmedLastForceRunAt
+    ) {
+      return;
+    }
+    emailAutoBusy = true;
     try {
       await AdminShared.safeAction(
         btn,
         async () => {
+          setEmailEditorEnabled(false);
+          updateEmailAutoSaveBtn();
+          updateSendNowAvailability();
           const result = await AdminShared.adminFetch(
             '/api/admin/email-automation/action-prompts/run',
             { method: 'POST', body: { dryRun: false, confirm: true, force: true } }
           );
-          const summary = result.summary || {};
+          const summary = confirmedRunSummary(result, false);
+          if (!summary) {
+            throw new Error('Email run result not confirmed.');
+          }
+          const current = await readEmailAutoSettings();
+          if (current.lastForceRunAt !== summary.finishedAt) {
+            throw new Error('Email run cooldown not confirmed.');
+          }
+          applyEmailAutoSettings(current);
           updateEmailAutoStatus(
             'saved',
-            `Run complete: scanned ${summary.scanned ?? 0}, sent ${summary.sent ?? 0}, errors ${summary.errors ?? 0}`
+            `Run complete: scanned ${summary.scanned}, sent ${summary.sent}, errors ${summary.errors}`
           );
-          setTimeout(() => updateEmailAutoStatus('hidden'), 6000);
-          await loadEmailAutoSettings();
           return result;
         },
         {
@@ -1705,13 +1762,18 @@
         }
       );
     } catch {
-      // safeAction already surfaced a toast — refresh so a stale local
-      // cooldown state (e.g. a 429 because another admin just used Send
-      // Now) is reflected on the button immediately.
-      await loadEmailAutoSettings().catch(() => null);
+      // Never infer a failed send or fresh cooldown from an ambiguous response.
+      lockEmailReview(
+        'Email run outcome not confirmed. Review current settings before any further action.',
+        'Reload current settings'
+      );
+    } finally {
+      emailAutoBusy = false;
+      setEmailEditorEnabled(emailAutoLoaded);
+      updateEmailAutoSaveBtn();
+      updateSendNowAvailability();
     }
   });
-
   loadEmailAutoSettings();
 
   // Surface whether the recurring cron job is actually alive. Previously
@@ -1767,13 +1829,18 @@
 
 // ── Run History ───────────────────────────────────────────────────────────
 (function () {
+  const evidence = window.AdminSettingsEvidence;
   function renderRunHistory(runHistory) {
     const container = document.getElementById('emailAutoRunHistoryContainer');
     if (!container) {
       return;
     }
 
-    if (!runHistory || runHistory.length === 0) {
+    if (!Array.isArray(runHistory) || !runHistory.every(evidence.validHistoryRow)) {
+      container.textContent = 'Current email automation history unavailable.';
+      return;
+    }
+    if (runHistory.length === 0) {
       container.innerHTML =
         '<p style="color:#566176;font-size:0.875rem;">No runs recorded yet. History is populated after each real (non-dry-run) send.</p>';
       return;
@@ -1781,7 +1848,7 @@
 
     const rows = runHistory
       .map(r => {
-        const dt = r.finishedAt ? new Date(r.finishedAt).toLocaleString() : '?';
+        const dt = r.finishedAt ? AdminShared.escapeHtml(new Date(r.finishedAt).toLocaleString()) : 'Unknown';
         const errStyle = r.errors > 0 ? 'color:#dc2626;font-weight:600;' : 'color:#047857;';
         const cappedBadge = r.cappedByLimit
           ? '<span style="display:inline-block;padding:0.1rem 0.4rem;border-radius:9999px;background:#fef3c7;color:#92400e;font-size:0.7rem;font-weight:600;">CAPPED</span>'
@@ -1789,10 +1856,8 @@
         // trigger distinguishes an automatic cron-fired run from a manual
         // "Send Now" click — without this an admin can't tell whether the
         // scheduler has ever actually fired on its own.
-        const isManual = r.trigger === 'manual';
-        const triggerBadge = isManual
-          ? '<span style="display:inline-block;padding:0.1rem 0.5rem;border-radius:9999px;background:#e0e7ff;color:#3730a3;font-size:0.7rem;font-weight:600;">MANUAL</span>'
-          : '<span style="display:inline-block;padding:0.1rem 0.5rem;border-radius:9999px;background:#dcfce7;color:#166534;font-size:0.7rem;font-weight:600;">SCHEDULED</span>';
+        const trigger = evidence.historyTrigger(r.trigger);
+        const triggerBadge = `<span style="display:inline-block;padding:0.1rem 0.5rem;border-radius:9999px;background:${trigger.background};color:${trigger.colour};font-size:0.7rem;font-weight:600;">${trigger.label}</span>`;
         return `<tr>
           <td style="padding:0.4rem 0.5rem;font-size:0.8rem;white-space:nowrap;">${dt}</td>
           <td style="padding:0.4rem 0.5rem;">${triggerBadge}</td>

@@ -20,6 +20,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const ART = read('public/assets/js/seasonal-theme-art.js');
 const LOADER = read('public/assets/js/seasonal-theme.js');
 const ADMIN_INIT = read('public/assets/js/pages/admin-seasonal-theme-init.js');
+const SETTINGS_EVIDENCE = read('public/assets/js/utils/admin-settings-evidence.js');
 // The page's own scripts are never run: JSDOM is created with runScripts: 'outside-only'.
 const ADMIN_PAGE = read('public/admin-settings.html');
 
@@ -357,7 +358,9 @@ async function adminScenario(initial, act) {
       if (initial === 'fail') {
         throw new Error('boom');
       }
-      return options.method === 'PUT' ? { success: true, ...adminState() } : initial;
+      if (options.method !== 'PUT') return initial;
+      const settings = {...options.body,manualTheme:options.body.auto?null:options.body.manualTheme,returnToAutoOn:options.body.auto?null:options.body.returnToAutoOn};
+      return {success:true,...adminState({settings,resolved:{theme:settings.auto?'halloween':settings.manualTheme,source:settings.auto?'auto':'manual'}})};
     },
     fetchCSRFToken: async () => {
       csrf += 1;
@@ -367,6 +370,7 @@ async function adminScenario(initial, act) {
     showToast: (message, type) => toasts.push({ message, type }),
     debugError: () => {},
   };
+  window.eval(SETTINGS_EVIDENCE);
   window.eval(ADMIN_INIT);
   await flush();
   const $ = selector => window.document.querySelector(selector);
@@ -459,7 +463,7 @@ async function adminReport() {
       next: { date: '2026-12-05', theme: 'christmas' },
     })
   );
-  out.tableRunningOut = await adminScenario(adminState({ ukDate: '2033-06-01' }));
+  out.tableRunningOut = await adminScenario(adminState({ ukDate: '2033-06-01', next:null }));
   out.tableFine = await adminScenario(adminState());
   out.loadFails = await adminScenario('fail');
   return out;

@@ -256,6 +256,7 @@ jobs:
           tests/unit/admin-photos.test.js
           tests/unit/admin-features-merge.test.js
           tests/unit/admin-settings.test.js
+          tests/unit/admin-settings-evidence-ui.test.js
       - run: npx playwright install --with-deps chromium
       - name: Verify moderation policy recovery and held photo visibility
         run: npx --no-install playwright test e2e/admin-moderation-policy.spec.js e2e/admin-photo-batch-receipts.spec.js --project=chromium
@@ -357,7 +358,7 @@ jobs:
         run: npx --no-install playwright test e2e/admin-case-dialog-responsive.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
         run: >-
-          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js e2e/admin-export-scope.spec.js e2e/admin-maintenance-deadline.spec.js e2e/admin-maintenance-quick-action.spec.js
+          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js e2e/admin-export-scope.spec.js e2e/admin-maintenance-deadline.spec.js e2e/admin-maintenance-quick-action.spec.js e2e/admin-settings-current-evidence.spec.js
           --project=chromium --output=test-results/admin-confirmation-layout
       - name: Verify persisted closure billing review receipts
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/account-closure-billing.test.js
@@ -367,6 +368,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-messenger-conversation-facts.spec.js e2e/admin-messenger-history-retry.spec.js --project=chromium
       - name: Verify one-time guest signup prompt and delayed session receipt
         run: npx --no-install playwright test e2e/signup-popup-guest-preference.spec.js --project=chromium
+      - name: Verify local receipt periods and currency evidence
+        run: npx --no-install playwright test e2e/admin-local-revenue-period.spec.js --project=chromium
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
       - name: Verify selected trade review pagination and publication state

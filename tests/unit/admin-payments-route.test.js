@@ -53,13 +53,20 @@ beforeEach(() => {
       userId: 'u1',
       stripePaymentId: 'cs_1',
       amount: 0,
+      currency: 'gbp',
       status: 'succeeded',
       metadata: { planId: 'pro', billingInterval: 'month' },
       createdAt: new Date().toISOString(),
     },
   ];
   mockStore.invoices = [
-    { status: 'paid', amount: 15, stripePaymentIntentId: 'cs_1', paidAt: new Date().toISOString() },
+    {
+      status: 'paid',
+      currency: 'gbp',
+      amount: 15,
+      stripePaymentIntentId: 'cs_1',
+      paidAt: new Date().toISOString(),
+    },
   ];
   mockStore.subscriptions = [{ status: 'active', plan: 'pro', billingInterval: 'month' }];
 });

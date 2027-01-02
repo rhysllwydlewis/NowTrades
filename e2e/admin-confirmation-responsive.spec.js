@@ -33,6 +33,7 @@ async function checkDialog(page, title) {
 async function settingsFixture(page, baseURL) {
   const origin = new URL(baseURL).origin;
   const actions = [];
+  let lastForceRunAt = null;
   await page
     .context()
     .addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: origin }]);
@@ -50,7 +51,7 @@ async function settingsFixture(page, baseURL) {
       return route.fulfill({ json: { csrfToken: 'fixture-token' } });
     if (url.pathname.endsWith('/settings/email-automation'))
       return route.fulfill({
-        json: { enabled: true, cron: '0 9 * * *', promptTypes: {}, runHistory: [] },
+        json: { enabled: true, cron: '0 9 * * *', cronInvalid:false, promptTypes: {missingPackages:true,incompleteProfile:true,missingPhotos:true,uncategorized:true,packagesMissingPhotos:true}, runHistory: [],lastRun:null,lastForceRunAt },
       });
     if (url.pathname.endsWith('/action-prompts/preview'))
       return route.fulfill({
@@ -63,7 +64,8 @@ async function settingsFixture(page, baseURL) {
       });
     if (url.pathname.endsWith('/action-prompts/run')) {
       actions.push({ id: 'send', body: route.request().postDataJSON() });
-      return route.fulfill({ json: { ok: true, summary: { scanned: 0, sent: 0, errors: 0 } } });
+      lastForceRunAt = new Date().toISOString();
+      return route.fulfill({json:{success:true,summary:{dryRun:false,force:true,scanned:0,sent:0,skippedCadence:0,errors:0,finishedAt:lastForceRunAt}}});
     }
     if (url.pathname.endsWith('/action-prompts/send-preview-to-admin')) {
       actions.push({ id: 'preview', body: route.request().postDataJSON() });
