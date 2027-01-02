@@ -63,7 +63,13 @@ const {
 } = require('../utils/adminExportSanitizer');
 const { runActionPrompts, notifyCronChanged } = require('../services/actionPromptScheduler');
 const { boundedCronExpression } = require('../utils/actionPromptCron');
-const { isActiveAdminService, countSignups, buildGrowthSeries, messengerCounts, supplierAccessCounts, supplierReviewMetrics } = require('../services/adminDashboardMetrics.service');
+const {
+  isActiveAdminService,
+  countSignups,
+  messengerCounts,
+  supplierAccessCounts,
+  supplierReviewMetrics,
+} = require('../services/adminDashboardMetrics.service');
 const locationRegistry = require('../services/locationRegistry.service');
 const locationPageService = require('../services/locationPage.service');
 const { approvalDecision } = require('../services/seoRecordLifecycle.util');
@@ -81,6 +87,7 @@ const { canPublishPublicCalendar } = require('../utils/calendarPermissions');
 const { buildPaymentsView } = require('../services/adminPaymentsView');
 const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
 const { reportSummary } = require('../utils/reportEvidence');
+const { buildGrowthReport } = require('../services/adminGrowthReporting.service');
 const { getOverviewQueueCounts } = require('../services/adminOverviewCounts.service');
 
 const router = express.Router();
@@ -547,14 +554,15 @@ router.get('/export/all', authRequired, roleRequired('admin'), async (req, res) 
  */
 router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
+    const now = Date.now();
     const [users, plans] = await Promise.all([
       dbUnified.readAdminReportFields('platformUsers'),
       dbUnified.readAdminReportFields('platformPlans'),
     ]);
-    res.json({ series: buildGrowthSeries(users, plans) });
+    return res.json(buildGrowthReport(users, plans, now));
   } catch (error) {
     logger.error('Error fetching timeseries metrics:', error);
-    res.status(500).json({ error: 'Failed to fetch timeseries metrics', series: [] });
+    return res.status(500).json({ error: 'Failed to fetch timeseries metrics', series: [] });
   }
 });
 
@@ -577,14 +585,15 @@ router.get('/metrics', authRequired, roleRequired('admin'), async (_req, res) =>
     // The actual complete rolling windows, not the dashboard's recent-user page.
     const now = Date.now();
     const access = await supplierAccessCounts(dbUnified, suppliers);
-    let series = null;
+    let growth = null;
     try {
-      series = buildGrowthSeries(users, plans, new Date(now));
+      growth = buildGrowthReport(users, plans, now);
     } catch (error) {
       logger.warn('Growth series unavailable in platform metrics:', error.message);
     }
     res.json({
-      series,
+      series: growth?.series ?? null,
+      coverage: growth?.coverage ?? null,
       counts: {
         usersTotal: users.length,
         signupsLast7Days: countSignups(users, 7, now),

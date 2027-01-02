@@ -4,6 +4,7 @@ const { lifecycleBlockReason, isConfirmedTestFixture } = require('./seoRecordLif
 const { selectCurrentSubscription, isLiveEntitlement } = require('./subscriptionService');
 const { hasExplicitActiveGrant } = require('../utils/helpers');
 const { summariseReviews } = require('./supplierDashboardSummary');
+const { buildGrowthReport } = require('./adminGrowthReporting.service');
 const PAID_TIERS = new Set(['pro', 'pro_plus']);
 
 // Operational service state, not the SEO indexability decision. Reuse lifecycle
@@ -40,35 +41,9 @@ function countSignups(users, days, now = Date.now()) {
   }).length;
 }
 
+// Preserve the existing internal series-only interface for callers; reports use full coverage.
 function buildGrowthSeries(users, plans, today = new Date()) {
-  if (![users, plans].every(Array.isArray)) {
-    throw new Error('Growth report source unavailable');
-  }
-  const dates = [];
-  for (let index = 13; index >= 0; index--) {
-    const date = new Date(today);
-    date.setUTCDate(date.getUTCDate() - index);
-    dates.push(date.toISOString().slice(0, 10));
-  }
-  const counts = rows => {
-    const byDate = new Map(dates.map(date => [date, 0]));
-    for (const row of rows) {
-      if (!row || typeof row !== 'object') {
-        throw new Error('Growth report contains an invalid record');
-      }
-      const time = row.createdAt ? new Date(row.createdAt).getTime() : NaN;
-      if (Number.isFinite(time)) {
-        const key = new Date(time).toISOString().slice(0, 10);
-        if (byDate.has(key)) {
-          byDate.set(key, byDate.get(key) + 1);
-        }
-      }
-    }
-    return byDate;
-  };
-  const signups = counts(users);
-  const createdPlans = counts(plans);
-  return dates.map(date => ({ date, signups: signups.get(date), plans: createdPlans.get(date) }));
+  return buildGrowthReport(users, plans, new Date(today).getTime()).series;
 }
 
 async function confirmedCount(db, collection, filter) {
