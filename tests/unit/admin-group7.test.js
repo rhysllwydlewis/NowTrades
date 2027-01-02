@@ -496,10 +496,12 @@ describe('links from other pages land on the right thing', () => {
     expect(page).toContain("params.get('supplierId')");
     expect(page).toContain("params.get('add') === '1'");
     expect(page).toContain("params.get('id')");
-    expect(page).toMatch(
-      /Promise\.all\(\[loadPackages\(\), loadSuppliers\(\)\]\)\.then\(applyDeepLink\)/
+    expect(page).toContain("loadPackages({ selectedId: params.get('id') || '' })");
+    expect(page).toContain('loadSuppliers()]).then(applyDeepLink)');
+    expect(page).toContain('openPackageEditor(windowResult.selected)');
+    expect(read('services/adminServiceEditorWindow.service.js')).toContain(
+      'pkg.supplierId === options.supplier'
     );
-    expect(page).toContain('pkg.supplierId === supplierFilterId');
     expect(read('public/admin-packages.html')).toContain('id="supplierFilterNote"');
   });
 
@@ -691,5 +693,211 @@ describe('the reply to a contact-form enquiry reads normally', () => {
     const admin = read('routes/admin.js');
     expect(admin).toContain("validator.unescape(String(enquiry.senderName || ''))");
     expect(admin).toContain("validator.unescape(String(enquiry.subject || ''))");
+  });
+});
+
+
+describe('read-only service editor windows', () => {
+  const db = require('../../db-unified');
+  const { readServiceEditorWindow } = require('../../services/adminServiceEditorWindow.service');
+  const { isActiveAdminService } = require('../../services/adminDashboardMetrics.service');
+  const captions = ['Welsh ŵ work', 'İstanbul', 'ΕΛΛΆΔΑ', 'straße', '😀 heat', '  spaced  '];
+  const flags = [true, false, null, 0, 'false', undefined];
+  function fixtures() {
+    const rows = Array.from({ length: 251 }, (_, i) => ({
+      id: `fixture-${251 - i}`,
+      title: captions[i % captions.length],
+      description: i % 2 ? 'Synthetic fixture' : captions[(i + 1) % captions.length],
+      supplierId: i % 3 === 0 ? 'trade-a' : 'trade-b',
+      supplier_id: i % 3 === 1 ? 'trade-a' : undefined,
+      isTest: flags[i % flags.length],
+      approved: i % 4 !== 1,
+      status: i % 13 === 0 ? 'retired' : 'approved',
+      image: 'fixture-image',
+      price_display: '£25',
+      privateFixture: 'not used by editor',
+    }));
+    rows.push(
+      { id: 'test-alias', approved: true, company: '<b>test</b>', title: 'Ordinary' },
+      { id: 'unclaimed', approved: true, ownershipStatus: 'unclaimed', acquisition: { source: 'supplier_bot' } },
+      { id: 'markup-rejected', approved: true, verificationStatus: '<b>rejected</b>' }
+    );
+    return rows;
+  }
+  // Copy the current client-side filter semantics independently from the service.
+  function oldFilter(rows, { state, filter, supplier, search }) {
+    let items = state === 'active' ? rows.filter(isActiveAdminService) : rows;
+    if (filter === 'test') {
+      items = items.filter(pkg => pkg.isTest === true);
+    } else if (filter === 'real') {
+      items = items.filter(pkg => !pkg.isTest);
+    }
+    if (supplier) {
+      items = items.filter(pkg => pkg.supplierId === supplier);
+    }
+    if (search?.trim()) {
+      const query = search.toLowerCase();
+      items = items.filter(pkg =>
+        (pkg.title && pkg.title.toLowerCase().includes(query)) ||
+        (pkg.description && pkg.description.toLowerCase().includes(query))
+      );
+    }
+    return items;
+  }
+  beforeEach(() => {
+    Object.keys(mockStore).forEach(key => delete mockStore[key]);
+    mockStore.packages = fixtures();
+    db.read.mockClear();
+    db.readAdminReportFields.mockClear();
+  });
+
+  it('preserves source order, Unicode/whitespace and exact filtered totals without hidden cap', async () => {
+    for (const state of ['', 'active']) {
+      for (const filter of ['all', 'test', 'real']) {
+        for (const search of ['', 'İ', 'ελ', 'ß', 'ŵ', '😀', ' spaced ', '    ', 'missing']) {
+          for (const supplier of ['', 'trade-a']) {
+            const options = { state, filter, search, supplier };
+            const expected = oldFilter(mockStore.packages, options);
+            const baseTotal = oldFilter(mockStore.packages, { state }).length;
+            const first = await readServiceEditorWindow(db, options);
+            expect(first.total).toBe(expected.length);
+            expect(first.baseTotal).toBe(baseTotal);
+            expect(first.pages).toBe(Math.max(1, Math.ceil(expected.length / 50)));
+            const gathered = [...first.items];
+            for (let page = 2; page <= first.pages; page++) {
+              const next = await readServiceEditorWindow(db, { ...options, page: String(page), snapshot: first.snapshot });
+              expect(next.restarted).toBe(false);
+              expect(next.total).toBe(expected.length);
+              gathered.push(...next.items);
+            }
+            expect(gathered.map(row => row.id)).toEqual(expected.map(row => row.id));
+            expect(gathered.every(row => !Object.hasOwn(row, 'privateFixture'))).toBe(true);
+          }
+        }
+      }
+    }
+    expect(db.read).not.toHaveBeenCalled();
+    expect(db.readAdminReportFields.mock.calls.every(call => call[0] === 'serviceEditor')).toBe(true);
+  });
+
+  it('rejects invalid, missing, mixed and duplicate identities without coercion or default-list changes', async () => {
+    const badSets = [
+      [{ title: 'Missing identity' }],
+      [{ id: null }],
+      [{ id: '' }],
+      [{ id: '   ' }],
+      [{ id: 7 }],
+      [{ id: 7 }, { id: '7' }],
+      [{ id: 'duplicate' }, { id: 'duplicate' }],
+      [{ id: { value: 'invalid' } }],
+    ];
+    const app = express();
+    app.use('/api/admin', adminRoutes);
+    for (const rows of badSets) {
+      mockStore.packages = rows;
+      await expect(readServiceEditorWindow(db, {})).rejects.toThrow('Service list could not be confirmed');
+      const rejected = await request(app).get('/api/admin/packages?view=editor-window');
+      expect(rejected.status).toBe(500);
+      const legacy = await request(app).get('/api/admin/packages');
+      expect(legacy.status).toBe(200);
+      expect(legacy.body.items).toEqual(rows);
+    }
+    const ordinary = ['fixture-a', '7', '  exact label  ', 'fixture "& <label> \''];
+    mockStore.packages = ordinary.map(id => ({ id, title: 'Synthetic service' }));
+    const receipt = await readServiceEditorWindow(db, { selected: ordinary.at(-1) });
+    expect(receipt.items.map(row => row.id)).toEqual(ordinary);
+    expect(receipt.selected.id).toBe(ordinary.at(-1));
+    expect(receipt.total).toBe(ordinary.length);
+  });
+
+  it('exact selected link is from the current base population, not visible page or client filter', async () => {
+    const chosen = mockStore.packages[213];
+    const filtered = await readServiceEditorWindow(db, {
+      filter: 'test', supplier: 'missing', selected: chosen.id,
+    });
+    expect(filtered.items).toEqual([]);
+    expect(filtered.selected).toMatchObject({ id: chosen.id, title: chosen.title, description: chosen.description });
+    expect(filtered.selected).not.toHaveProperty('privateFixture');
+    const absent = await readServiceEditorWindow(db, { state: 'active', selected: 'unclaimed' });
+    expect(absent.selected).toBeNull();
+    const unknown = await readServiceEditorWindow(db, { selected: 'not-here' });
+    expect(unknown.selected).toBeNull();
+    const all = await readServiceEditorWindow(db, { page: '9999' });
+    expect(all.page).toBe(all.pages);
+    expect(all.items.at(-1).id).toBe(mockStore.packages.at(-1).id);
+  });
+
+  it('restarts navigation when matching membership changes and distinguishes failed reads', async () => {
+    const first = await readServiceEditorWindow(db, {});
+    mockStore.packages.unshift({ id: 'new-fixture', title: 'New service' });
+    const next = await readServiceEditorWindow(db, { page: '2', snapshot: first.snapshot });
+    expect(next.restarted).toBe(true);
+    expect(next.page).toBe(1);
+    expect(next.items[0].id).toBe('new-fixture');
+    expect(next.total).toBe(first.total + 1);
+    mockStore.failRead = 'packages';
+    await expect(readServiceEditorWindow(db, {})).rejects.toThrow('Synthetic source unavailable');
+    delete mockStore.failRead;
+    mockStore.packages = [];
+    expect(await readServiceEditorWindow(db, { page: '999' })).toMatchObject({ items: [], total: 0, baseTotal: 0, page: 1, pages: 1 });
+    for (const query of [{ page: '0' }, { filter: 'unknown' }, { snapshot: 'invalid' }, { state: 'unknown' }, { search: ['x', 'y'] }]) {
+      await expect(readServiceEditorWindow(db, query)).rejects.toMatchObject({ status: 400 });
+    }
+  });
+
+  it('compatibility route keeps the existing admin gate and full default list', async () => {
+    const router = require('../../routes/packages');
+    const pass = (_req, _res, next) => next();
+    router.initializeDependencies({
+      dbUnified: db,
+      authRequired: (req, res, next) => {
+        const role = req.get('x-fixture-role');
+        if (!role) { return res.sendStatus(401); }
+        req.user = { role };
+        return next();
+      },
+      roleRequired: role => (req, res, next) => {
+        if (req.user.role !== role) { return res.sendStatus(403); }
+        return next();
+      },
+      requireVerifiedUser: pass, requireApprovedSupplier: pass, csrfProtection: pass,
+      featureRequired: () => pass, writeLimiter: pass, photoUpload: {},
+      uploadValidation: {}, logger: require('../../utils/logger'), uid: jest.fn(),
+    });
+    const app = express();
+    app.use('/api', router);
+    const url = '/api/admin/packages?view=editor-window';
+    expect((await request(app).get(url)).status).toBe(401);
+    expect((await request(app).get(url).set('x-fixture-role', 'supplier')).status).toBe(403);
+    expect(db.readAdminReportFields).not.toHaveBeenCalled();
+    const authorized = await request(app).get(url).set('x-fixture-role', 'admin');
+    expect(authorized.status).toBe(200);
+    expect(authorized.body.items).toHaveLength(50);
+    expect(db.read).not.toHaveBeenCalled();
+    expect(db.readAdminReportFields).toHaveBeenCalledWith('serviceEditor');
+    const full = await request(app).get('/api/admin/packages').set('x-fixture-role', 'admin');
+    expect(full.body.items[0]).toHaveProperty('privateFixture');
+  });
+
+  it('existing admin list default is full and explicit window is projected, bounded and strict', async () => {
+    const app = express();
+    app.use('/api/admin', adminRoutes);
+    const full = await request(app).get('/api/admin/packages');
+    expect(full.status).toBe(200);
+    expect(full.body.items).toHaveLength(mockStore.packages.length);
+    expect(full.body.items[0]).toHaveProperty('privateFixture');
+    expect(db.readAdminReportFields).not.toHaveBeenCalled();
+    db.read.mockClear();
+    const window = await request(app).get('/api/admin/packages?view=editor-window&page=2');
+    expect(window.status).toBe(200);
+    expect(window.body.items).toHaveLength(50);
+    expect(window.body.total).toBe(mockStore.packages.length);
+    expect(window.body.items[0].id).toBe(mockStore.packages[50].id);
+    expect(window.body.items[0]).not.toHaveProperty('privateFixture');
+    expect(db.read).not.toHaveBeenCalled();
+    expect(db.readAdminReportFields).toHaveBeenCalledWith('serviceEditor');
+    expect((await request(app).get('/api/admin/packages?view=editor-window&page=0')).status).toBe(400);
+    mockStore.failRead = 'packages';
+    expect((await request(app).get('/api/admin/packages?view=editor-window')).status).toBe(500);
   });
 });

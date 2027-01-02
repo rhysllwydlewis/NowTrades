@@ -497,6 +497,7 @@ jobs:
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
           tests/integration/admin-report-projection-postgres.test.js
+          tests/integration/admin-service-editor-window-postgres.test.js
       - name: Verify messaging search and atomic send on isolated PostgreSQL
         run: node --test scripts/neon-adapter/messenger-history-acceptance.test.cjs
       - name: Verify private media reservations and range reads with synthetic objects

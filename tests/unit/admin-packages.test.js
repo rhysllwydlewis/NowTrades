@@ -108,8 +108,13 @@ describe('Admin Packages — Page JS (admin-packages-init.js)', () => {
 
   it('handles empty items array without throwing', () => {
     // Accept a genuine empty array while refusing an unconfirmed response.
-    expect(packagesInitContent).toContain('Array.isArray(data.items)');
-    expect(packagesInitContent).toContain('allPackages = data.items;');
+    expect(packagesInitContent).toContain('validWindowRows(data?.items)');
+    expect(packagesInitContent).toContain('Array.isArray(rows)');
+    expect(packagesInitContent).toContain('ids.has(row.id)');
+    expect(packagesInitContent).toContain('validWindowCounts(data, requestedPage)');
+    expect(packagesInitContent).toContain('currentPackages = data.items;');
+    expect(packagesInitContent).toContain("if (!items.length)");
+    expect(packagesInitContent).toContain('Services could not be loaded');
   });
 
   it('does not call native browser dialogs', () => {

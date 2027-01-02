@@ -306,7 +306,6 @@ describe('pages that page their lists', () => {
   it.each([
     ['admin-tickets.html', 'admin-tickets-init.js'],
     ['admin-tickets.html', 'admin-external-contacts-init.js'],
-    ['admin-packages.html', 'admin-packages-init.js'],
     ['admin-emails.html', 'admin-emails-init.js'],
   ])('%s loads the pager before %s, with a version of 18.5.13 or later', (html, script) => {
     const source = read(`public/${html}`);
@@ -316,15 +315,27 @@ describe('pages that page their lists', () => {
     expect(atLeast(versionOn(source, script), [18, 5, 13])).toBe(true);
   });
 
+  it('Packages loads the pager before the exact current content-hash version', () => {
+    const source = read('public/admin-packages.html');
+    const pager = source.indexOf('/assets/js/utils/admin-pager.js?v=18.5.13');
+    expect(pager).toBeGreaterThan(-1);
+    expect(pager).toBeLessThan(source.indexOf('admin-packages-init.js'));
+    const digest = createHash('sha256').update(read(`${PAGES}admin-packages-init.js`)).digest('hex').slice(0, 12);
+    expect(source).toContain(`admin-packages-init.js?v=${digest}`);
+  });
+
   it('Tickets and Packages draw 50 a page and go back to page one on a new filter', () => {
     const tickets = read(`${PAGES}admin-tickets-init.js`);
     expect(tickets).toContain('const TICKET_PAGE_SIZE = 50;');
     expect(tickets).toMatch(/ticketPage = 1;\s*renderTickets\(\);/);
     const packages = read(`${PAGES}admin-packages-init.js`);
     expect(packages).toContain('const PACKAGE_PAGE_SIZE = 50;');
-    expect(
-      packages.match(/applyFiltersAndRender\(\{ resetPage: true \}\)/g).length
-    ).toBeGreaterThanOrEqual(2);
+    expect(packages).toContain("view: 'editor-window'");
+    expect(packages).toContain('page: String(packagePage)');
+    expect(packages).toContain('packagePage = 1;');
+    expect(packages.match(/loadPackages\(\{ resetPage: true \}\)/g).length).toBeGreaterThanOrEqual(2);
+    expect(packages).toContain('loadPackages({ preserveSnapshot: true })');
+    expect(packages).not.toContain('AdminPager.slice(packages');
   });
 
   it('Emails asks for the page the pager is on, 25 a time', () => {

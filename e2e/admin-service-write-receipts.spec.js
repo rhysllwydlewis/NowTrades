@@ -1,10 +1,44 @@
 import { test, expect } from '@playwright/test';
+import { createHash } from 'node:crypto';
 const origin = 'https://service-receipts-fixture.test';
 const scripts = [
   '/assets/js/admin-shared.js',
   '/assets/js/utils/admin-pager.js',
   '/assets/js/pages/admin-packages-init.js',
 ];
+
+// Independent synthetic server receipt; no real endpoints or records are used.
+function editorWindow(rows, url) {
+  expect(url.searchParams.get('view')).toBe('editor-window');
+  const params = url.searchParams;
+  let filtered = rows;
+  const filter = params.get('filter');
+  if (filter === 'test') {
+    filtered = filtered.filter(row => row.isTest === true);
+  } else if (filter === 'real') {
+    filtered = filtered.filter(row => !row.isTest);
+  }
+  const supplier = params.get('supplier');
+  if (supplier) {
+    filtered = filtered.filter(row => row.supplierId === supplier);
+  }
+  const search = params.get('search');
+  if (search?.trim()) {
+    const term = search.toLowerCase();
+    filtered = filtered.filter(row =>
+      [row.title, row.description].some(value => typeof value === 'string' && value.toLowerCase().includes(term))
+    );
+  }
+  const snapshot = createHash('sha256').update(JSON.stringify(filtered.map(row => row.id))).digest('hex');
+  const restarted = Boolean(params.get('snapshot') && params.get('snapshot') !== snapshot);
+  const pages = Math.max(1, Math.ceil(filtered.length / 50));
+  const page = restarted ? 1 : Math.min(Number(params.get('page')), pages);
+  return {
+    items: filtered.slice((page - 1) * 50, page * 50),
+    total: filtered.length, baseTotal: rows.length, page, pages, limit: 50,
+    snapshot, restarted, selected: rows.find(row => row.id === params.get('selected')) || null,
+  };
+}
 
 for (const width of [320, 1440]) {
   test(`service form preserves draft and requires matching write receipts at ${width}px`, async ({
@@ -45,7 +79,7 @@ for (const width of [320, 1440]) {
       if (url.pathname === '/api/admin/suppliers')
         return route.fulfill({ json: { items: [supplier] } });
       if (url.pathname === '/api/admin/packages' && req.method() === 'GET')
-        return route.fulfill({ json: { items: rows } });
+        return route.fulfill({ json: editorWindow(rows, url) });
       if (url.pathname === '/api/admin/packages' && req.method() === 'POST') {
         attempts.create++;
         const body = req.postDataJSON();
@@ -192,7 +226,7 @@ test('image receipt failure retains draft and confirmed attachment retries only 
     if (url.pathname === '/api/admin/suppliers')
       return route.fulfill({ json: { items: [supplier] } });
     if (url.pathname === '/api/admin/packages' && req.method() === 'GET')
-      return route.fulfill({ json: { items: [row] } });
+      return route.fulfill({ json: editorWindow([row], url) });
     if (
       url.pathname === '/api/v1/admin/packages/service-image-fixture/image' &&
       req.method() === 'POST'
@@ -340,7 +374,7 @@ test('active-service dashboard destination requests the active population and of
     if (url.pathname === '/api/admin/packages') {
       const state = url.searchParams.get('state');
       requests.push(state);
-      return route.fulfill({ json: { items: state === 'active' ? [rows[0]] : rows } });
+      return route.fulfill({ json: editorWindow(state === 'active' ? [rows[0]] : rows, url) });
     }
     return route.fulfill({ json: { items: [] } });
   });
@@ -366,6 +400,7 @@ test('linked service opens its exact editor and distinguishes missing from unava
     approved: false,
   };
   let unavailable = false;
+  let invalidSelected = false;
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
@@ -378,24 +413,164 @@ test('linked service opens its exact editor and distinguishes missing from unava
       return route.fulfill({ path: `public${url.pathname}` });
     if (url.pathname.endsWith('.js'))
       return route.fulfill({ body: '', contentType: 'application/javascript' });
-    if (url.pathname === '/api/admin/packages')
-      return unavailable
-        ? route.fulfill({ status: 503, json: { error: 'Fixture unavailable' } })
-        : route.fulfill({ json: { items: [row] } });
+    if (url.pathname === '/api/admin/packages') {
+      if (unavailable) {
+        return route.fulfill({ status: 503, json: { error: 'Fixture unavailable' } });
+      }
+      const receipt = editorWindow([
+        ...Array.from({ length: 105 }, (_, index) => ({ id: 'other-' + index, title: 'Other service ' + index })),
+        row,
+      ], url);
+      return route.fulfill({ json: invalidSelected ? { ...receipt, selected: { id: '   ', title: 'Invalid selected fixture' } } : receipt });
+    }
     if (url.pathname === '/api/admin/suppliers')
       return route.fulfill({ json: { items: [supplier] } });
     return route.fulfill({ json: {} });
   });
+  await page.goto(origin + '/admin-packages?supplierId=fixture-trade&add=1');
+  await expect(page.locator('#packageFormSection')).toBeVisible();
+  await expect(page.locator('#packageSupplierId')).toHaveValue(supplier.id);
+  await expect(page.locator('#supplierFilterText')).toContainText(supplier.name);
+  await expect(page.locator('.admin-pager__label')).toHaveText('Showing all 1 matching services');
   await page.goto(origin + '/admin-packages?id=exact-service');
   await expect(page.locator('#packageFormSection')).toBeVisible();
   await expect(page.locator('#packageId')).toHaveValue(row.id);
   await expect(page.locator('#packageTitle')).toHaveValue(row.title);
   await expect(page.locator('#packageApproved')).not.toBeChecked();
+  await expect(page.locator('#packagesContainer')).not.toContainText('Exact selected service');
+  await expect(page.locator('.admin-pager__label')).toHaveText('Showing 1–50 of 106 services');
   await page.goto(origin + '/admin-packages?id=removed-service');
   await expect(page.locator('#linkedServiceStatus')).toContainText('not found');
   await expect(page.locator('#packageFormSection')).toBeHidden();
+  invalidSelected = true;
+  await page.goto(origin + '/admin-packages?id=%20%20%20');
+  await expect(page.locator('#linkedServiceStatus')).toContainText('could not be loaded');
+  await expect(page.locator('#packageFormSection')).toBeHidden();
+  invalidSelected = false;
   unavailable = true;
   await page.goto(origin + '/admin-packages?id=exact-service');
   await expect(page.locator('#linkedServiceStatus')).toContainText('could not be loaded');
   await expect(page.locator('#packageFormSection')).toBeHidden();
+});
+
+
+test('service windows keep exact totals/order, restart changed membership and reject stale search', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 850 });
+  const punctuationId = 'fixture "& <label> \'';
+  const rows = Array.from({ length: 123 }, (_, i) => ({
+    id: i === 118 ? punctuationId : 'window-' + i,
+    title: i === 120 ? 'Welsh ŵ fixture' : i === 119 ? 'İstanbul fixture' : i === 118 ? 'Punctuation fixture' : 'Fixture service ' + i,
+    description: i === 121 ? 'Old query' : '',
+    isTest: i % 2 === 0,
+    approved: true,
+    supplierId: 'fixture-trade',
+  }));
+  let releaseOld;
+  const oldGate = new Promise(resolve => { releaseOld = resolve; });
+  let markOld;
+  const oldStarted = new Promise(resolve => { markOld = resolve; });
+  const reads = [];
+  const writes = [];
+  const invalidIdentities = {
+    'identity missing': [{ title: 'Invalid fixture' }],
+    'identity blank': [{ id: '   ', title: 'Invalid fixture' }],
+    'identity numeric': [{ id: 7, title: 'Invalid fixture' }],
+    'identity mixed': [{ id: 7, title: 'Invalid fixture' }, { id: '7', title: 'Invalid fixture' }],
+    'identity duplicate': [{ id: 'duplicate', title: 'Invalid fixture' }, { id: 'duplicate', title: 'Invalid fixture' }],
+  };
+  await page.route('**/*', async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin !== origin) { return route.abort(); }
+    if (url.pathname === '/admin-packages') {
+      return route.fulfill({ path: 'public/admin-packages.html', contentType: 'text/html' });
+    }
+    if (scripts.includes(url.pathname) || (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))) {
+      return route.fulfill({ path: `public${url.pathname}` });
+    }
+    if (url.pathname.endsWith('.js')) {
+      return route.fulfill({ body: '', contentType: 'application/javascript' });
+    }
+    if (req.method() !== 'GET') {
+      writes.push(url.pathname);
+      return route.abort();
+    }
+    if (url.pathname === '/api/admin/packages') {
+      reads.push(url.searchParams.toString());
+      const response = editorWindow(rows, url);
+      const invalidItems = invalidIdentities[url.searchParams.get('search')];
+      if (invalidItems) {
+        return route.fulfill({ json: { ...response, items: invalidItems, total: invalidItems.length } });
+      }
+      if (url.searchParams.get('search') === 'malformed') {
+        return route.fulfill({ json: { ...response, total: response.total + 1 } });
+      }
+      if (url.searchParams.get('search') === 'Old query') {
+        markOld();
+        await oldGate;
+      }
+      return route.fulfill({ json: response });
+    }
+    return route.fulfill({ json: { items: [] } });
+  });
+  await page.goto(origin + '/admin-packages');
+  const pager = page.locator('.admin-pager__label');
+  const tableRows = page.locator('#packagesContainer tbody tr');
+  const next = page.getByRole('button', { name: 'Next →' });
+  await expect(tableRows).toHaveCount(50);
+  await expect(pager).toHaveText('Showing 1–50 of 123 services');
+  await next.click();
+  await expect(tableRows.first()).toContainText('Fixture service 50');
+  await expect(pager).toHaveText('Showing 51–100 of 123 services');
+  await next.click();
+  await expect(tableRows).toHaveCount(23);
+  await expect(tableRows.last()).toContainText('Fixture service 122');
+  await expect(pager).toHaveText('Showing 101–123 of 123 services');
+  const punctuation = tableRows.filter({ hasText: 'Punctuation fixture' });
+  for (const action of ['editPackage', 'toggleApproval', 'toggleFeatured', 'deletePackage']) {
+    await expect(punctuation.locator(`[data-action="${action}"]`)).toHaveAttribute('data-id', punctuationId);
+  }
+  await punctuation.getByRole('button', { name: 'Edit' }).click();
+  await expect(page.locator('#packageId')).toHaveValue(punctuationId);
+  await page.locator('#cancelFormBtn').click();
+  // A changed source cannot silently repeat a record at the prior page boundary.
+  rows.unshift({ id: 'inserted', title: 'New fixture', approved: true });
+  await page.getByRole('button', { name: '← Previous' }).click();
+  await expect(page.locator('#serviceWindowStatus')).toHaveText('Services changed. Showing the first page.');
+  await expect(pager).toHaveText('Showing 1–50 of 124 services');
+  const search = page.locator('#searchInput');
+  await search.fill('Old query');
+  await oldStarted;
+  await expect(page.locator('#packagesContainer')).toHaveJSProperty('inert', true);
+  await search.fill('ŵ');
+  await expect(tableRows).toHaveCount(1);
+  await expect(tableRows.first()).toContainText('Welsh ŵ fixture');
+  await expect(pager).toHaveText('Showing all 1 matching services');
+  const oldResponse = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/admin/packages' && url.searchParams.get('search') === 'Old query';
+  });
+  releaseOld();
+  await (await oldResponse).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+  await expect(page.locator('#packagesContainer')).not.toHaveJSProperty('inert', true);
+  await expect(tableRows.first()).toContainText('Welsh ŵ fixture');
+  await search.fill('i\u0307');
+  await expect(tableRows.first()).toContainText('İstanbul fixture');
+  await expect(pager).toHaveText('Showing all 1 matching services');
+  await search.fill('malformed');
+  await expect(page.locator('#serviceWindowStatus')).toContainText('Services could not be loaded');
+  await expect(page.locator('#packagesContainer')).toHaveJSProperty('inert', true);
+  for (const term of Object.keys(invalidIdentities)) {
+    await search.fill(term);
+    await expect(page.locator('#serviceWindowStatus')).toContainText('Services could not be loaded');
+    await expect(page.locator('#packagesContainer')).toHaveJSProperty('inert', true);
+    await expect(page.locator('#packagesContainer')).not.toContainText('Invalid fixture');
+  }
+  // A broken receipt is not presented as an empty result; new input can recover.
+  await search.fill('');
+  await page.getByRole('button', { name: 'Test Only' }).click();
+  await expect(pager).toHaveText('Showing 1–50 of 62 matching services');
+  expect(writes).toEqual([]);
+  expect(reads.length).toBeGreaterThanOrEqual(7);
 });
