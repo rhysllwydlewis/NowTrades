@@ -318,6 +318,8 @@ jobs:
           --project=chromium --output=test-results/admin-marketplace-bulk
       - name: Verify service draft retention and actual receipt in Chromium
         run: npx --no-install playwright test e2e/admin-service-write-receipts.spec.js --project=chromium
+      - name: Verify editorial featured service copy at narrow and wide viewports
+        run: npx --no-install playwright test e2e/admin-featured-placement-copy.spec.js --project=chromium
       - name: Verify mobile trade profile save clears the bottom navigation
         run: >-
           npx playwright test e2e/profile-customization-theme-modes.spec.js --project=chromium

@@ -226,9 +226,10 @@
 
         <div class="form-row">
           <label class="checkbox-label">
-            <input type="checkbox" id="packageFeatured" name="featured" class="form-checkbox">
-            <span class="checkbox-text">Featured (shown on homepage)</span>
+            <input type="checkbox" id="packageFeatured" name="featured" class="form-checkbox" aria-describedby="packageFeaturedHelp">
+            <span class="checkbox-text">Editorial feature (category listings)</span>
           </label>
+          <p id="packageFeaturedHelp" class="small">This does not control homepage placement; sponsorship is plan-based.</p>
         </div>
 
         <div class="form-actions">
@@ -240,6 +241,7 @@
 
     <div class="card">
       <h2 id="servicesListHeading">All Services</h2>
+      <p class="small" id="servicesFeatureHelp">Feature prioritises category listings; homepage sponsorship is plan-based.</p>
       <p id="activeServicesNote" class="small" hidden>Approved active services only. <a href="/admin-packages">Show all services</a></p>
       <div class="mb-1 packages-toolbar" role="search" aria-label="Search and filter services">
         <label for="searchInput" class="sr-only">Search services</label>
