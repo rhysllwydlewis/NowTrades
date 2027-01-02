@@ -145,21 +145,21 @@
   </details>
 </section>
 
-          <div class="small" id="ucUserSummary" role="status" aria-live="polite">Loading…</div>
+          <div class="small" id="ucUserSummary" role="status" aria-live="polite" tabindex="-1">Loading…</div>
           <nav class="uc-pagination" aria-label="Users pagination">
-            <button type="button" id="ucPrevPage" class="ef-cta btn btn-secondary btn-sm">Previous</button>
-            <span class="small">Page <strong id="ucCurrentPage">1</strong> of <strong id="ucTotalPages">1</strong></span>
-            <button type="button" id="ucNextPage" class="ef-cta btn btn-secondary btn-sm">Next</button>
+            <button type="button" id="ucPrevPage" class="ef-cta btn btn-secondary btn-sm" disabled aria-disabled="true">Previous</button>
+            <span class="small">Page <strong id="ucCurrentPage">—</strong> of <strong id="ucTotalPages">—</strong></span>
+            <button type="button" id="ucNextPage" class="ef-cta btn btn-secondary btn-sm" disabled aria-disabled="true">Next</button>
             <label class="small" for="ucPageSize">Page size</label>
             <select id="ucPageSize" class="form-control form-control-sm" aria-label="Users per page">
               <option value="25">25</option>
               <option value="50" selected>50</option>
               <option value="100">100</option>
             </select>
-            <span class="small"><strong id="ucTotalCount">0</strong> total</span>
+            <span class="small"><strong id="ucTotalCount">—</strong> total</span>
           </nav>
           <div class="table-wrapper table-wrapper--sticky-actions admin-directory-wrap" style="overflow-x:auto;width:100%;">
-            <table class="table" id="usersDirectoryTable" role="table" aria-label="Users list" style="min-width:1100px;table-layout:fixed;width:100%;">
+            <table class="table" id="usersDirectoryTable" role="table" aria-label="Users list" aria-busy="true" style="min-width:1100px;table-layout:fixed;width:100%;">
               <colgroup>
                 <col style="width:36px;">
                 <col style="width:160px;">
@@ -180,6 +180,7 @@
                     <input
                       type="checkbox"
                       id="ucSelectAll"
+                      disabled
                       class="table-checkbox"
                       aria-label="Select all visible users on this page"
                     />
@@ -330,7 +331,8 @@
     <script src="/assets/js/app.js?v=3f14d290f434"></script>
 
     <script src="/assets/js/admin-deletion-receipt.js?v=de179ce56d39" defer></script>
-<script src="/assets/js/pages/admin-users-init.js?v=b4c0b2856dfa" defer></script>
+<script src="/assets/js/utils/admin-csv-export.js?v=9f123f891354" defer></script>
+<script src="/assets/js/pages/admin-users-init.js?v=f094c390fb9e" defer></script>
     <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
   </body>
 </html>

@@ -335,6 +335,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-community-decision-receipts.spec.js --project=chromium
       - name: Verify trade verification result UI
         run: npx --no-install playwright test e2e/admin-trade-verification-batch.spec.js --project=chromium
+      - name: Verify selected user and trade CSV downloads
+        run: npx --no-install playwright test e2e/admin-csv-export.spec.js --project=chromium
       - name: Verify trade detail status and current trust snapshot
         run: npx --no-install playwright test e2e/admin-trade-status-consistency.spec.js --project=chromium
       - name: Verify partner review workbench redaction and receipts
@@ -359,6 +361,8 @@ jobs:
         run: >-
           npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js e2e/admin-export-scope.spec.js
           --project=chromium --output=test-results/admin-confirmation-layout
+      - name: Verify current Users Centre list and selection state
+        run: npx --no-install playwright test e2e/admin-users-list-freshness.spec.js --project=chromium
       - name: Verify persisted closure billing review receipts
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/account-closure-billing.test.js
       - name: Verify owner closure billing queue and read-only rechecks

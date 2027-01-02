@@ -20,7 +20,7 @@ describe('Admin API Fixes', () => {
       // Users Centre uses the shared summary and list endpoints
       expect(content).toContain("AdminShared.api('/api/admin/users/summary')");
       expect(content).toContain('/api/admin/users/list?');
-      expect(content).toContain('AdminShared.api(buildListUrl())');
+      expect(content).toContain('AdminShared.api(buildListUrl(requestedFilters, requestedPage, requestedLimit))');
       // Should not use raw fetch for data loading
       expect(content).not.toContain("fetch('/api/admin/users'");
     });
@@ -34,9 +34,11 @@ describe('Admin API Fixes', () => {
       );
       const html = fs.readFileSync(path.join(__dirname, '../../public/admin-users.html'), 'utf8');
 
-      expect(content).toContain('function buildListUrl()');
-      expect(content).toContain("params.set('page', String(currentPage))");
-      expect(content).toContain("params.set('limit', String(currentLimit))");
+      expect(content).toContain('function buildListUrl(filters, page, limit)');
+      expect(content).toContain("params.set('page', String(page))");
+      expect(content).toContain("params.set('limit', String(limit))");
+      expect(content).toContain('const requestedFilters = getFilters()');
+      expect(content).toContain('validateUserPage(data, requestedPage, requestedLimit, requestedFilters)');
       expect(content).toContain('syncFilterUrl');
       expect(content).toContain('subscription-history');
       expect(content).toContain('bulkExportSelected');
@@ -98,8 +100,9 @@ describe('Admin API Fixes', () => {
         'utf8'
       );
 
-      // Should use suppliersData.items (destructured from Promise.all response)
-      expect(content).toContain('suppliersData.items');
+      // Accept the current response and legacy alias without assuming a valid array.
+      expect(content).toContain('suppliersData?.items ?? suppliersData?.suppliers');
+      expect(content).toContain('Array.isArray(suppliers)');
     });
 
     it('should load suppliers from the correct endpoint', () => {
@@ -206,8 +209,9 @@ describe('Admin API Fixes', () => {
       );
 
       // Should not reference data.suppliers in actual code (comments are ok)
-      // Check that the actual assignment uses suppliersData.items (parallel fetch pattern)
-      expect(content).toContain('suppliersData.items');
+      // Check the actual null-safe source and explicit array guard.
+      expect(content).toContain('suppliersData?.items ?? suppliersData?.suppliers');
+      expect(content).toContain('Array.isArray(suppliers)');
       expect(content).not.toContain('allSuppliers = data.suppliers');
     });
   });

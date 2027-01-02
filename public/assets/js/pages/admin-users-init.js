@@ -9,6 +9,7 @@
   const byId = id => document.getElementById(id);
   const selectedUserIds = new Set();
   let deletionPending = false;
+  let exportPending = false;
 
   let subscriptionContext = null;
   const pendingSubscriptionUsers = new Set();
@@ -18,6 +19,9 @@
   let currentTotal = 0;
   let currentPages = 1;
   let debounceTimer = null;
+  let listGeneration = 0;
+  let summaryGeneration = 0;
+  let listReady = false;
 
   function esc(value) {
     const holder = document.createElement('div');
@@ -180,7 +184,7 @@
     const supplierHealth = data.supplierHealth || {};
     const card = (value, label, href, accent) => `
       <a href="${href}" class="uc-summary-card uc-summary-card--${accent || 'blue'}">
-        <span class="uc-summary-card__value">${Number(value || 0).toLocaleString()}</span>
+        <span class="uc-summary-card__value">${Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : '—'}</span>
         <span class="uc-summary-card__label">${esc(label)}</span>
       </a>`;
 
@@ -286,16 +290,15 @@
     };
   }
 
-  function buildListUrl() {
+  function buildListUrl(filters, page, limit) {
     const params = new URLSearchParams();
-    const filters = getFilters();
     Object.entries(filters).forEach(([key, value]) => {
       if (value) {
         params.set(key, value);
       }
     });
-    params.set('page', String(currentPage));
-    params.set('limit', String(currentLimit));
+    params.set('page', String(page));
+    params.set('limit', String(limit));
     return `/api/admin/users/list?${params.toString()}`;
   }
 
@@ -317,7 +320,6 @@
   }
 
   async function applyFilters() {
-    syncFilterUrl();
     await loadUsers();
   }
 
@@ -384,7 +386,7 @@
       byId('ucSearch').value = search;
     }
     const page = Number(params.get('page'));
-    currentPage = Number.isFinite(page) && page > 0 ? page : 1;
+    currentPage = Number.isSafeInteger(page) && page > 0 ? page : 1;
     const limit = Number(params.get('limit'));
     if ([25, 50, 100].includes(limit)) {
       currentLimit = limit;
@@ -402,6 +404,7 @@
     }
     const checkboxes = visibleCheckboxes();
     const checkedCount = checkboxes.filter(checkbox => checkbox.checked).length;
+    selectAll.disabled = !listReady || checkboxes.length === 0;
     selectAll.checked = checkboxes.length > 0 && checkedCount === checkboxes.length;
     selectAll.indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
   }
@@ -547,7 +550,9 @@
         body: JSON.stringify({ userIds: safeIds }),
       });
       selectedUserIds.clear();
-      renderTable(currentUsers);
+      if (listReady) {
+        renderTable(currentUsers);
+      }
       const receipt = window.AdminDeletionReceipt.render(result, recipients, 'account');
       const [, loaded] = await Promise.all([loadSummary(), loadUsers()]);
       if (loaded) {
@@ -641,6 +646,10 @@
     if (bar) {
       bar.style.display = selectedCount ? 'flex' : 'none';
     }
+    const exportButton = byId('ucBulkExport');
+    if (exportButton) {
+      exportButton.disabled = exportPending;
+    }
     const deleteButton = byId('ucBulkDelete');
     if (deleteButton) {
       deleteButton.disabled = deletionPending;
@@ -650,15 +659,38 @@
     }
   }
 
-  function bulkExportSelected() {
-    const ids = [...selectedUserIds];
-    if (!ids.length) {
+  async function bulkExportSelected() {
+    if (exportPending) {
+      return;
+    }
+    const ids = visibleCheckboxes()
+      .filter(checkbox => checkbox.checked && selectedUserIds.has(checkbox.dataset.userId))
+      .map(checkbox => checkbox.dataset.userId);
+    if (!ids.length || ids.some(id => !id || id !== id.trim() || id.includes(','))) {
       AdminShared.showToast('Select visible users to export.', 'warning');
       return;
     }
-    const params = new URLSearchParams();
-    params.set('ids', ids.join(','));
-    window.open(`/api/admin/users/export?${params.toString()}`, '_blank', 'noopener');
+    const params = new URLSearchParams({ ids: ids.join(',') });
+    exportPending = true;
+    updateBulkBar();
+    try {
+      const url = `/api/admin/users/export?${params.toString()}`;
+      const options = { credentials: 'include', headers: { Accept: 'text/csv' } };
+      const response = AdminShared.fetchWithTimeout
+        ? await AdminShared.fetchWithTimeout(url, options, 20000)
+        : await fetch(url, options);
+      const type = response.headers.get('content-type') || '';
+      if (!response.ok || !/^text\/csv(?:\s*;|$)/i.test(type)) {
+        throw new Error('The export could not be confirmed');
+      }
+      window.AdminCsvExport.saveBlob(await response.blob(), 'ef-users.csv');
+      AdminShared.showToast('Selected users CSV download started.', 'success');
+    } catch {
+      AdminShared.showToast('Could not export selected users. Please try again.', 'error');
+    } finally {
+      exportPending = false;
+      updateBulkBar();
+    }
   }
 
   function renderSubscriptionHistory(history) {
@@ -836,42 +868,169 @@
   }
 
   async function loadSummary() {
+    const generation = ++summaryGeneration;
+    const grid = byId('ucSummaryGrid');
+    if (grid) {
+      grid.setAttribute('aria-busy', 'true');
+      grid.textContent = 'Loading account summary…';
+    }
     try {
       const data = await AdminShared.api('/api/admin/users/summary');
+      if (generation !== summaryGeneration) {
+        return;
+      }
+      const total = data?.summary?.totalUsers ?? data?.total;
+      if (data?.ok === false || !Number.isSafeInteger(total) || total < 0) {
+        throw new Error('User summary unavailable');
+      }
       renderSummaryCards(data);
+      grid?.setAttribute('aria-busy', 'false');
     } catch {
-      const grid = byId('ucSummaryGrid');
+      if (generation !== summaryGeneration) {
+        return;
+      }
       if (grid) {
+        grid.setAttribute('aria-busy', 'false');
         grid.innerHTML = '<div class="admin-inline-error">Could not load user summary.</div>';
       }
       AdminShared.showToast('Failed to load user summary.', 'error');
     }
   }
 
-  async function loadUsers() {
+  function showListPending(error = false) {
+    listReady = false;
+    currentUsers = [];
+    currentTotal = 0;
+    currentPages = 1;
+    selectedUserIds.clear();
     const tbody = byId('ucTableBody');
-    if (tbody && window.AdminShared && AdminShared.showLoadingState) {
-      AdminShared.showLoadingState(tbody, { rows: 5, cols: 12, message: 'Loading users...' });
+    const summary = byId('ucUserSummary') || byId('user-summary');
+    const table = byId('usersDirectoryTable');
+    table?.setAttribute('aria-busy', String(!error));
+    if (summary) {
+      summary.textContent = error ? 'Users unavailable.' : 'Loading users…';
     }
+    for (const id of ['ucCurrentPage', 'ucTotalPages', 'ucTotalCount']) {
+      const element = byId(id);
+      if (element) {
+        element.textContent = '—';
+      }
+    }
+    for (const id of ['ucPrevPage', 'ucNextPage']) {
+      const button = byId(id);
+      if (button) {
+        button.disabled = true;
+        button.setAttribute('aria-disabled', 'true');
+      }
+    }
+    if (tbody) {
+      tbody.innerHTML = error
+        ? '<tr><td colspan="12" class="uc-empty-cell">Failed to load users. <button type="button" class="ef-cta btn btn-secondary" id="ucRetryList">Retry</button></td></tr>'
+        : '<tr><td colspan="12" class="small">Loading users…</td></tr>';
+      byId('ucRetryList')?.addEventListener('click', () => {
+        summary?.focus();
+        loadUsers();
+      });
+    }
+    updateSelectAllState();
+    updateBulkBar();
+  }
+
+  function matchesRequestedFilters(user, filters) {
+    if (
+      (filters.role && user.role !== filters.role) ||
+      (filters.signupMethod && user.signupMethod !== filters.signupMethod) ||
+      (filters.verificationMethod && user.verificationMethod !== filters.verificationMethod) ||
+      (filters.issue && (!Array.isArray(user.accountIssues) || !user.accountIssues.includes(filters.issue)))
+    ) {
+      return false;
+    }
+    const search = filters.search.trim().toLowerCase();
+    if (!search) {
+      return true;
+    }
+    const name = typeof user.name === 'string' ? user.name.toLowerCase() : '';
+    const email = typeof user.email === 'string' ? user.email.toLowerCase() : '';
+    return name.includes(search) || email.includes(search);
+  }
+
+  function validateUserPage(data, requestedPage, requestedLimit, requestedFilters) {
+    if (
+      data?.ok === false ||
+      !Array.isArray(data?.items) ||
+      !Number.isSafeInteger(data.total) || data.total < 0 ||
+      !Number.isSafeInteger(data.pages) || data.pages < 1 ||
+      !Number.isSafeInteger(data.page) || data.page < 1 ||
+      data.limit !== requestedLimit
+    ) {
+      throw new Error('Incomplete users page');
+    }
+    const pages = Math.max(1, Math.ceil(data.total / requestedLimit));
+    const page = Math.min(requestedPage, pages);
+    const expected = Math.min(requestedLimit, Math.max(0, data.total - (page - 1) * requestedLimit));
+    const ids = data.items.map(user => user?.id);
+    if (
+      data.pages !== pages || data.page !== page || data.items.length !== expected ||
+      ids.some(id => typeof id !== 'string' || !id.trim()) || new Set(ids).size !== ids.length ||
+      data.items.some(user => !matchesRequestedFilters(user, requestedFilters))
+    ) {
+      throw new Error('Users page could not be confirmed');
+    }
+    return data;
+  }
+
+  async function loadUsers() {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+    const generation = ++listGeneration;
+    const requestedPage = currentPage;
+    const requestedLimit = currentLimit;
+    const requestedFilters = getFilters();
+    syncFilterUrl();
+    showListPending();
     try {
-      const data = await AdminShared.api(buildListUrl());
-      currentUsers = data.items || [];
-      currentTotal = Number(data.total || 0);
-      currentPages = Math.max(Number(data.pages || 1), 1);
-      currentPage = Math.min(Number(data.page || currentPage), currentPages);
-      currentLimit = Number(data.limit || currentLimit);
-      selectedUserIds.clear();
+      const data = await AdminShared.api(buildListUrl(requestedFilters, requestedPage, requestedLimit));
+      if (generation !== listGeneration) {
+        return false;
+      }
+      const result = validateUserPage(data, requestedPage, requestedLimit, requestedFilters);
+      currentUsers = result.items;
+      currentTotal = result.total;
+      currentPages = result.pages;
+      currentPage = result.page;
+      currentLimit = result.limit;
+      listReady = true;
       renderTable(currentUsers);
       updateSummaryText(currentTotal, currentPages);
       updateBulkBar();
+      byId('usersDirectoryTable')?.setAttribute('aria-busy', 'false');
+      syncFilterUrl();
       return true;
     } catch {
-      if (tbody) {
-        tbody.innerHTML =
-          '<tr><td colspan="12" class="uc-empty-cell">Failed to load users. Please refresh.</td></tr>';
+      if (generation !== listGeneration) {
+        return false;
       }
+      showListPending(true);
       AdminShared.showToast('Failed to load users.', 'error');
       return false;
+    }
+  }
+
+  function filterInputChanged(defer) {
+    // Invalidate the old page immediately, even while search input is debounced.
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+    currentPage = 1;
+    listGeneration++;
+    syncFilterUrl();
+    showListPending();
+    if (defer) {
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        applyFilters();
+      }, 250);
+    } else {
+      applyFilters();
     }
   }
 
@@ -890,7 +1049,7 @@
     const prevBtn = byId('ucPrevPage');
     if (prevBtn) {
       prevBtn.addEventListener('click', () => {
-        if (currentPage > 1) {
+        if (listReady && currentPage > 1) {
           currentPage -= 1;
           applyFilters();
         }
@@ -899,7 +1058,7 @@
     const nextBtn = byId('ucNextPage');
     if (nextBtn) {
       nextBtn.addEventListener('click', () => {
-        if (currentPage < currentPages) {
+        if (listReady && currentPage < currentPages) {
           currentPage += 1;
           applyFilters();
         }
@@ -921,29 +1080,23 @@
       clearBtn.addEventListener('click', clearFilters);
     }
 
-    ['ucSearch', 'ucRoleFilter', 'ucSignupFilter', 'ucVerifFilter', 'ucIssueFilter'].forEach(id => {
-      const el = byId(id);
-      if (!el) {
-        return;
+    const search = byId('ucSearch');
+    search?.addEventListener('input', () => filterInputChanged(true));
+    search?.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing && !event.defaultPrevented && debounceTimer !== null) {
+        filterInputChanged(false);
       }
-      el.addEventListener('input', () => {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          selectedUserIds.clear();
-          currentPage = 1;
-          applyFilters();
-        }, 250);
-      });
-      el.addEventListener('change', () => {
-        selectedUserIds.clear();
-        currentPage = 1;
-        applyFilters();
-      });
+    });
+    ['ucRoleFilter', 'ucSignupFilter', 'ucVerifFilter', 'ucIssueFilter'].forEach(id => {
+      byId(id)?.addEventListener('change', () => filterInputChanged(false));
     });
 
     const selectAll = byId('ucSelectAll');
     if (selectAll) {
       selectAll.addEventListener('change', () => {
+        if (!listReady) {
+          return;
+        }
         visibleCheckboxes().forEach(checkbox => {
           checkbox.checked = selectAll.checked;
           const uid = checkbox.dataset.userId;
@@ -962,7 +1115,7 @@
 
     document.addEventListener('change', event => {
       const checkbox = event.target?.closest('.uc-user-checkbox');
-      if (!checkbox) {
+      if (!listReady || !checkbox) {
         return;
       }
       const uid = checkbox.dataset.userId;
@@ -982,6 +1135,9 @@
       const subscriptionBtn = event.target?.closest('[data-manage-subscription]');
       const resendBtn = event.target?.closest('[data-resend-verification]');
       const provisionBtn = event.target?.closest('[data-provision-profile]');
+      if (!listReady) {
+        return;
+      }
       if (subscriptionBtn) {
         openSubscriptionModal(subscriptionBtn);
       }
@@ -1004,9 +1160,11 @@
     ].forEach(([id, handler]) => {
       const btn = byId(id);
       if (btn) {
-        btn.addEventListener('click', () =>
-          handler().catch(err => AdminShared.showToast(`Failed: ${err.message}`, 'error'))
-        );
+        btn.addEventListener('click', () => {
+          if (listReady || id === 'ucBulkProvisionProfiles') {
+            handler().catch(err => AdminShared.showToast(`Failed: ${err.message}`, 'error'));
+          }
+        });
       }
     });
 
@@ -1053,6 +1211,7 @@
     }
     byId('removeSubscriptionBtn')?.addEventListener('click', () => changeSubscription(true));
 
+    window.refreshDashboardData = loadData;
     loadData();
   });
 })();
