@@ -196,20 +196,52 @@
       : 'Stripe net receipts (rolling 30 days): N/A';
   }
 
+  function renderChartRows(id, labels, values, format, emptyMessage) {
+    const body = document.getElementById(id);
+    if (!body) {
+      return;
+    }
+    body.replaceChildren();
+    if (!labels.length) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 2;
+      cell.textContent = emptyMessage;
+      row.appendChild(cell);
+      body.appendChild(row);
+      return;
+    }
+    labels.forEach((label, index) => {
+      const row = document.createElement('tr');
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = label;
+      const cell = document.createElement('td');
+      cell.textContent = format(values[index]);
+      row.append(heading, cell);
+      body.appendChild(row);
+    });
+  }
+
+  function showChartFallback(canvas, detailsId, chartAvailable) {
+    if (canvas) {
+      canvas.hidden = !chartAvailable;
+    }
+    const details = document.getElementById(detailsId);
+    if (details && !chartAvailable) {
+      details.open = true;
+    }
+  }
+
   /**
    * Render revenue chart
    */
   function renderRevenueChart(summary) {
     const stats = summary;
     const ctx = document.getElementById('revenueChart');
-    if (!ctx) {
-      return;
-    }
-
     revenueChart?.destroy();
     revenueChart = null;
     const confirmed = confirmedLocalRevenue(stats);
-    ctx.hidden = !confirmed;
     const evidence = document.getElementById('revenueChartEvidence');
     if (evidence) {
       const undated = undatedReceiptsNote(stats);
@@ -219,7 +251,9 @@
           : ''
         : 'Local revenue series unavailable.';
     }
-    if (!confirmed || typeof Chart !== 'function') {
+    if (!confirmed) {
+      renderChartRows('revenueChartDataBody', [], [], formatPounds, 'Revenue data unavailable');
+      showChartFallback(ctx, 'revenueChartData', false);
       return;
     }
 
@@ -238,44 +272,56 @@
       });
 
       months.push(monthLabel);
-      revenues.push(stats.revenueByMonth[monthKey] || 0);
+      revenues.push(
+        Object.hasOwn(stats.revenueByMonth, monthKey) ? stats.revenueByMonth[monthKey] : 0
+      );
     }
 
-    revenueChart = new Chart(ctx, {
-      type: 'line',
-      data: {
-        labels: months,
-        datasets: [
-          {
-            label: 'Dated local net receipts (£)',
-            data: revenues,
-            borderColor: 'rgb(59, 130, 246)',
-            backgroundColor: 'rgba(59, 130, 246, 0.1)',
-            tension: 0.3,
-            fill: true,
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: true,
-        plugins: {
-          legend: {
-            display: false,
-          },
+    renderChartRows('revenueChartDataBody', months, revenues, formatPounds, 'No revenue data');
+    if (!ctx || typeof Chart !== 'function') {
+      showChartFallback(ctx, 'revenueChartData', false);
+      return;
+    }
+    showChartFallback(ctx, 'revenueChartData', true);
+    try {
+      revenueChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: months,
+          datasets: [
+            {
+              label: 'Dated local net receipts (£)',
+              data: revenues,
+              borderColor: 'rgb(59, 130, 246)',
+              backgroundColor: 'rgba(59, 130, 246, 0.1)',
+              tension: 0.3,
+              fill: true,
+            },
+          ],
         },
-        scales: {
-          y: {
-            beginAtZero: true,
-            ticks: {
-              callback(value) {
-                return `£${value.toFixed(0)}`;
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          plugins: {
+            legend: {
+              display: false,
+            },
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                callback(value) {
+                  return `£${value.toFixed(0)}`;
+                },
               },
             },
           },
         },
-      },
-    });
+      });
+    } catch {
+      showChartFallback(ctx, 'revenueChartData', false);
+    }
   }
 
   /**
@@ -284,13 +330,9 @@
   function renderPlansChart(summary) {
     const stats = summary;
     const ctx = document.getElementById('plansChart');
-    if (!ctx || typeof Chart !== 'function') {
-      return;
-    }
-
-    // Destroy existing chart
     if (plansChart) {
       plansChart.destroy();
+      plansChart = null;
     }
 
     const planLabels = {
@@ -316,27 +358,51 @@
       data.push(count);
     });
 
-    plansChart = new Chart(ctx, {
-      type: 'doughnut',
-      data: {
-        labels,
-        datasets: [
-          {
-            data,
-            backgroundColor: colors,
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: true,
-        plugins: {
-          legend: {
-            position: 'bottom',
+    if (
+      !data.every(count => Number.isSafeInteger(count) && count >= 0) ||
+      data.reduce((total, count) => total + count, 0) !== stats.activeSubscriptions
+    ) {
+      renderChartRows('plansChartDataBody', [], [], String, 'Plan distribution unavailable');
+      showChartFallback(ctx, 'plansChartData', false);
+      return;
+    }
+    renderChartRows(
+      'plansChartDataBody',
+      labels,
+      data,
+      String,
+      'No active or trialing subscriptions'
+    );
+    if (!ctx || typeof Chart !== 'function' || !data.length) {
+      showChartFallback(ctx, 'plansChartData', false);
+      return;
+    }
+    showChartFallback(ctx, 'plansChartData', true);
+    try {
+      plansChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [
+            {
+              data,
+              backgroundColor: colors,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          plugins: {
+            legend: {
+              position: 'bottom',
+            },
           },
         },
-      },
-    });
+      });
+    } catch {
+      showChartFallback(ctx, 'plansChartData', false);
+    }
   }
 
   /**
@@ -383,14 +449,18 @@
           minute: '2-digit',
         });
         const group = payment.statusGroup in statusLabels ? payment.statusGroup : 'pending';
-        // A subscription payment's money is recorded on its invoice, so some have no amount here
+        // No authorized administrator invoice view is available for these records.
         const amountCurrency = Object.hasOwn(payment, 'amountCurrency')
           ? payment.amountCurrency
           : payment.currency;
         const amountCell =
           payment.amount === null
-            ? '<span class="small" title="The amount is recorded on the invoice">See invoice</span>'
+            ? '<span class="small">Amount unavailable<br>Invoice view unavailable</span>'
             : formatRecordMoney(payment.amount, amountCurrency);
+        const reference =
+          typeof payment.id === 'string' && payment.id.trim()
+            ? `<code class="payment-reference" data-payment-reference>${AdminShared.escapeHtml(payment.id)}</code><button type="button" class="btn-secondary btn-sm" data-copy-payment-reference>Copy reference</button>`
+            : '<span class="small">Reference unavailable</span>';
         const refundNote =
           payment.refundedAmount > 0
             ? `<br><span class="small">${formatRecordMoney(payment.refundedAmount, amountCurrency)} refunded</span>`
@@ -420,9 +490,7 @@
               </span>
               ${refundState ? `<br><span class="small">${refundState}</span>` : ''}
             </td>
-            <td style="font-family: monospace; font-size: 0.875rem;">
-              ${AdminShared.escapeHtml((payment.id || '').substring(0, 8))}...
-            </td>
+            <td class="payment-reference-cell">${reference}</td>
           </tr>
         `;
       })
@@ -449,10 +517,10 @@
     plansChart?.destroy();
     revenueChart = null;
     plansChart = null;
-    const chart = document.getElementById('revenueChart');
-    if (chart) {
-      chart.hidden = true;
-    }
+    renderChartRows('revenueChartDataBody', [], [], formatPounds, 'Revenue data unavailable');
+    renderChartRows('plansChartDataBody', [], [], String, 'Plan distribution unavailable');
+    showChartFallback(document.getElementById('revenueChart'), 'revenueChartData', false);
+    showChartFallback(document.getElementById('plansChart'), 'plansChartData', false);
     const evidence = document.getElementById('revenueChartEvidence');
     if (evidence) {
       evidence.textContent = 'Local revenue series unavailable.';
@@ -522,6 +590,24 @@
   }
 
   function setupEventListeners() {
+    document.getElementById('paymentsTableBody')?.addEventListener('click', async event => {
+      const button =
+        event.target instanceof Element
+          ? event.target.closest('[data-copy-payment-reference]')
+          : null;
+      const reference = button?.parentElement.querySelector(
+        '[data-payment-reference]'
+      )?.textContent;
+      if (!reference) {
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(reference);
+        AdminShared.showToast('Payment reference copied', 'success');
+      } catch {
+        AdminShared.showToast('Select the full reference to copy it.', 'warning');
+      }
+    });
     const filterBindings = [
       ['statusFilter', 'status'],
       ['planFilter', 'plan'],
