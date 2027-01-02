@@ -356,6 +356,8 @@ jobs:
         run: npx --no-install playwright test e2e/closure-billing-owner.spec.js --project=chromium
       - name: Verify staff conversation message time and history recovery
         run: npx --no-install playwright test e2e/admin-messenger-conversation-facts.spec.js e2e/admin-messenger-history-retry.spec.js --project=chromium
+      - name: Verify local receipt periods and currency evidence
+        run: npx --no-install playwright test e2e/admin-local-revenue-period.spec.js --project=chromium
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
       - name: Verify confirmed reporting period, CSV and analytics freshness

@@ -85,14 +85,32 @@ function planKey(plan, interval) {
 }
 
 function toPounds(value) {
-  const number = Number(value);
-  return Number.isFinite(number) && number > 0 ? number : 0;
+  return knownAmount(value) ? Number(value) : 0;
+}
+
+function knownAmount(value) {
+  if (
+    typeof value !== 'number' &&
+    (typeof value !== 'string' || !/^\d+(?:\.\d+)?$/.test(value.trim()))
+  ) {
+    return false;
+  }
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0;
+}
+
+function invoiceAmountValue(invoice) {
+  return invoice.paidAmount ?? invoice.amount;
 }
 
 function paidInvoiceAmount(invoice) {
-  return Number.isFinite(invoice.paidAmount)
-    ? toPounds(invoice.paidAmount)
-    : toPounds(invoice.amount);
+  return toPounds(invoiceAmountValue(invoice));
+}
+
+function normalizedCurrency(value) {
+  return typeof value === 'string' && /^[a-z]{3}$/i.test(value.trim())
+    ? value.trim().toLowerCase()
+    : null;
 }
 
 function distinctPaidInvoices(invoices) {
@@ -125,12 +143,22 @@ function addTotal(totals, key, amount) {
 }
 
 /** Actual provider-paid totals by exact invoice and payment-intent allocations. */
-function paidInvoiceTotals(invoices) {
+function paidInvoiceTotals(invoices, currencies = new Map()) {
   const totals = new Map();
+  const noteCurrency = (key, currency) => {
+    if (key) {
+      const values = currencies.get(key) || new Set();
+      values.add(normalizedCurrency(currency));
+      currencies.set(key, values);
+    }
+  };
   for (const invoice of distinctPaidInvoices(invoices)) {
     const paid = paidInvoiceAmount(invoice);
+    const invoiceCurrency = knownAmount(invoiceAmountValue(invoice)) ? invoice.currency : null;
     if (invoice.stripeInvoiceId) {
-      totals.set(ownerKey(invoiceKey(invoice.stripeInvoiceId), invoice.userId), paid);
+      const key = ownerKey(invoiceKey(invoice.stripeInvoiceId), invoice.userId);
+      totals.set(key, paid);
+      noteCurrency(key, invoiceCurrency);
     }
     const allocations = Array.isArray(invoice.invoicePaymentAllocations)
       ? invoice.invoicePaymentAllocations
@@ -138,16 +166,16 @@ function paidInvoiceTotals(invoices) {
     if (allocations.length) {
       for (const allocation of allocations) {
         if (allocation.paymentIntentId) {
-          addTotal(
-            totals,
-            ownerKey(allocation.paymentIntentId, invoice.userId),
-            toPounds(allocation.amountPaid)
-          );
+          const key = ownerKey(allocation.paymentIntentId, invoice.userId);
+          addTotal(totals, key, toPounds(allocation.amountPaid));
+          noteCurrency(key, knownAmount(allocation.amountPaid) ? invoiceCurrency : null);
         }
       }
     } else {
       if (invoice.stripePaymentIntentId) {
-        addTotal(totals, ownerKey(invoice.stripePaymentIntentId, invoice.userId), paid);
+        const key = ownerKey(invoice.stripePaymentIntentId, invoice.userId);
+        addTotal(totals, key, paid);
+        noteCurrency(key, invoiceCurrency);
       }
     }
   }
@@ -164,7 +192,7 @@ function invoiceCoverage(payment, totals) {
   };
   const directKey = direct ? lookup(direct) : null;
   if (directKey) {
-    return { covered: true, amount: totals.get(directKey) };
+    return { covered: true, amount: totals.get(directKey), keys: [directKey] };
   }
   const keys = [...new Set([metadata.providerInvoiceId, ...ids].filter(Boolean))]
     .map(id => lookup(invoiceKey(id)))
@@ -173,11 +201,15 @@ function invoiceCoverage(payment, totals) {
   return {
     covered: known.length > 0,
     amount: known.reduce((sum, key) => sum + totals.get(key), 0),
+    keys: known,
   };
 }
 
 /** Own actual amount first, then the exact paid invoice; known no-payment trial is £0, unknown is null. */
 function paymentAmount(payment, invoiceTotals) {
+  if (payment.amount !== null && payment.amount !== undefined && !knownAmount(payment.amount)) {
+    return null;
+  }
   const own = toPounds(payment.amount);
   if (own) {
     return own;
@@ -216,8 +248,21 @@ function monthKey(date) {
 }
 
 function validDate(value) {
-  const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? date : null;
+  if (value instanceof Date) {
+    return Number.isFinite(value.getTime()) ? value : null;
+  }
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)
+  ) {
+    return null;
+  }
+  const day = new Date(`${value.slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value.slice(0, 10)) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
 }
 
 /**
@@ -234,7 +279,7 @@ function moneyMovements(payments, invoices, invoiceTotals) {
   for (const invoice of distinctPaidInvoices(invoices)) {
     const paid = paidInvoiceAmount(invoice);
     if (paid) {
-      movements.push({ pounds: paid, date: validDate(invoice.paidAt || invoice.createdAt) });
+      movements.push({ pounds: paid, date: validDate(invoice.paidAt) });
     }
   }
   for (const payment of payments) {
@@ -276,6 +321,103 @@ function moneyMovements(payments, invoices, invoiceTotals) {
   return movements;
 }
 
+function isConfirmedGBP(value) {
+  return normalizedCurrency(value) === 'gbp';
+}
+
+// The local amounts are stored in major units. Do not add amounts across
+// currencies or assume absent/legacy currency fields are sterling. Include
+// covered payments with a real amount: a contradictory currency may affect
+// invoice allocation, even when its own amount would not be added again.
+function hasConfirmedGBPLedger(payments, invoices, invoiceTotals) {
+  const paidInvoices = distinctPaidInvoices(invoices);
+  if (
+    paidInvoices.some(
+      invoice => paidInvoiceAmount(invoice) > 0 && !isConfirmedGBP(invoice.currency)
+    )
+  ) {
+    return false;
+  }
+  return payments.every(payment => {
+    const group = statusGroup(payment.status);
+    if (group !== GROUPS.PAID && group !== GROUPS.REFUNDED) {
+      return true;
+    }
+    const own = toPounds(payment.amount);
+    const refunded =
+      group === GROUPS.REFUNDED
+        ? refundedPounds(payment, paymentAmount(payment, invoiceTotals))
+        : 0;
+    const suppliedCurrency =
+      payment.currency !== undefined && payment.currency !== null && payment.currency !== '';
+    const covered = invoiceCoverage(payment, invoiceTotals).covered;
+    if (covered && suppliedCurrency && !isConfirmedGBP(payment.currency)) {
+      return false;
+    }
+    return (!own && !refunded) || isConfirmedGBP(payment.currency);
+  });
+}
+
+// Only an amount that is actually present can be treated as a recorded receipt.
+function hasKnownLedgerAmounts(payments, invoices, totals) {
+  if (
+    distinctPaidInvoices(invoices).some(
+      invoice =>
+        !knownAmount(invoiceAmountValue(invoice)) ||
+        (Array.isArray(invoice.invoicePaymentAllocations) &&
+          invoice.invoicePaymentAllocations.some(row => !knownAmount(row?.amountPaid)))
+    )
+  ) {
+    return false;
+  }
+  return payments.every(payment => {
+    const group = statusGroup(payment.status);
+    if (group !== GROUPS.PAID && group !== GROUPS.REFUNDED) {
+      return true;
+    }
+    const hasAmount = knownAmount(payment.amount);
+    const covered = invoiceCoverage(payment, totals).covered;
+    const noPayment = payment.metadata?.providerPaymentStatus === 'no_payment_required';
+    if (
+      !hasAmount &&
+      ((!covered && !noPayment) || (payment.amount !== null && payment.amount !== undefined))
+    ) {
+      return false;
+    }
+    const refund = payment.metadata?.refundAmount;
+    if (payment.status === 'partially_refunded' && (refund === null || refund === undefined)) {
+      return false;
+    }
+    return (
+      group !== GROUPS.REFUNDED || refund === null || refund === undefined || knownAmount(refund)
+    );
+  });
+}
+
+// Resolve invoice-derived rows using exactly the same invoice identities as
+// the amount lookup. Unrelated mixed-currency records cannot hide this row.
+function recordAmountCurrency(payment, amount, totals, currencies) {
+  const own = normalizedCurrency(payment.currency);
+  if (amount === null) {
+    return null;
+  }
+  if (
+    toPounds(payment.amount) ||
+    payment.metadata?.providerPaymentStatus === 'no_payment_required'
+  ) {
+    return own;
+  }
+  const evidence = invoiceCoverage(payment, totals);
+  const codes = new Set(evidence.keys.flatMap(key => [...(currencies.get(key) || [null])]));
+  if (codes.size !== 1) {
+    return null;
+  }
+  const [currency] = codes;
+  const supplied =
+    payment.currency !== undefined && payment.currency !== null && payment.currency !== '';
+  return !supplied || own === currency ? currency : null;
+}
+
 /**
  * Turns payment, user, invoice and subscription records into what the Payments page shows.
  * @param {Object} records
@@ -288,13 +430,18 @@ function moneyMovements(payments, invoices, invoiceTotals) {
  */
 function buildPaymentsView({ payments, users, invoices, subscriptions, now = new Date() }) {
   const usersById = new Map(users.map(user => [user.id, user]));
-  const invoiceTotals = paidInvoiceTotals(invoices);
+  const invoiceCurrencies = new Map();
+  const invoiceTotals = paidInvoiceTotals(invoices, invoiceCurrencies);
+  const knownAmounts = hasKnownLedgerAmounts(payments, invoices, invoiceTotals);
+  const confirmedGBP = knownAmounts && hasConfirmedGBPLedger(payments, invoices, invoiceTotals);
 
   const items = payments.map(payment => {
     const user = usersById.get(payment.userId) || null;
     const metadata = payment.metadata || {};
     const group = statusGroup(payment.status);
     const amount = paymentAmount(payment, invoiceTotals);
+    const currency = normalizedCurrency(payment.currency);
+    const amountCurrency = recordAmountCurrency(payment, amount, invoiceTotals, invoiceCurrencies);
     const key = planKey(payment.planId || metadata.planId, metadata.billingInterval);
     return {
       id: payment.id,
@@ -309,7 +456,8 @@ function buildPaymentsView({ payments, users, invoices, subscriptions, now = new
       refundOperationStatus: Array.isArray(payment.adminRefundOperations)
         ? payment.adminRefundOperations.at(-1)?.status || null
         : null,
-      currency: payment.currency || 'gbp',
+      currency,
+      amountCurrency,
       status: payment.status || 'unknown',
       statusGroup: group,
       createdAt: payment.createdAt || null,
@@ -320,10 +468,21 @@ function buildPaymentsView({ payments, users, invoices, subscriptions, now = new
 
   const thisMonth = monthKey(now);
   const summary = {
-    totalRevenue: 0,
-    monthRevenue: 0,
-    refundedTotal: 0,
-    undatedRefundTotal: 0,
+    revenueBasis: {
+      source: 'local_ledger',
+      calendarMonthUtc: thisMonth,
+      currency: confirmedGBP ? 'gbp' : null,
+      status: confirmedGBP
+        ? 'confirmed'
+        : knownAmounts
+          ? 'currency_unconfirmed'
+          : 'amount_unconfirmed',
+    },
+    totalRevenue: confirmedGBP ? 0 : null,
+    monthRevenue: confirmedGBP ? 0 : null,
+    refundedTotal: confirmedGBP ? 0 : null,
+    undatedRefundTotal: confirmedGBP ? 0 : null,
+    undatedIncomeTotal: confirmedGBP ? 0 : null,
     totalTransactions: items.length,
     paidCount: items.filter(item => item.statusGroup === GROUPS.PAID).length,
     pendingCount: items.filter(item => item.statusGroup === GROUPS.PENDING).length,
@@ -332,13 +491,18 @@ function buildPaymentsView({ payments, users, invoices, subscriptions, now = new
     planDistribution: {},
   };
 
-  for (const { pounds, date } of moneyMovements(payments, invoices, invoiceTotals)) {
+  const movements = confirmedGBP ? moneyMovements(payments, invoices, invoiceTotals) : [];
+  for (const movement of movements) {
+    const { pounds } = movement;
+    const date = movement.date && movement.date <= now ? movement.date : null;
     summary.totalRevenue += pounds;
     if (pounds < 0) {
       summary.refundedTotal -= pounds;
       if (!date) {
         summary.undatedRefundTotal -= pounds;
       }
+    } else if (!date) {
+      summary.undatedIncomeTotal += pounds;
     }
     if (date) {
       const key = monthKey(date);
@@ -360,10 +524,13 @@ function buildPaymentsView({ payments, users, invoices, subscriptions, now = new
   }
 
   // Money is shown to the penny; this keeps float addition from leaving 0.30000000000000004
-  summary.totalRevenue = roundPounds(summary.totalRevenue);
-  summary.monthRevenue = roundPounds(summary.monthRevenue);
-  summary.refundedTotal = roundPounds(summary.refundedTotal);
-  summary.undatedRefundTotal = roundPounds(summary.undatedRefundTotal);
+  if (confirmedGBP) {
+    summary.totalRevenue = roundPounds(summary.totalRevenue);
+    summary.monthRevenue = roundPounds(summary.monthRevenue);
+    summary.refundedTotal = roundPounds(summary.refundedTotal);
+    summary.undatedRefundTotal = roundPounds(summary.undatedRefundTotal);
+    summary.undatedIncomeTotal = roundPounds(summary.undatedIncomeTotal);
+  }
   for (const key of Object.keys(summary.revenueByMonth)) {
     summary.revenueByMonth[key] = roundPounds(summary.revenueByMonth[key]);
   }
