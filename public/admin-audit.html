@@ -65,9 +65,11 @@
         <input type="date" id="startDateFilter" class="filter-select" aria-label="From date">
         <input type="date" id="endDateFilter" class="filter-select" aria-label="To date (included)">
         <button class="ef-cta btn btn-secondary" id="clearFilters">Clear Filters</button>
-        <button class="ef-cta btn btn-primary" id="exportAuditBtn">Export</button>
+        <button class="ef-cta btn btn-primary" id="exportAuditBtn" aria-describedby="auditExportScope" disabled>Export matching CSV</button>
       </div>
       
+      <p class="small" id="auditExportScope">CSV includes all current matching entries, newest first, not just this page.</p>
+      <p class="small" id="auditExportStatus" role="status"></p>
       <p class="small" id="auditCount" aria-live="polite"></p>
       <div id="auditContainer">
         <p class="small">Loading audit logs...</p>
@@ -103,7 +105,7 @@
   </footer>
 
 <script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
-<script src="/assets/js/pages/admin-audit-init.js?v=dfdd8d996c81" defer></script>
+<script src="/assets/js/pages/admin-audit-init.js?v=9a42811b7295" defer></script>
 
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>

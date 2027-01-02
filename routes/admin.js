@@ -5634,8 +5634,8 @@ router.put('/content-config', csrfProtection, authRequired, roleRequired('admin'
  * @returns {string} Quoted cell
  */
 function csvCell(value) {
-  const text = String(value);
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  const text = String(value ?? '');
+  const safe = /^\s*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text) ? `'${text}` : text;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
@@ -5700,7 +5700,7 @@ router.get('/audit/export', authRequired, roleRequired('admin'), async (req, res
       const csvContent = [
         headers.join(','),
         ...rows.map(row => row.map(cell => csvCell(cell)).join(',')),
-      ].join('\n');
+      ].join('\r\n');
 
       res.setHeader('Content-Type', 'text/csv');
       res.setHeader('Content-Disposition', `attachment; filename="audit-logs-${Date.now()}.csv"`);

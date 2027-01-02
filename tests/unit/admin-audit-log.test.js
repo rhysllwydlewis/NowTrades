@@ -517,6 +517,36 @@ describe('audit routes', () => {
     expect(row.status).toBeNull();
   });
 
+  it('exports the same stable selected audit rows with quoted multiline text and CRLF row boundaries', async () => {
+    const time = '2026-10-28T20:00:00.000Z';
+    const matching = [
+      entry('b', time, { targetId: 'Quoted "trade",\r\nsecond line' }),
+      entry('a', time, { targetId: '+synthetic' }),
+    ];
+    dbUnified.read.mockResolvedValue([
+      matching[0],
+      entry('other', time, { action: 'other' }),
+      matching[1],
+    ]);
+    const page = await request(app)
+      .get('/api/admin/audit-logs?action=user_banned&limit=1&page=1')
+      .expect(200);
+    const second = await request(app)
+      .get('/api/admin/audit-logs?action=user_banned&limit=1&page=2')
+      .expect(200);
+    expect([...page.body.logs, ...second.body.logs].map(row => row.id)).toEqual(['a', 'b']);
+    const csv = await request(app)
+      .get('/api/admin/audit/export?format=csv&action=user_banned')
+      .expect(200);
+    expect(csv.headers['content-type']).toContain('text/csv');
+    expect(csv.headers['content-disposition']).toContain('attachment');
+    expect(csv.text).toContain(`"'+synthetic"`);
+    expect(csv.text).toContain('"Quoted ""trade"",\r\nsecond line"');
+    expect(csv.text.indexOf('+synthetic')).toBeLessThan(csv.text.indexOf('Quoted'));
+    expect(csv.text).not.toContain('u-other');
+    expect(csv.text.split('Reason Recorded')[1]).toMatch(/^\r\n/);
+  });
+
   it('stops a spreadsheet running a value that starts with =', async () => {
     const res = await request(app).get('/api/admin/audit/export?format=csv').expect(200);
     expect(res.text).toContain(`"'=cmd|calc"`);
@@ -616,7 +646,12 @@ describe('audit and cashout pages', () => {
 
   it('the export carries the same filters as the list', () => {
     const script = read('public/assets/js/pages/admin-audit-init.js');
-    expect(script).toMatch(/const params = currentFilters\(\);\s*params\.set\('format', 'csv'\)/);
+    expect(script).toContain('const requestedFilters = confirmedFilters');
+    expect(script).toContain('currentFilters().toString() !== confirmedFilters');
+    expect(script).toMatch(
+      /const params = new URLSearchParams\(requestedFilters\);\s*params\.set\('format', 'csv'\)/
+    );
+    expect(script).toContain('requestedFilterVersion !== filterVersion');
   });
 
   it('the Cashout Requests screen confirms approve, reject and delivered, and scrolls on phones', () => {

@@ -396,7 +396,7 @@ jobs:
       - name: Verify forbidden account landing retains the reason notice
         run: npx playwright test e2e/nowtrades-forbidden-auth.spec.js --project=chromium
       - name: Verify selected audit case disclosure and matching export
-        run: npx --no-install playwright test e2e/admin-audit-reason.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-audit-reason.spec.js e2e/admin-audit-export-scope.spec.js --project=chromium
       - name: Verify durable reply receipt and preserved ticket edits
         run: npx --no-install playwright test e2e/admin-ticket-reply-receipt.spec.js --project=chromium
       - name: Verify ticket decision reload and draft retention
