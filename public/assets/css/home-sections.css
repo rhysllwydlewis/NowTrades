@@ -136,6 +136,7 @@
 .nt-home main .nt-business h2 {font-size:clamp(2rem,3.4vw,5rem);color:white}
 .nt-business-copy em {color:#ffb00d}
 .nt-business-copy p {max-width:40ch;font-size:clamp(1rem,1.35vw,1.55rem);line-height:1.45;margin:1rem 0 1.5rem;color:white}
+.nt-business-copy p a {color:inherit;text-decoration:underline;text-underline-offset:4px}
 .nt-business-copy div {display:flex;gap:1.4rem;align-items:center;flex-wrap:wrap}
 .nt-business-copy div a:not(.nt-button) {color:white;font-weight:700;line-height:1.4}
 .nt-answers {display:grid;grid-template-columns:1fr 2fr;gap:4vw}

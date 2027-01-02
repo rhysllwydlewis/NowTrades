@@ -53,3 +53,9 @@ body .back-to-top {display:none !important}
   #cookie-consent-banner .cookie-consent-actions {display:grid; width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}
   #cookie-consent-banner .cookie-consent-actions button {grid-column:auto; min-width:0; padding:.3rem; font-size:.8125rem;white-space:normal;overflow-wrap:anywhere}
 }
+@media (max-width:360px) {
+  .ef-header .ef-brand .ef-brand-text {flex-basis:140px;width:140px;max-width:140px !important}
+  .ef-header #ef-auth-link[href="/auth"] {min-width:44px;padding-inline:8px}
+  .ef-header .ef-header-content {gap:4px}
+  .ef-header .ef-header-actions {gap:4px}
+}

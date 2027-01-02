@@ -33,7 +33,7 @@
 
   function compactCookies() {
     const text = document.getElementById('cookie-consent-description');
-    if (text && text.querySelector('strong')) {
+    if (text?.querySelector('strong')) {
       text.textContent = 'We use essential cookies. Optional cookies remember preferences and measure site use and advertising.';
     }
     const preferences = document.getElementById('cookie-consent-manage');
