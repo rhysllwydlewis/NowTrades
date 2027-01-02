@@ -9,6 +9,7 @@ jest.mock('../../middleware/auth', () => ({
   userExtractionMiddleware: (_req, _res, next) => next(),
 }));
 jest.mock('../../middleware/community', () => ({
+  requireCommunityEnabled: jest.requireActual('../../middleware/community').requireCommunityEnabled,
   attachViewer: (req, _res, next) => {
     req.viewer = { user: req.user };
     next();
