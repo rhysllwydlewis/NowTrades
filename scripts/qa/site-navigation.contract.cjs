@@ -345,7 +345,7 @@ describe('NowTrades source navigation contracts', () => {
     ]), [
       ['Find a trade', ['/categories', '/locations', '/#request-quotes', '/guides']],
       ['For tradespeople', ['/auth?tab=create&role=supplier', '/pricing', '/contact', '/marketplace']],
-      ['NowTrades', ['/#about', '/community', '/faq', '/contact']],
+      ['NowTrades', ['/about', '/community', '/faq', '/contact']],
       ['Legal & safety', ['/terms', '/privacy', '/data-rights', '/legal#illegal-content']],
     ]);
   });

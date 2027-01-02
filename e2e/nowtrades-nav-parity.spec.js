@@ -22,7 +22,7 @@ const footerLinks = [
 const homepageFooterLinks = [
   '/categories', '/locations', '/#request-quotes', '/guides',
   '/auth?tab=create&role=supplier', '/pricing', '/contact', '/marketplace',
-  '/#about', '/community', '/faq', '/contact', '/terms', '/privacy',
+  '/about', '/community', '/faq', '/contact', '/terms', '/privacy',
   '/data-rights', '/legal#illegal-content',
 ];
 const guestBottom = ['/#request-quotes', '/suppliers', '/categories'];
