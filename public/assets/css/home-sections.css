@@ -312,12 +312,3 @@
   .nt-home .nt-hero:not(.nt-managed-hero) .nt-hero-art {align-self:stretch;aspect-ratio:auto}
   .nt-home .nt-hero:not(.nt-managed-hero) .nt-hero-art img {object-fit:cover;object-position:22% center}
 }
-/* Reflow the desktop links into a second row when text is enlarged. */
-@media (min-width:1151px) {
-  .nt-home .ef-header .ef-container {container:home-header / inline-size}
-  @container home-header (max-width:64rem) {
-    .nt-home .ef-header-content {height:auto;min-height:var(--ef-header-height);flex-wrap:wrap;gap:8px;padding-block:8px}
-    .nt-home .ef-header .ef-nav-desktop {order:3;flex:1 0 100%;flex-wrap:wrap}
-    .nt-home .ef-header .ef-nav-more-panel {max-height:calc(100dvh - 180px)}
-  }
-}

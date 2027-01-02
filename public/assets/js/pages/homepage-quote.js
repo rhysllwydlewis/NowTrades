@@ -13,12 +13,19 @@ const choices = new Map();
 let stage = 0;
 let page = 0;
 let pending = false;
+let lastSearch;
+let refreshOnReturn = false;
+const searchTrade = document.getElementById('nt-category');
+const searchArea = document.getElementById('nt-location');
+const next = steps[1].querySelector('[type="submit"]');
 
 function showStep(index) {
   stage = index;
   steps.forEach((step, i) => {
     step.disabled = i !== stage;
     step.hidden = step.disabled;
+    // Enter should submit the visible step, never the first hidden submit button.
+    step.querySelector('.nt-button').type = step.disabled ? 'button' : 'submit';
   });
   statusLine.textContent = '';
   reset.hidden = stage !== steps.length;
@@ -28,15 +35,37 @@ function showStep(index) {
   }
 }
 
+function clearMatches() {
+  page = 0;
+  choices.clear();
+  recipients.replaceChildren();
+  document.getElementById('nt-confirm-list').textContent = '';
+  document.getElementById('nt-review-job').textContent = '';
+  document.getElementById('nt-matches').textContent = '';
+}
+
 function reveal() {
   if (location.hash !== '#request-quotes') {
     return;
   }
-  if (!fields.trade.value) {
-    fields.trade.value = document.getElementById('nt-category').value;
+  if (pending) {
+    refreshOnReturn = true;
+    return;
   }
-  if (!fields.area.value) {
-    fields.area.value = document.getElementById('nt-location').value;
+  // Keep edits made in the brief unless the corresponding search field has changed.
+  const trade = searchTrade.value;
+  const area = searchArea.value.trim();
+  if (!lastSearch || lastSearch.trade !== trade || lastSearch.area !== area) {
+    if (lastSearch?.trade !== trade) {
+      fields.trade.value = trade;
+    }
+    if (lastSearch?.area !== area) {
+      fields.area.value = area;
+    }
+    lastSearch = { trade, area };
+    clearMatches();
+    showStep(0);
+    return;
   }
   form.querySelector('h3').focus({ preventScroll: true });
   form.scrollIntoView({ block: 'start' });
@@ -105,17 +134,18 @@ async function findMatches(nextPage) {
   if (!result.ok) {
     throw new Error('Unable to check for matches. Please try again.');
   }
-  const { data } = await result.json();
+  const { data } = (await result.json()) || {};
   if (!Array.isArray(data?.results)) {
     throw new Error('Unable to check for matches. Please try again.');
   }
   if (nextPage === 1) {
-    choices.clear();
-    recipients.replaceChildren();
+    clearMatches();
   }
   data.results.forEach(addMatch);
   page = nextPage;
-  more.hidden = !(data.pagination?.total > page * 20);
+  const { pages, total, limit = 20 } = data.pagination || {};
+  more.hidden = !(pages != null ? page < pages : page * limit < total);
+  next.disabled = !choices.size;
   if (!choices.size && more.hidden) {
     showStep(0);
     statusLine.textContent = 'No matching businesses can receive requests here yet. Try a nearby town or another trade. Nothing has been sent. ';
@@ -130,7 +160,9 @@ async function findMatches(nextPage) {
   if (stage !== 1) {
     showStep(1);
   }
-  statusLine.textContent = `${choices.size} available so far.`;
+  statusLine.textContent = choices.size
+    ? `${choices.size} available so far.`
+    : 'No businesses on this page can receive requests. Show more results or change your search.';
 }
 
 async function compress(file) {
@@ -171,7 +203,14 @@ async function submitJob() {
     throw new Error('Please give your name and describe the work.');
   }
   for (const file of fields.pictures.files) {
-    photos.push(await compress(file));
+    try {
+      photos.push(await compress(file));
+    } catch (error) {
+      if (error.name === 'Error') {
+        throw error;
+      }
+      throw new Error('Unable to prepare that photo. Replace or remove it and try again.');
+    }
   }
   const suppliers = selected().map(({ id, name, category }) => ({
     supplierId: id,
@@ -189,11 +228,8 @@ async function submitJob() {
   await QuoteRequestModal.sendQuote(request);
   transport.pendingSubmission = null;
   form.reset();
-  choices.clear();
-  recipients.replaceChildren();
-  document.getElementById('nt-confirm-list').textContent = '';
-  document.getElementById('nt-review-job').textContent = '';
-  document.getElementById('nt-matches').textContent = '';
+  clearMatches();
+  lastSearch = undefined;
   showStep(3);
   statusLine.textContent = `Request sent to ${suppliers.map(s => s.supplierName).join(', ')}. Look out for replies by email or phone.`;
 }
@@ -223,19 +259,28 @@ async function runStep(action) {
   try {
     await action();
   } catch (error) {
-    const uncertain = stage === 2 && ['TimeoutError','AbortError','TypeError'].includes(error.name);
-    statusLine.textContent = uncertain
-      ? 'We could not confirm delivery. Check for a reply before sending again.'
-      : error.message || 'Please try again.';
+    if (['TimeoutError', 'AbortError', 'TypeError', 'SyntaxError'].includes(error.name)) {
+      statusLine.textContent = stage === 2
+        ? 'We could not confirm delivery. Check for a reply before sending again.'
+        : 'Unable to check for matches. Please try again.';
+    } else {
+      statusLine.textContent = error.message || 'Please try again.';
+    }
     statusLine.focus();
   } finally {
     current.disabled = current !== steps[stage];
     pending = false;
     form.removeAttribute('aria-busy');
+    if (refreshOnReturn) {
+      refreshOnReturn = false;
+      if (stage !== steps.length) {
+        reveal();
+      }
+    }
   }
 }
 
-for (const option of document.getElementById('nt-category').options) {
+for (const option of searchTrade.options) {
   if (option.value) {
     fields.trade.add(new Option(option.text, option.value));
   }
@@ -248,7 +293,7 @@ form.addEventListener('submit', event => {
   }
 });
 more.addEventListener('click', () => runStep(() => findMatches(page + 1)));
-reset.addEventListener('click', () => showStep(0));
+reset.addEventListener('click', reveal);
 function previousStep() {
   showStep(stage - 1);
 }

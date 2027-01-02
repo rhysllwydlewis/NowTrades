@@ -128,14 +128,81 @@ test('homepage quote selects real recipients, retains a failed brief and sends o
   await brief.locator('[name=email]').fill('buyer@example.invalid');
   const buffer = await page.screenshot({ type: 'jpeg', clip: { x: 0, y: 0, width: 12, height: 12 } });
   await brief.locator('[name=pictures]').setInputFiles({ name: 'tap.jpg', mimeType: 'image/jpeg', buffer });
-  expect(sent).toHaveLength(0);
+  const phone = brief.locator('[name=phone]');
+  await phone.fill('not a number');
   await next();
+  expect(await phone.evaluate(el => el.validity.patternMismatch)).toBe(true);
+  expect(sent).toHaveLength(0);
+  await phone.fill('+44 (0) 7700 900123');
+  await phone.press('Enter');
   await expect(status).toContainText('Not saved');
   await expect(brief.locator('[name=notes]')).toHaveValue('Kitchen tap leaking.');
   await next();
   await expect(status).toContainText('Request sent to Fixture Plumbing');
   expect(sent).toHaveLength(2);
   expect(sent[1].suppliers).toEqual([{ supplierId: trade.id, supplierName: trade.name, category: trade.category }]);
+  expect(sent[1].phone).toBe('+44 (0) 7700 900123');
   expect(sent[1].photos).toEqual([expect.stringMatching(/^\/9j\//)]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
+  await brief.locator('[data-reset]').click();
+  await expect(brief.locator('[name=trade]')).toHaveValue('Plumbing');
+  await expect(brief.locator('[name=area]')).toHaveValue('Plymouth');
+  await expect(brief.locator('[name=notes]')).toHaveValue('');
+  await expect(brief.locator('[name=pictures]')).toHaveValue('');
+  await expect(brief.locator('[name=email]')).toHaveValue('');
+  await expect(brief.locator('#nt-recipients input')).toHaveCount(0);
+});
+
+test('homepage quote recovers from failed matching and discards stale recipients on a new search', async ({
+  page, baseURL,
+}) => {
+  await page.context().addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+  let failed = false;
+  await page.route('**/api/v2/search/suppliers?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (!params.has('category')) {
+      return route.fulfill({ json: { data: { results: [] } } });
+    }
+    if (!failed) {
+      failed = true;
+      return route.fulfill({ contentType: 'text/html', body: '<p>Unavailable</p>' });
+    }
+    const trade = {
+      id: 'local', approved: true, name: 'Local Plumbing', category: 'Plumbing',
+      ownerUserId: params.get('page') === '2' ? 'owner' : null,
+    };
+    return route.fulfill({
+      json: { data: { results: [trade], pagination: { pages: 2, total: 2, limit: 1 } } },
+    });
+  });
+  await page.goto('/');
+  const open = page.locator('.nt-quote-start a');
+  const form = page.locator('#nt-brief');
+  const close = form.getByRole('link', { name: 'Close' });
+  await page.locator('#nt-category').selectOption('Plumbing');
+  await page.locator('#nt-location').fill('Plymouth');
+  await open.click();
+  await form.locator('[name=eventType]').selectOption('Repair');
+  const search = form.getByRole('button', { name: /Find matches/ });
+  await search.click();
+  await expect(page.locator('#nt-brief-status')).toContainText('Unable to check for matches');
+  await search.click();
+  const details = form.getByRole('button', { name: /Add details/ });
+  await expect(details).toBeDisabled();
+  await form.locator('[data-more]').click();
+  await form.getByRole('checkbox').check();
+  await details.click();
+  await form.locator('[name=notes]').fill('Kitchen tap');
+  await close.click();
+  await open.click();
+  await expect(form.locator('[name=notes]')).toHaveValue('Kitchen tap');
+  await close.click();
+  await page.locator('#nt-category').selectOption('Electrical');
+  await page.locator('#nt-location').fill('Cardiff');
+  await open.click();
+  await expect(search).toBeVisible();
+  await expect(form.locator('[name=trade]')).toHaveValue('Electrical');
+  await expect(form.locator('[name=area]')).toHaveValue('Cardiff');
+  await expect(form.locator('#nt-recipients input')).toHaveCount(0);
+  await expect(form.locator('#nt-confirm-list')).toBeEmpty();
 });

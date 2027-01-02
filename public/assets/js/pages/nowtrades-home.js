@@ -296,12 +296,16 @@
   const form = document.getElementById('nt-search');
   if (form) {
     const input = form.elements.location;
-    const quickLinks = document.querySelectorAll('[data-quick-trade]');
+    const quickLinks = document.querySelectorAll('[data-quick-trade], [data-trade-category]');
     const refreshQuickLinks = () =>
       quickLinks.forEach(a => {
-        a.href = searchHref(a.dataset.quickTrade, input.value);
+        a.href = searchHref(a.dataset.quickTrade || a.dataset.tradeCategory, input.value);
       });
-    input.addEventListener?.('input', refreshQuickLinks);
+    let locationVersion = 0;
+    input.addEventListener('input', () => {
+      locationVersion++;
+      refreshQuickLinks();
+    });
     window.addEventListener('pageshow', refreshQuickLinks);
     refreshQuickLinks();
     const recentKey = 'nt-recent-towns';
@@ -355,6 +359,7 @@
     });
     nearby.hidden = false;
     nearby.addEventListener('click', async () => {
+      const startedAt = locationVersion;
       nearby.disabled = true;
       feedback.textContent = 'Looking for nearby towns…';
       try {
@@ -373,15 +378,20 @@
           feedback.textContent = 'Enter a town or postcode above to search your area.';
           return;
         }
-        const matches = covered.length ? covered : local;
+        const matches = [...covered, ...local.filter(place => !place.listed)];
         nearbyTowns = matches.map(place => place.name);
         suggestions();
-        input.value = matches[0].name;
-        refreshQuickLinks();
+        // A typed search takes priority over a slow permission prompt or network response.
+        if (startedAt === locationVersion) {
+          input.value = matches[0].name;
+          refreshQuickLinks();
+        }
         feedback.textContent = covered.length
           ? 'Nearby towns with listings shown first. Select a town to search.'
           : 'No nearby towns with listings found. You can still search by postcode.';
       } catch {
+        nearbyTowns = [];
+        suggestions();
         feedback.textContent = 'Location unavailable. Enter your town or postcode in the search above.';
       } finally {
         nearby.disabled = false;

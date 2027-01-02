@@ -6,6 +6,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { lifecycleBlockReason } = require('../services/seoRecordLifecycle.util');
 const { prepareQuotePhotos } = require('../services/quotePhotos');
 const logger = require('../utils/logger');
 const express = require('express');
@@ -91,7 +92,8 @@ function quoteFormError(body, user) {
 function cannotReceiveQuote(supplier) {
   return (
     !supplier ||
-    supplier.approved !== true ||
+    lifecycleBlockReason(supplier) !== null ||
+    supplier.ownershipStatus === 'unclaimed' ||
     supplier.isTest ||
     !supplier.ownerUserId ||
     !VALID_CATEGORIES.includes(supplier.category) ||
@@ -122,7 +124,7 @@ function quoteContactDetails(phone, eventDate) {
   let sanitizedPhone = null;
   if (phone && phone.trim().length > 0) {
     // Keep the existing allowed formatting and escape the stored public text.
-    if (!/^[\d\s+\-()]+$/.test(phone)) {
+    if (!/^[\d\s+\-()]+$/.test(phone) || !/\d/.test(phone)) {
       return { error: 'Invalid phone number format' };
     }
     sanitizedPhone = validator.escape(phone.trim());

@@ -8,13 +8,26 @@
 .ef-header #ef-auth-link[href="/auth"]:hover { background:#f0f5f7 !important }
 .ef-header .nt-join-link {
   display:inline-flex; align-items:center; justify-content:center; border-radius:9px;
-  color:#071e30; background:#ffb00d; font-size:.92rem; font-weight:700;
+  color:#071e30; background:#ffb00d; font-size:.92em; font-weight:700;
   padding:0 16px; min-height:44px; text-decoration:none; white-space:nowrap;
 }
 .ef-header .nt-join-link:hover { background:#ffbd39 }
 .ef-hint-in .nt-join-link, .ef-signed-in .nt-join-link, .nt-join-link[hidden],
 .ef-header #ef-auth-link:not([href="/auth"]) + .nt-join-link { display:none !important }
 .ef-header .ef-nav-more-panel { max-height:calc(100dvh - 110px); overflow-y:auto }
+/* Reflow the full desktop navigation before enlarged text pushes Log in off screen.
+   The directory switches to desktop at 1024px and the homepage at 1151px. */
+@media (min-width:1024px) {
+  body:not(.nt-home) .ef-header .ef-container {container:trade-header / inline-size}
+}
+@media (min-width:1151px) {
+  .nt-home .ef-header .ef-container {container:trade-header / inline-size}
+}
+@container trade-header (max-width:64rem) {
+  .ef-header .ef-header-content {height:auto;min-height:var(--ef-header-height);flex-wrap:wrap;gap:8px;padding-block:8px}
+  .ef-header .ef-nav-desktop {order:3;flex:1 0 100%;flex-wrap:wrap}
+  .ef-header .ef-nav-more-panel {max-height:calc(100dvh - 180px)}
+}
 @media(max-width:1150px) {
   .ef-header .nt-join-link {display:none}
 }
@@ -38,7 +51,7 @@ body .back-to-top {display:none !important}
     display:flex; align-items:center; justify-content:space-between; width:100%;
     background:none; border:0; color:white; padding:0; min-height:48px; text-align:left; font:inherit;
   }
-  .nt-site-footer nav h2 button::after {content:'+';font-size:1.3rem}
+  .nt-site-footer nav h2 button::after {content:'+';font-size:1.25rem}
   .nt-site-footer nav h2 button[aria-expanded=true]::after {content:'−'}
   .nt-site-footer nav li a {min-height:44px; display:flex; align-items:center}
   .nt-site-footer .nt-site-footer-meta {margin-top:.5rem;gap:.75rem}

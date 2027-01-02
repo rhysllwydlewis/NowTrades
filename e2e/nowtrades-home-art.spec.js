@@ -423,10 +423,14 @@ for (const width of [320, 390, 720, 721, 768, 1280, 1440, 1920]) {
       document.documentElement.style.setProperty('font-size', '200%', 'important')
     );
     await checkLabels();
-    const links = await page.locator('.nt-hero .nt-quick-search').boundingBox();
-    const controls = await page.locator('.nt-hero-controls').boundingBox();
-    const above = links || (await page.locator('#nt-search').boundingBox());
-    expect(controls.y).toBeGreaterThanOrEqual(above.y + above.height);
+    // Text resizing can scroll the focused field. Compare both rectangles in one layout frame.
+    const clearance = await page.evaluate(() => {
+      const links = document.querySelector('.nt-hero .nt-quick-search');
+      const above = links.getClientRects().length ? links : document.querySelector('#nt-search');
+      const controls = document.querySelector('.nt-hero-controls');
+      return controls.getBoundingClientRect().top - above.getBoundingClientRect().bottom;
+    });
+    expect(clearance).toBeGreaterThanOrEqual(0);
   });
 }
 
@@ -585,6 +589,61 @@ test('footer clears the mobile rail and enlarged desktop navigation stays on scr
       await expect(page.locator('footer [data-cookie-prefs]')).toBeInViewport();
     } else {
       await expect(page.locator('.ef-header .nt-join-link')).toBeInViewport();
+    }
+  }
+});
+
+test('homepage trade links retain a typed postcode even when nearby towns arrive late', async ({
+  page, context, baseURL,
+}) => {
+  await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 50.3763, longitude: -4.1436 });
+  let finishLookup;
+  const delay = new Promise(resolve => { finishLookup = resolve; });
+  await page.route('**/api/v2/search/places', async route => {
+    await delay;
+    await route.fulfill({ json: { places: [
+      { name: 'Plymouth', latitude: 50.38, longitude: -4.14, listed: true },
+      { name: 'Saltash', latitude: 50.41, longitude: -4.21, listed: false },
+    ] } });
+  });
+  await page.goto('/');
+  const lookup = page.waitForRequest('**/api/v2/search/places');
+  await page.locator('#nt-nearby').click();
+  await lookup;
+  const input = page.locator('#nt-location');
+  await input.fill('cf101aa');
+  finishLookup();
+  await expect(page.locator('.nt-location-links a')).toHaveText(['Plymouth', 'Saltash']);
+  await expect(input).toHaveValue('cf101aa');
+  const tiles = page.locator('[data-trade-category]');
+  await expect(tiles).toHaveCount(12);
+  for (const [name, href] of await tiles.evaluateAll(links =>
+    links.map(link => [link.dataset.tradeCategory, link.href])
+  )) {
+    expect(Object.fromEntries(new URL(href).searchParams)).toEqual({
+      category: name, postcode: 'CF10 1AA', maxDistance: '25', sort: 'distance',
+    });
+  }
+  await input.fill('Cardiff');
+  await expect(tiles.first()).toHaveAttribute('href', '/suppliers?category=Plumbing&location=Cardiff');
+  await input.clear();
+  await expect(tiles.first()).toHaveAttribute('href', '/suppliers?category=Plumbing');
+});
+
+test('homepage and directory keep navigation on screen with enlarged text', async ({ page }) => {
+  for (const url of ['/', '/suppliers']) {
+    await page.goto(url);
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('font-size', '200%', 'important');
+      return document.fonts.ready;
+    });
+    for (const width of [1024, 1151, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const header = page.locator('.ef-header-content');
+      await expect(header).toBeVisible();
+      expect(await header.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     }
   }
 });

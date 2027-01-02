@@ -533,12 +533,14 @@ router.get('/places', searchCacheMiddleware({ fixedTtl: 300 }), async (req, res)
         covered.add(listing.location.trim().toLowerCase());
       }
     }
+    // Match the directory's substring filter, including locations like "Plymouth, Devon".
+    const locations = [...covered];
     const places = registry.listCities()
       .filter(city => city.type === 'city')
       .map(city => ({
         name: city.name,
         ...city.centre,
-        listed: covered.has(city.name.toLowerCase()),
+        listed: locations.some(location => location.includes(city.name.toLowerCase())),
       }));
     res.set('Cache-Control', 'public, max-age=300');
     return res.json({ places });
