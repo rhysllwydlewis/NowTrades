@@ -36,6 +36,10 @@
     let selectedSupplier = null;
     let autoApprove = null;
     let policyBusy = true;
+    let decisionBusy = false;
+    let retrySelection = new Set();
+    const completedResponses = new Set();
+    let lastBatch = null;
 
     // ── DOM refs ──────────────────────────────────────────────────────────────
     const queueEl = document.getElementById('photoQueue');
@@ -49,6 +53,7 @@
     const batchCount = document.getElementById('photoBatchCount');
     const batchApproveBtn = document.getElementById('photoBatchApproveBtn');
     const batchRejectBtn = document.getElementById('photoBatchRejectBtn');
+    const batchReceipt = document.getElementById('photoBatchReceipt');
 
     // ── Helpers ───────────────────────────────────────────────────────────────
     function escapeHtml(unsafe) {
@@ -227,14 +232,21 @@
         loadSuppliers(),
       ]);
       if (sequence !== loadSequence) {
-        return;
+        return false;
       }
       const valid = result => result.status === 'fulfilled' && Array.isArray(result.value?.photos);
-      if (!valid(pending)) {
+      const confirmedIds =
+        lastBatch && pending.status === 'fulfilled'
+          ? window.AdminPhotoBatchReceipts.confirmedHeldIds(pending.value)
+          : null;
+      // An array alone cannot re-enable decision controls after a partial batch.
+      // Wait for a complete, consistent current held-queue receipt first.
+      if (!valid(pending) || (lastBatch && !confirmedIds)) {
         photoLoadStatus = 'error';
         queueEl.innerHTML =
           '<div class="card"><p>Failed to load held photos.</p><button type="button" class="ef-cta btn btn-sm" data-photo-retry>Retry photos</button></div>';
-        return;
+        renderBatchReceipt(null);
+        return false;
       }
       libraryUnavailable = libraryRequested && !valid(library);
       const normalise = (photo, held) => ({
@@ -261,11 +273,38 @@
         ),
       ];
       photoLoadStatus = 'ready';
+      if (lastBatch) {
+        renderBatchReceipt(confirmedIds);
+        lastBatch = null;
+      }
       renderPhotos();
+      return true;
     }
 
     // ── Moderation actions ────────────────────────────────────────────────────
+    function currentHeldPhoto(id) {
+      return (
+        photoLoadStatus === 'ready' &&
+        photos.find(photo => photo.held && photo.id === id && !completedResponses.has(id))
+      );
+    }
+
+    function setDecisionBusy(value) {
+      decisionBusy = value;
+      updateBatchBar();
+      if (batchReceipt?.querySelector('button')) {
+        batchReceipt.querySelector('button').disabled = value;
+      }
+      queueEl?.querySelectorAll('[data-photo-action], .photo-queue__checkbox').forEach(control => {
+        control.disabled = value;
+      });
+    }
+
     window.approvePhoto = async function approvePhoto(photoId) {
+      if (decisionBusy || !currentHeldPhoto(photoId)) {
+        return;
+      }
+      setDecisionBusy(true);
       try {
         await AdminShared.adminFetch(`/api/admin/photos/${encodeURIComponent(photoId)}/approve`, {
           method: 'POST',
@@ -275,15 +314,22 @@
       } catch (err) {
         console.error('Error approving photo:', err);
         showToast('Failed to approve photo', 'error');
+      } finally {
+        setDecisionBusy(false);
       }
     };
 
     window.rejectPhoto = async function rejectPhoto(photoId) {
-      const confirmed = await showConfirmModal('Are you sure you want to reject this photo?');
-      if (!confirmed) {
+      if (decisionBusy || !currentHeldPhoto(photoId)) {
         return;
       }
+      setDecisionBusy(true);
+      const sequence = loadSequence;
       try {
+        const confirmed = await showConfirmModal('Are you sure you want to reject this photo?');
+        if (!confirmed || sequence !== loadSequence || !currentHeldPhoto(photoId)) {
+          return;
+        }
         await AdminShared.adminFetch(`/api/admin/photos/${encodeURIComponent(photoId)}/reject`, {
           method: 'POST',
           body: { rejectionReason: '' },
@@ -293,6 +339,8 @@
       } catch (err) {
         console.error('Error rejecting photo:', err);
         showToast('Failed to reject photo', 'error');
+      } finally {
+        setDecisionBusy(false);
       }
     };
 
@@ -324,7 +372,7 @@
       }
       return Array.from(queueEl.querySelectorAll('.photo-queue__checkbox:checked'))
         .map(el => el.dataset.photoId)
-        .filter(Boolean);
+        .filter(id => currentHeldPhoto(id));
     }
 
     function updateBatchBar() {
@@ -332,6 +380,11 @@
         return;
       }
       const ids = getSelectedIds();
+      [batchApproveBtn, batchRejectBtn].forEach(button => {
+        if (button) {
+          button.disabled = decisionBusy || ids.length === 0;
+        }
+      });
       if (ids.length > 0) {
         batchBar.classList.add('active');
         if (batchCount) {
@@ -342,58 +395,118 @@
       }
     }
 
-    if (batchApproveBtn) {
-      batchApproveBtn.addEventListener('click', async () => {
-        const ids = getSelectedIds();
-        if (ids.length === 0) {
-          showToast('No photos selected', 'warning');
-          return;
-        }
-        const confirmed = await showConfirmModal(`Approve ${ids.length} photo(s)?`);
-        if (!confirmed) {
-          return;
-        }
-        try {
-          for (const id of ids) {
-            await AdminShared.adminFetch(`/api/admin/photos/${encodeURIComponent(id)}/approve`, {
-              method: 'POST',
-            });
+    function renderBatchReceipt(heldIds) {
+      if (!lastBatch || !batchReceipt) {
+        return;
+      }
+      const summary = window.AdminPhotoBatchReceipts.reconcile(lastBatch.rows, heldIds);
+      // Keep retry selection ephemeral: only restore eligible visible cards on
+      // the next successful refresh, never across later filters.
+      retrySelection = new Set(summary.retryIds);
+      const counts = ['changed', 'failed', 'unattempted', 'unconfirmed'].map(
+        outcome => summary.results.filter(row => row.outcome === outcome).length
+      );
+      const heading = document.createElement('p');
+      heading.textContent = `${counts[0]} changed · ${counts[1]} failed / not confirmed · ${counts[2]} unattempted${counts[3] ? ` · ${counts[3]} response(s) awaiting confirmation` : ''}`;
+      const list = document.createElement('ul');
+      const labels = {
+        changed: lastBatch.action === 'approve' ? 'Approved' : 'Rejected',
+        failed: 'Failed / not confirmed',
+        unattempted: 'Not attempted',
+        unconfirmed: 'Decision response received; queue change not confirmed',
+      };
+      for (const row of summary.results) {
+        const item = document.createElement('li');
+        item.textContent = `${row.label} (${row.id}): ${labels[row.outcome]}`;
+        list.appendChild(item);
+      }
+      const note = document.createElement('p');
+      note.className = 'small';
+      note.textContent = summary.refreshed
+        ? `${summary.retryIds.length} still-held retry target(s). Only visible retry targets are selected.`
+        : 'Held queue could not be confirmed. Retry photos before reviewing remaining targets.';
+      batchReceipt.replaceChildren(heading, list, note);
+      if (!summary.refreshed) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'ef-cta btn btn-sm';
+        retry.textContent = 'Retry photos';
+        retry.disabled = decisionBusy;
+        retry.addEventListener('click', () => {
+          if (!decisionBusy) {
+            loadPhotos();
           }
-          showToast(`${ids.length} photo(s) approved`, 'success');
-          await loadPhotos();
-        } catch (err) {
-          console.error('Batch approve error:', err);
-          showToast('Failed to approve photos', 'error');
-        }
-      });
+        });
+        batchReceipt.appendChild(retry);
+      }
+      batchReceipt.hidden = false;
     }
 
-    if (batchRejectBtn) {
-      batchRejectBtn.addEventListener('click', async () => {
-        const ids = getSelectedIds();
-        if (ids.length === 0) {
-          showToast('No photos selected', 'warning');
-          return;
-        }
-        const confirmed = await showConfirmModal(`Reject ${ids.length} photo(s)?`);
-        if (!confirmed) {
-          return;
-        }
-        try {
-          for (const id of ids) {
-            await AdminShared.adminFetch(`/api/admin/photos/${encodeURIComponent(id)}/reject`, {
-              method: 'POST',
-              body: { rejectionReason: '' },
-            });
-          }
-          showToast(`${ids.length} photo(s) rejected`, 'success');
-          await loadPhotos();
-        } catch (err) {
-          console.error('Batch reject error:', err);
-          showToast('Failed to reject photos', 'error');
-        }
+    async function runPhotoBatch(action) {
+      const ids = [...new Set(getSelectedIds())];
+      if (decisionBusy || ids.length === 0) {
+        return;
+      }
+      const sequence = loadSequence;
+      const rows = ids.map(id => {
+        const photo = currentHeldPhoto(id);
+        return {
+          id,
+          label: photo.caption || photo.supplierName || 'Photo',
+          outcome: 'unattempted',
+        };
       });
+      setDecisionBusy(true);
+      try {
+        const verb = action === 'approve' ? 'Approve' : 'Reject';
+        if (!(await showConfirmModal(`${verb} ${ids.length} photo(s)?`))) {
+          return;
+        }
+        const currentIds = getSelectedIds();
+        if (
+          sequence !== loadSequence ||
+          ids.length !== currentIds.length ||
+          ids.some(id => !currentIds.includes(id))
+        ) {
+          showToast('Selection changed. Review the current photos before continuing.', 'warning');
+          return;
+        }
+        for (const row of rows) {
+          try {
+            const options =
+              action === 'approve'
+                ? { method: 'POST' }
+                : {
+                    method: 'POST',
+                    body: { rejectionReason: '' },
+                  };
+            const receipt = await AdminShared.adminFetch(
+              `/api/admin/photos/${encodeURIComponent(row.id)}/${action}`,
+              options
+            );
+            if (!window.AdminPhotoBatchReceipts.confirmedDecision(receipt, row.id, action)) {
+              throw new Error('Decision response was not confirmed');
+            }
+            completedResponses.add(row.id);
+            row.outcome = 'receipt';
+          } catch (error) {
+            console.error('Batch photo decision not confirmed:', error);
+            row.outcome = 'failed';
+            break;
+          }
+        }
+        lastBatch = { action, rows };
+        // Refresh even after the first failure; the original action order and
+        // stop-on-first-failure behavior remain unchanged.
+        renderBatchReceipt(null);
+        await loadPhotos();
+      } finally {
+        setDecisionBusy(false);
+      }
     }
+
+    batchApproveBtn?.addEventListener('click', () => runPhotoBatch('approve'));
+    batchRejectBtn?.addEventListener('click', () => runPhotoBatch('reject'));
 
     // ── Rendering ─────────────────────────────────────────────────────────────
     function renderPhotos() {
@@ -427,6 +540,7 @@
         <div class="photo-queue__empty">
           <div>${emptyMsg}</div>
         </div>`;
+        retrySelection.clear();
         updateBatchBar();
         return;
       }
@@ -437,6 +551,8 @@
       <p class="ap-photo-count">${countText}</p>
       ${filtered.map(photo => renderPhotoCard(photo)).join('')}`;
 
+      // Retry targets are selected only on the just-refreshed visible held queue.
+      retrySelection.clear();
       // Attach checkbox change listeners for batch bar
       queueEl.querySelectorAll('.photo-queue__checkbox').forEach(cb => {
         cb.addEventListener('change', updateBatchBar);
@@ -459,18 +575,23 @@
         ? `<span class="photo-queue__badge">${formatFileSize(photo.size)}</span>`
         : '';
 
+      const completed = completedResponses.has(photo.id);
+      const disabled = decisionBusy ? ' disabled' : '';
       const actionsHtml = !photo.held
         ? ''
-        : `
+        : completed
+          ? '<p class="small">Decision response received; still held. Review before retrying.</p>'
+          : `
       <div class="photo-queue__actions">
-        <button class="ef-cta photo-queue__btn photo-queue__btn--approve" data-photo-action="approve" data-photo-id="${safeId}" type="button">Approve</button>
-        <button class="ef-cta photo-queue__btn photo-queue__btn--reject" data-photo-action="reject" data-photo-id="${safeId}" type="button">Reject</button>
+        <button class="ef-cta photo-queue__btn photo-queue__btn--approve" data-photo-action="approve" data-photo-id="${safeId}" type="button"${disabled}>Approve</button>
+        <button class="ef-cta photo-queue__btn photo-queue__btn--reject" data-photo-action="reject" data-photo-id="${safeId}" type="button"${disabled}>Reject</button>
       </div>`;
 
-      const checkboxHtml = !photo.held
-        ? ''
-        : `
-      <input type="checkbox" class="photo-queue__checkbox" data-photo-id="${safeId}" aria-label="Select photo">`;
+      const checkboxHtml =
+        !photo.held || completed
+          ? ''
+          : `
+      <input type="checkbox" class="photo-queue__checkbox" data-photo-id="${safeId}" aria-label="Select photo"${retrySelection.has(photo.id) ? ' checked' : ''}${disabled}>`;
 
       return `
       <div class="photo-queue__item" data-photo-id="${safeId}">
