@@ -318,6 +318,7 @@ describe('admin categories', () => {
       .patch('/api/v1/admin/community/categories/cat-venues')
       .set('Cookie', cookie(users.admin))
       .send({
+        expectedUpdatedAt: null,
         name: 'Venues and spaces',
         description: 'Updated',
         rules: 'Be specific',
@@ -331,6 +332,16 @@ describe('admin categories', () => {
     expect(updated.name).toBe('Venues and spaces');
     expect(updated.visible).toBe(false);
     expect(updated.archived).toBe(true);
+  });
+
+  it('refuses a category edit without its reviewed revision and without writes', async () => {
+    const res = await request(app)
+      .patch('/api/v1/admin/community/categories/cat-venues')
+      .set('Cookie', cookie(users.admin))
+      .send({ name: 'Unreviewed edit' });
+    expect(res.status).toBe(409);
+    expect(mockDb.all('community_categories')[0].name).toBe('Venues');
+    expect(mockDb.all('community_moderation_actions')).toHaveLength(0);
   });
 
   it('404s an unknown category', async () => {

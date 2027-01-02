@@ -142,3 +142,201 @@ for (const [width, textSize] of [
     expect(state.writes).toEqual([]);
   });
 }
+
+test('confirmed senior category forms use reviewed revisions, preserve interrupted drafts and require exact audit receipts', async ({
+  page,
+}) => {
+  const revision = '2026-12-20T10:00:00.000Z';
+  const changedRevision = '2026-12-20T10:30:00.000Z';
+  const updatedAt = '2026-12-20T11:00:00.000Z';
+  const existing = {
+    id: 'fixture-category',
+    slug: 'existing',
+    name: 'Existing fixture',
+    description: 'Existing description',
+    icon: '💬',
+    order: 10,
+    visible: true,
+    archived: false,
+    rules: null,
+    updatedAt: revision,
+  };
+  let categories = [
+    existing,
+    { id: 'legacy-fixture', slug: 'legacy', name: 'Legacy fixture', order: 20, visible: true },
+  ];
+  let role = 'moderator';
+  let releaseCreate;
+  const requests = [];
+  await page.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/admin-community')
+      return route.fulfill({ path: 'public/admin-community.html', contentType: 'text/html' });
+    if (
+      scripts.includes(url.pathname) ||
+      (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
+    )
+      return route.fulfill({ path: `public${url.pathname}` });
+    if (url.pathname.endsWith('.js'))
+      return route.fulfill({ body: '', contentType: 'application/javascript' });
+    if (url.pathname.endsWith('/auth/me'))
+      return route.fulfill({ json: { user: { id: 'fixture-senior', role: 'admin' } } });
+    if (url.pathname.endsWith('/csrf-token'))
+      return route.fulfill({ json: { csrfToken: 'fixture-token' } });
+    if (url.pathname === '/api/v1/community/me')
+      return route.fulfill({ json: { authenticated: true, role } });
+    if (url.pathname === '/api/v1/admin/community/categories' && request.method() === 'GET')
+      return route.fulfill({ json: { categories } });
+    if (url.pathname === '/api/v1/admin/community/categories' && request.method() === 'POST') {
+      // No real operation: every request is handled only in this local browser fixture.
+      const body = request.postDataJSON();
+      requests.push({ method: 'POST', body });
+      expect(body).toEqual({
+        name: 'Created fixture',
+        slug: 'created-fixture',
+        description: 'Ordinary description',
+        icon: '💬',
+        order: 999,
+        visible: true,
+        rules: '',
+      });
+      const category = {
+        ...body,
+        id: 'ccat_1234567890abcdef12',
+        rules: null,
+        archived: false,
+        createdAt: revision,
+        updatedAt: revision,
+      };
+      if (requests.length === 1) {
+        await new Promise(resolve => {
+          releaseCreate = resolve;
+        });
+        return route.fulfill({ status: 201, json: { category, auditId: null } });
+      }
+      categories = [...categories, category];
+      return route.fulfill({ status: 201, json: { category, auditId: 'cmod_1234567890abcdef12' } });
+    }
+    if (
+      url.pathname === '/api/v1/admin/community/categories/fixture-category' &&
+      request.method() === 'PATCH'
+    ) {
+      const body = request.postDataJSON();
+      requests.push({ method: 'PATCH', body });
+      const editCount = requests.filter(row => row.method === 'PATCH').length;
+      expect(body).toEqual({
+        name: 'Reviewed fixture',
+        order: 15,
+        visible: false,
+        expectedUpdatedAt: editCount === 1 ? revision : changedRevision,
+      });
+      if (editCount === 1)
+        return route.fulfill({ status: 503, json: { error: 'Fixture unavailable' } });
+      const category = {
+        ...categories.find(row => row.id === existing.id),
+        name: body.name,
+        order: body.order,
+        visible: body.visible,
+        updatedAt,
+      };
+      categories = categories.map(row => (row.id === category.id ? category : row));
+      return route.fulfill({ json: { category, auditId: 'cmod_1234567890abcdef13' } });
+    }
+    if (request.method() !== 'GET') throw Error('Unexpected fixture mutation');
+    return route.fulfill({ json: { items: [] } });
+  });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(origin + '/admin-community#categories');
+  await expect(page.getByText('Existing fixture', { exact: false })).toBeVisible();
+  await expect(
+    page.getByText('Category maintenance requires senior moderator access.')
+  ).toBeVisible();
+  await expect(page.locator('[data-category-maintenance]')).toHaveCount(0);
+  role = 'senior_moderator';
+  await page.reload();
+  const createSummary = page.getByText('Create category', { exact: true }).first();
+  await expect(createSummary).toBeVisible();
+  await createSummary.focus();
+  await page.keyboard.press('Enter');
+  const createForm = page.locator('form[data-category-maintenance]:not([data-category-id])');
+  await expect(createForm).toBeVisible();
+  await expect(page.locator('form[data-category-id="legacy-fixture"]')).toHaveCount(0);
+  await createForm.getByLabel('Name', { exact: true }).fill('Created fixture');
+  await createForm.getByLabel('Address (slug)').fill('created-fixture');
+  await createForm.getByLabel('Description').fill('Ordinary description');
+  const existingCard = page.locator('.efc-discussion').filter({ hasText: 'Existing fixture' });
+  const editSummary = existingCard.getByText('Edit category', { exact: true });
+  await editSummary.focus();
+  await page.keyboard.press('Enter');
+  const editForm = page.locator('form[data-category-id="fixture-category"]');
+  await expect(editForm).toBeVisible();
+  await editForm.getByLabel('Name', { exact: true }).fill('Reviewed fixture');
+  await editForm.getByLabel('Order', { exact: true }).fill('15');
+  await editForm.getByLabel('Visible', { exact: true }).uncheck();
+  const createButton = createForm.getByRole('button', { name: 'Create category' });
+  await createButton.click();
+  await expect.poll(() => requests.length).toBe(1);
+  await expect(createButton).toBeDisabled();
+
+  // Both drafts survive a tab transition while the first operation is pending.
+  await page.getByRole('tab', { name: 'Dashboard' }).click();
+  await page.getByRole('tab', { name: 'Categories' }).click();
+  await expect(createForm.getByLabel('Name', { exact: true })).toHaveValue('Created fixture');
+  await expect(createButton).toBeDisabled();
+  await expect(editForm.getByLabel('Name', { exact: true })).toHaveValue('Reviewed fixture');
+  releaseCreate();
+  await expect(page.locator('#efc-live')).toHaveText(
+    'Category change was not confirmed. Reload and review before retrying.'
+  );
+  await expect(createForm.getByLabel('Name', { exact: true })).toHaveValue('Created fixture');
+  await expect(createButton).toBeDisabled();
+  await createForm.getByRole('button', { name: 'Refresh to review' }).click();
+  await expect(createForm.getByRole('button', { name: 'Use reviewed draft' })).toBeVisible();
+  await expect(createButton).toBeDisabled();
+  expect(requests).toHaveLength(1);
+  await createForm.getByRole('button', { name: 'Use reviewed draft' }).click();
+  await expect(createButton).toBeEnabled();
+  await createButton.click();
+  await expect(page.locator('#efc-live')).toHaveText('Category created.');
+  await expect(page.getByRole('heading', { name: /Created fixture/ })).toBeVisible();
+
+  // A confirmed create clears only its own draft, not the dirty edit.
+  await expect(editForm).toBeVisible();
+  await expect(editForm.getByLabel('Name', { exact: true })).toHaveValue('Reviewed fixture');
+  await expect(editForm.getByLabel('Order', { exact: true })).toHaveValue('15');
+  const save = editForm.getByRole('button', { name: 'Save category' });
+  await save.click();
+  await expect(page.locator('#efc-live')).toContainText('Fixture unavailable');
+  await expect(editForm.getByLabel('Name', { exact: true })).toHaveValue('Reviewed fixture');
+  await expect(save).toBeDisabled();
+
+  // New current revision: retain the draft but require explicit reviewed rebase;
+  // an untouched field changed elsewhere must not be overwritten or submitted.
+  categories = categories.map(row =>
+    row.id === existing.id
+      ? {
+          ...row,
+          name: 'Concurrent fixture',
+          description: 'New current description',
+          updatedAt: changedRevision,
+        }
+      : row
+  );
+  await editForm.getByRole('button', { name: 'Refresh to review' }).click();
+  await expect(editForm.locator('[data-category-draft-note]')).toContainText(
+    'name: Concurrent fixture'
+  );
+  await expect(save).toBeDisabled();
+  expect(requests).toHaveLength(3);
+  await editForm.getByRole('button', { name: 'Use reviewed draft' }).click();
+  await expect(editForm.getByLabel('Description')).toHaveValue('New current description');
+  await expect(editForm.getByLabel('Name', { exact: true })).toHaveValue('Reviewed fixture');
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(page.locator('#efc-live')).toHaveText('Category saved.');
+  await expect(page.getByRole('heading', { name: /Reviewed fixture/ })).toBeVisible();
+  expect(requests).toHaveLength(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
