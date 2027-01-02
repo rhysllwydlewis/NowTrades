@@ -40,7 +40,7 @@ function sameDecision(record, update) {
 async function recordReportDecision({
   db, auditLog, auditAction, id, expectedStatus, expectedUpdatedAt, changes, actor,
 }) {
-  return db.withTransaction(async () => {
+  return await db.withTransaction(async () => {
     const read = () => db.findOne('reports', { id }, strict);
     const report = await read();
     if (!report) {
