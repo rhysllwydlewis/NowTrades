@@ -1,10 +1,10 @@
 const { expect, test } = require('@playwright/test');
 
-for (const [width, density, selected] of [
-  [390, 1, [320, 320, 180, 180, 768]],
-  [390, 2, [640, 640, 360, 360, 1280]],
-  [1440, 1, [320, 320, 180, 180, 1280]],
-  [1440, 2, [640, 640, 360, 360, 1920]],
+for (const [width, density, van] of [
+  [390, 1, 640],
+  [390, 2, 1280],
+  [1440, 1, 1280],
+  [1440, 2, 1280],
 ]) {
   test(`homepage uses the right artwork at ${width}px and ${density}x`, async ({
     browser,
@@ -17,29 +17,20 @@ for (const [width, density, selected] of [
     });
     try {
       const page = await context.newPage();
-      const stems = ['roofing', 'landscaping', 'homeowner', 'tradesperson', 'recruitment-van'];
       const categories = [
-        'tiling',
-        'decorating',
-        'heating-gas',
-        'handyman',
-        'electrical',
-        'carpentry',
+        'plumbing', 'electrical', 'roofing', 'carpentry', 'decorating', 'heating-gas',
+        'landscaping', 'tiling', 'handyman', 'building', 'plastering', 'windows-doors',
       ];
-      const artwork = [...stems, ...categories];
-      const widths = [...selected, ...categories.map(() => (density === 1 ? 320 : 640))];
-      const names = new Set();
-      page.on('response', response => {
-        if (response.ok()) {
-          names.add(new URL(response.url()).pathname.split('/').at(-1));
-        }
-      });
       await page.goto('/', { waitUntil: 'load' });
-      await expect
-        .poll(() => artwork.every((stem, i) => names.has(`${stem}-home-${widths[i]}.webp`)))
-        .toBe(true);
-      for (const stem of artwork) {
-        expect(names.has(`${stem}.webp`)).toBe(false);
+      const images = page.locator('.nt-category > img, .nt-business-photo > img');
+      await expect(images).toHaveCount(categories.length + 1);
+      for (const [i, stem] of [...categories, 'join'].entries()) {
+        const image = images.nth(i);
+        await image.scrollIntoViewIfNeeded();
+        await image.evaluate(el => el.decode());
+        const expected = stem === 'join' ? van : 320 * density;
+        expect(await image.evaluate(el => new URL(el.currentSrc).pathname))
+          .toBe(`/assets/nowtrades/home/${stem}-${expected}.webp`);
       }
     } finally {
       await context.close();
@@ -87,7 +78,10 @@ for (const width of [390, 1440]) {
     await page.getByRole('link', { name: 'Listing guide' }).click();
     await expect(page).toHaveURL(/\/for-suppliers$/);
     await page.goto('/');
-    await page.getByRole('link', { name: 'Project Guides', exact: true }).click();
+    if (width <= 720) {
+      await page.getByRole('button', { name: 'For homeowners' }).click();
+    }
+    await page.locator('footer').getByRole('link', { name: 'Project Guides', exact: true }).click();
     await expect(page).toHaveURL(/\/guides$/);
     await page.goto('/');
     await page.locator('.nt-quick-search').getByRole('link', { name: 'Plumbers' }).click();
@@ -153,7 +147,7 @@ for (const width of [320, 390, 1440]) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     const badges = page.locator('.nt-categories .nt-category-icon');
-    await expect(badges).toHaveCount(9);
+    await expect(badges).toHaveCount(12);
     for (const offset of await badges.evaluateAll(elements =>
       elements.map(badge => {
         const icon = badge.querySelector('img, svg').getBoundingClientRect();
@@ -231,7 +225,7 @@ for (const width of [320, 375, 390, 412, 768, 1024, 1440]) {
               };
             }
           ),
-          lowerCtas: Array.from(document.querySelectorAll('.nt-how-photo .nt-button'), button => ({
+          lowerCtas: Array.from(document.querySelectorAll('.nt-quote-start .nt-button, .nt-business-copy a[href="/for-suppliers"]'), button => ({
             ...measureText(button),
             min: button.getBoundingClientRect().left,
             max: button.getBoundingClientRect().right,
@@ -251,7 +245,7 @@ for (const width of [320, 375, 390, 412, 768, 1024, 1440]) {
       expect(geometry.headline.oneTextLine).toBe(true);
       expect(geometry.headline.left).toBeGreaterThanOrEqual(geometry.headline.min - 1);
       expect(geometry.headline.right).toBeLessThanOrEqual(geometry.headline.max + 1);
-      expect(geometry.categories).toHaveLength(9);
+      expect(geometry.categories).toHaveLength(12);
       for (const card of geometry.categories) {
         expect(card.lines, card.text).toBe(1);
         expect(card.oneTextLine, card.text).toBe(true);
@@ -259,7 +253,7 @@ for (const width of [320, 375, 390, 412, 768, 1024, 1440]) {
         expect(card.right, card.text).toBeLessThanOrEqual(card.max - 4);
         expect(card.height, card.text).toBeGreaterThanOrEqual(44);
       }
-      expect(geometry.lowerCtas.map(cta => cta.text)).toEqual(['Find trades', 'Listing guide']);
+      expect(geometry.lowerCtas.map(cta => cta.text)).toEqual(['Request quotes →', 'Listing guide']);
       for (const cta of geometry.lowerCtas) {
         expect(cta.oneTextLine, cta.text).toBe(true);
         expect(cta.left, cta.text).toBeGreaterThanOrEqual(cta.min);
@@ -514,3 +508,35 @@ for (const motion of ['reduce', 'no-preference']) {
     await expect(page.locator('.nt-hero-controls [role="status"]')).toBeEmpty();
   });
 }
+
+test('nearby links use the closest listed towns without transmitting the visitor coordinates', async ({
+  page, context,
+}) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 50.3763, longitude: -4.1436 });
+  const calls = [];
+  await page.route('**/api/**', route => {
+    const url = new URL(route.request().url());
+    calls.push(url.href);
+    if (url.pathname.endsWith('/places')) {
+      return route.fulfill({ json: { places: [
+        { name: 'Cardiff', latitude: 51.48, longitude: -3.18, listed: true },
+        { name: 'Saltash', latitude: 50.41, longitude: -4.21, listed: false },
+        { name: 'Plymouth', latitude: 50.38, longitude: -4.14, listed: true },
+      ] } });
+    }
+    return route.fulfill({ json: { data: { results: [] }, items: [] } });
+  });
+  await page.goto('/');
+  const reject = page.locator('#cookie-consent-reject');
+  if (await reject.isVisible()) {
+    await reject.click();
+  }
+  expect(calls.some(path => path.endsWith('/places'))).toBe(false);
+  await page.locator('#nt-nearby').click();
+  await expect(page.locator('#nt-location')).toHaveValue('Plymouth');
+  await expect(page.locator('.nt-location-links a').first()).toHaveAttribute('href', '/suppliers?location=Plymouth');
+  await expect(page.locator('#featured-trades')).toBeHidden();
+  expect(calls.some(path => path.endsWith('/places'))).toBe(true);
+  expect(calls.join(' ')).not.toMatch(/50\.3763|-4\.1436/);
+});

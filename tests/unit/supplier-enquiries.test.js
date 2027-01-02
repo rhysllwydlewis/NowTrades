@@ -350,6 +350,28 @@ describe('GET /enquiries', () => {
 });
 
 describe('GET /enquiries/:id', () => {
+  it('only shows job photos to the addressed owner on the individual enquiry', async () => {
+    const store = seed();
+    store.quoteRequests[0].jobPhotos = ['fixture-image'];
+    store.quoteRequests[0].photoRecipients = [
+      { id: 'sup-1', owner: 'user-1' },
+      { id: 'sup-2', owner: 'previous-owner' },
+    ];
+    fakeDb.__reset(store);
+    const detail = await call('get', '/enquiries/qr_1');
+    expect(detail.headers['cache-control']).toContain('no-store');
+    expect(detail.body.enquiry.jobPhotos).toEqual(['fixture-image']);
+    expect(detail.body.enquiry.photoRecipients).toBeUndefined();
+    const changed = await call('get', '/enquiries/qr_1', OTHER_USER);
+    expect(changed.body.enquiry.jobPhotos).toBeUndefined();
+    for (const url of ['/enquiries', '/enquiries/export']) {
+      const response = await call('get', url);
+      expect(response.status).toBe(200);
+      expect(response.text).not.toContain('fixture-image');
+    }
+  });
+
+
   it('returns the full record with the contact details the customer submitted', async () => {
     const res = await call('get', '/enquiries/qr_1');
 

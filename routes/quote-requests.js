@@ -6,6 +6,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { prepareQuotePhotos } = require('../services/quotePhotos');
 const logger = require('../utils/logger');
 const express = require('express');
 const router = express.Router();
@@ -199,6 +200,16 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       return res.status(400).json({ success: false, error: contactError });
     }
 
+    let photos;
+    try {
+      photos = await prepareQuotePhotos(req.body.photos);
+    } catch {
+      return res.status(400).json({
+        success: false,
+        error: 'Choose up to three smaller JPEG photos or remove them and try again.',
+      });
+    }
+
     // Recheck before the write: validation and supplier resolution may have
     // taken time while a password reset or suspension revoked the account.
     if (user && !(await getCurrentUserFromCookie(req))) {
@@ -210,6 +221,10 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       sanitizedPhone,
       parsedEventDate,
     });
+    if (photos.length) {
+      quoteRequest.jobPhotos = photos;
+      quoteRequest.photoRecipients = targets.map(s => ({ id: s.id, owner: s.ownerUserId }));
+    }
     const response = quote =>
       res.json({
         success: true,
@@ -234,6 +249,8 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
             quoteRequest.budget,
             quoteRequest.notes,
             [...distinctIds].sort(),
+            // Preserve the original fingerprint for requests without photos.
+            ...(photos.length ? [req.body.photos] : []),
           ])
         )
         .digest('hex');

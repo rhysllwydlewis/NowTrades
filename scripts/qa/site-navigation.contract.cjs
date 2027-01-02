@@ -218,11 +218,19 @@ describe('NowTrades source navigation contracts', () => {
         const more = exactlyOne(desktop, 'details.ef-nav-more');
         assert.equal(more.firstElementChild?.tagName, 'SUMMARY');
         assert.equal(label(more.firstElementChild), 'More');
-        assert.deepEqual(links(desktop), SITE_OPTIONS);
-        assert.deepEqual(links(more), SITE_OPTIONS.slice(DESKTOP_DIRECT_COUNT));
+        const tradePage = ['index.html', 'home-v2.html', 'home-v3.html', 'suppliers.html'].includes(file);
+        const options = tradePage ? [['/start', 'Plan a project'], ...SITE_OPTIONS.slice(1)] : SITE_OPTIONS;
+        const direct = ['/suppliers', '/#request-quotes', '/#launch-section', '/marketplace'];
+        const ordered = tradePage ? [
+          ...direct.map(path => options.find(([href]) => href === path)),
+          ...options.filter(([href]) => !direct.includes(href)),
+        ] : options;
+        const count = tradePage ? direct.length : DESKTOP_DIRECT_COUNT;
+        assert.deepEqual(links(desktop), ordered);
+        assert.deepEqual(links(more), ordered.slice(count));
         assert.equal(
           Array.from(desktop.querySelectorAll('a[href]'))
-            .slice(0, DESKTOP_DIRECT_COUNT)
+            .slice(0, count)
             .every(anchor => !more.contains(anchor)),
           true
         );
@@ -236,7 +244,7 @@ describe('NowTrades source navigation contracts', () => {
         const drawerOptions = Array.from(mobile.querySelectorAll('a[href]'))
           .filter(anchor => !MOBILE_ACCOUNT.has(anchor.id))
           .map(anchor => [anchor.getAttribute('href'), label(anchor)]);
-        assert.deepEqual(drawerOptions, SITE_OPTIONS);
+        assert.deepEqual(drawerOptions, options);
         for (const [id, href] of MOBILE_ACCOUNT) {
           const control = exactlyOne(doc, `#${id}`);
           assert.equal(mobile.contains(control), true);

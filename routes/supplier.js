@@ -390,7 +390,8 @@ router.get('/enquiries/:id', authRequired, async (req, res) => {
     if (!supplier) {
       return;
     }
-    const enquiry = await supplierEnquiries.getEnquiry(supplier.id, req.params.id);
+    res.set('Cache-Control', 'private, no-store');
+    const enquiry = await supplierEnquiries.getEnquiry(supplier.id, req.params.id, req.user.id);
     if (!enquiry) {
       res.status(404).json({ error: 'Enquiry not found' });
       return;

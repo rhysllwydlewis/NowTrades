@@ -1,0 +1,167 @@
+.nt-home main {font-family:NTInter,Arial,sans-serif; color:#10283a}
+.nt-home main [hidden] {display:none !important}
+.nt-home main :is(section,details,#request-quotes,#nt-search,#nt-brief) {scroll-margin-top:95px}
+.nt-home main .nt-shell {width:92%;max-width:none;margin-inline:auto}
+.nt-home main .nt-section {padding:clamp(26px,3vw,62px) 0}
+.nt-home main .nt-section-head {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 clamp(15px,1.5vw,28px)}
+.nt-home main h2 {font-size:clamp(1.4rem,2.3vw,3rem);line-height:1.15;font-weight:700;letter-spacing:-.045em;margin:0}
+.nt-home main :is(.nt-section-head,.nt-answers) a {font-weight:700;color:#10283a;text-underline-offset:4px}
+.nt-home main .nt-section-head a {font-size:.92rem}
+.nt-home main :is(.nt-section-head,.nt-answers,.nt-place-row) a:hover {text-decoration:underline}
+.nt-home main .nt-button {border-radius:9px;box-shadow:none;padding:.8rem 1.2rem;background:#ffb00d;color:#061d2f;border:0;font-weight:700;line-height:1.4}
+.nt-home main .nt-button:hover {background:#ffbf3c;color:#061d2f}
+.nt-home main :is(button,a,summary):focus-visible {outline:3px solid #b45b00;outline-offset:3px}
+.nt-home .nt-hero .nt-hero-controls {gap:1px;left:4vw;bottom:1vw}
+.nt-home .nt-hero .nt-hero-controls button {background:#041b2dd9; color:white;border:1px solid #ffffff4d}
+.nt-home .nt-hero .nt-hero-controls button:first-child {border-radius:8px 0 0 8px}
+.nt-home .nt-hero .nt-hero-controls button:last-of-type {border-radius:0 8px 8px 0}
+.nt-home .nt-hero .nt-hero-controls button:is(:hover,:focus-visible) {color:#ffb00d;border-color:#ffb00d}
+.nt-home .nt-hero-controls svg {width:18px}
+.nt-home .nt-hero-guidance {padding-block:12px;background:#f3f7f9}
+.nt-home .nt-hero-guidance .nt-trust {max-width:none;gap:5px 1rem}
+.nt-home .nt-hero-guidance .nt-trust a {flex-direction:row;gap:.6rem;align-items:center;justify-content:center;font-size:clamp(.875rem,1.1vw,1.125rem);font-weight:700}
+.nt-home .nt-trust svg {color:#a45400;flex:none}
+.nt-home .nt-hero #nt-search-note {color:#445d6f;font-size:.83rem}
+.nt-home .nt-hero-copy .nt-quick-search {font-size:max(.85rem,1.06vw)}
+.nt-home .nt-hero .nt-hero-copy .nt-lead {font-size:max(.95rem,1.53vw + var(--growth))}
+@media(max-width:720px) {
+  .nt-home .nt-hero .nt-hero-controls {left:2px;bottom:3vw}
+  .nt-home .nt-hero .nt-hero-controls button:first-child {border-radius:8px 8px 0 0}
+  .nt-home .nt-hero .nt-hero-controls button:last-of-type {border-radius:0 0 8px 8px}
+  .nt-home .nt-hero .nt-hero-copy .nt-lead {font-size:max(.93rem,3.43vw + var(--growth));line-height:1.35}
+  .nt-home .nt-hero .nt-quick-search {font-size:.81rem;gap:.4rem .8rem;margin:.9rem 0}
+  .nt-home .nt-hero .nt-quick-search > span {display:none}
+  .nt-home .nt-hero-guidance .nt-trust {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 .5rem}
+  .nt-home .nt-hero-guidance .nt-trust a {justify-content:start;font-size:.81rem;gap:.35rem}
+  .nt-home .nt-trust svg {width:19px}
+  .nt-home .nt-hero #nt-search-note {font-size:.79rem}
+}
+/* Keep the search labels legible in narrow hero columns, including tablets. */
+@container (max-width: 34rem) {
+  .nt-home .nt-hero #nt-search {
+    --field-size:clamp(16px, 8.4cqw, 1rem);
+    --inset:10px;
+    --space:8px;
+    --icon:19px;
+    grid-template-columns:minmax(0,1fr);gap:0;padding:6px;border-radius:12px;
+  }
+  .nt-home #nt-search label + label::before {inset:0 8px auto;height:1px;width:auto}
+  .nt-home #nt-search label svg:last-child {width:13px}
+  .nt-home #nt-search button {font-size:1rem;border-radius:8px;gap:9px;margin-top:3px;height:44px}
+  .nt-home #nt-search button svg {width:20px}
+}
+@media(min-width:721px) and (max-width:1215px) {
+  .nt-home .nt-hero .nt-hero-grid > .nt-hero-copy:first-child {padding:28px 0 78px;transform:none}
+}
+@media(min-width:721px) {
+  .nt-home .nt-hero-grid > .nt-hero-copy:first-child {padding-bottom:max(75px,4.5vw)}
+}
+/* A low gradient serves the type. Keep the work visible above it. */
+.nt-home #trade-categories .nt-categories {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(10px,1vw,20px)}
+.nt-home #trade-categories .nt-categories .nt-category {
+  position:relative;overflow:hidden;isolation:isolate;grid-column:auto;display:flex;align-items:flex-end;
+  gap:.48rem;justify-content:flex-start;min-height:0;height:auto;aspect-ratio:2.12;
+  padding:clamp(10px,1.15vw,22px);background:#10283a;border-radius:12px;color:white;
+  border:none;box-shadow:none;text-decoration:none;
+}
+.nt-home #trade-categories .nt-category::before {content:none}
+.nt-home #trade-categories .nt-category::after {
+  content:'';display:block;position:absolute;inset:0;z-index:-1;border-radius:0;pointer-events:none;background:linear-gradient(0deg,#02182df5,rgba(4,23,38,.72) 24%,transparent 78%);width:auto;height:auto;transform:none;border:0;
+}
+.nt-home #trade-categories .nt-category > img {position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
+.nt-home #trade-categories .nt-category > span:nth-child(2) {padding:0;font-size:clamp(.94rem,1.3vw,1.45rem);font-weight:700;line-height:1.35;letter-spacing:-.025em;text-shadow:0 1px 4px #02182d}
+.nt-home #trade-categories .nt-category .nt-category-icon {display:grid;place-items:center;background:none;box-shadow:none;color:#ffc146;flex:none;border:0;padding:0;width:1.5em;height:1.5em;font-size:clamp(.94rem,1.3vw,1.45rem);backdrop-filter:none}
+.nt-home #trade-categories .nt-category .nt-category-icon svg {width:90%;height:90%;color:inherit;stroke:currentColor}
+@container trade-section (max-width:58rem) {
+ .nt-home #trade-categories .nt-categories {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container trade-section (max-width:40rem) {
+ .nt-home #trade-categories .nt-categories {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .nt-home #trade-categories .nt-categories .nt-category {padding:9px;aspect-ratio:1.72;gap:5px;border-radius:9px}
+ .nt-home #trade-categories .nt-category > span:nth-child(2) {font-size:clamp(.81rem,3.45vw,1rem)}
+ .nt-home #trade-categories .nt-category .nt-category-icon {font-size:.78rem}
+}
+@container trade-section (max-width:22rem) {
+ .nt-home #trade-categories .nt-categories .nt-category {padding:6px;gap:3px}
+ .nt-home #trade-categories .nt-category > span:nth-child(2) {font-size:.75rem;letter-spacing:-.04em}
+ .nt-home #trade-categories .nt-category .nt-category-icon {font-size:.69rem}
+}
+@container trade-section (max-width:17rem) {
+ .nt-home #trade-categories .nt-categories {grid-template-columns:minmax(0,1fr)}
+ .nt-home #trade-categories .nt-categories .nt-category {min-height:6rem;flex-wrap:wrap;aspect-ratio:auto}
+}
+.nt-home main #trade-locations {padding:0 0 clamp(20px,2.5vw,40px)}
+.nt-place-row,.nt-home .nt-place-row .nt-location-links {display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1.3rem;margin:0}
+.nt-home .nt-place-row :is(button,a) {display:inline-flex;align-items:center;gap:6px;font-size:.94rem;min-height:44px;padding:0;color:#143650;background:none;border:0;border-radius:0;text-decoration:none;font-weight:600}
+.nt-place-row svg {width:20px}
+.nt-home .nt-place-row > a {margin-left:auto}
+.nt-home .nt-place-row .nt-location-links a {font-weight:400}
+#nt-place-feedback:empty {display:none}
+.nt-explain {background:#f2f6f8;padding:clamp(28px,3vw,68px) 0}
+.nt-steps {display:grid;grid-template-columns:repeat(3,1fr);gap:3vw;padding:0;margin:2rem 0;list-style:none}
+.nt-steps li {display:flex;gap:1rem;min-width:0}
+.nt-steps svg {height:44px;width:44px;color:#a95b00;stroke-width:1.35;flex:none}
+.nt-home main .nt-steps h3 {font-size:clamp(1rem,1.3vw,1.45rem);margin:0;letter-spacing:-.025em;color:#10283a}
+.nt-steps p,.nt-answers p {font-size:1rem;line-height:1.5;color:#405970;margin:.5rem 0 0}
+.nt-quote-start {text-align:center}
+#request-quotes:not(:target), .nt-explain:has(#request-quotes:target) .nt-quote-start {display:none}
+#nt-brief {max-width:760px;padding:clamp(16px,2.8vw,42px);margin:1rem auto 0;border:1px solid #d3dee4;border-radius:16px;background:white}
+#nt-brief fieldset {min-width:0;border:0;margin:0;padding:0;display:grid;gap:.9rem}
+#nt-brief legend {margin-bottom:1rem;color:#526779;font-size:1rem;font-weight:600}
+#nt-brief h3 {margin:0;font-size:1.4rem}
+#nt-brief label {display:grid;gap:5px;font-weight:600;min-width:0;margin:0;color:#10283a}
+#nt-brief :is(input:not([type=checkbox]),select,textarea) {box-sizing:border-box;min-width:0;width:100%;max-width:100%;font:400 1rem/1.4 NTInter,Arial,sans-serif;padding:11px;border:1px solid #8396a6;border-radius:7px;background:#fff;color:#10283a;min-height:46px}
+#nt-brief input[type=file] {font-size:.88rem}
+.brief-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.brief-title,.brief-actions,#nt-recipients > div {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.brief-title {margin-bottom:.5rem}
+#nt-brief p {font-size:.94rem;line-height:1.5;color:#354f63;margin:0;overflow-wrap:anywhere}
+#nt-brief-status:not(:empty) {padding:1rem 0}
+#nt-brief button:not(.nt-button),#nt-brief a {color:#144364;background:none;border:0;text-decoration:underline;text-underline-offset:3px;padding:8px 0;min-height:44px}
+#nt-recipients > div {border-top:1px solid #d3dee4;padding:6px 0}
+#nt-recipients label {display:flex;align-items:center;gap:12px;min-height:44px;overflow-wrap:anywhere}
+#nt-recipients input {width:20px;height:20px;flex:none}
+.nt-home .nt-featured,.nt-feedback {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem}
+.nt-home #nt-reviews h2 {margin-top:2rem}
+.nt-feedback blockquote {border-left:3px solid #ffb00d;margin:1rem 0 0;padding:.5rem 1rem;overflow-wrap:anywhere}
+.nt-feedback blockquote p {margin:0 0 10px;line-height:1.6}
+.nt-home .nt-business {display:grid;grid-template-columns:50% 50%;background:#041b2d;position:relative;isolation:isolate;color:white;overflow:hidden}
+.nt-business-photo {background:#ffb00d;position:relative;clip-path:polygon(0 0,100% 0,78% 100%,0 100%)}
+.nt-business-photo img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 24%;clip-path:polygon(0 0,98.5% 0,76.5% 100%,0 100%)}
+.nt-business-copy {padding:clamp(36px,4vw,96px) 6vw 4vw 1vw;align-self:center}
+.nt-home main .nt-business h2 {font-size:clamp(2rem,3.4vw,5rem);color:white}
+.nt-business-copy em {color:#ffb00d}
+.nt-business-copy p {max-width:40ch;font-size:clamp(1rem,1.35vw,1.55rem);line-height:1.45;margin:1rem 0 1.5rem;color:white}
+.nt-business-copy div {display:flex;gap:1.4rem;align-items:center;flex-wrap:wrap}
+.nt-business-copy div a:not(.nt-button) {color:white;font-weight:700;line-height:1.4}
+.nt-answers {display:grid;grid-template-columns:1fr 2fr;gap:4vw}
+.nt-home main .nt-answers h2 {margin-bottom:1rem}
+.nt-answers details {border-bottom:1px solid #d9e1e6;padding:0 0 .45rem}
+.nt-answers summary {display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;min-height:48px;font-weight:700;padding:.7rem 0}
+.nt-answers summary::after {content:'+';font-size:1.4rem}
+.nt-answers details[open] summary::after {content:'−'}
+.nt-answers p {margin:0 1.5rem .75rem 0}
+@media(max-width:720px) {
+ .nt-home main .nt-shell {width:95%}
+ .nt-home main .nt-section-head a {font-size:.83rem}
+ .nt-home main .nt-section-head h2 {font-size:1.34rem}
+ .nt-home .nt-place-row {gap:0 10px}
+ .nt-home .nt-place-row .nt-location-links {order:3;gap:0 16px}
+ .nt-home .nt-place-row a,.nt-home .nt-place-row button {font-size:.9rem}
+ .nt-home .nt-steps,.nt-home .nt-answers,.nt-home .brief-grid {grid-template-columns:1fr;gap:1.35rem}
+ .nt-home .nt-steps {margin:1.3rem 0}
+ .nt-home .nt-steps svg {width:32px;height:32px}
+ .nt-home .nt-steps p {font-size:.93rem;margin:.25rem 0 0}
+ .nt-home .nt-business {grid-template-columns:1fr}
+ .nt-business-copy {grid-row:1;padding:28px 5% 20px}
+ .nt-business-photo {width:95%;height:52vw}
+ .nt-business-photo img {object-position:50% 17%}
+ .nt-home .nt-answers summary {font-size:.94rem}
+}
+@media(prefers-reduced-motion:no-preference) {
+ #trade-categories .nt-category > img {transition:transform 550ms ease}
+ #trade-categories .nt-category:hover > img {transform:scale(1.06)}
+ .nt-steps .nt-motion-in path {stroke-dasharray:130;animation:nt-draw-step 1200ms ease-out backwards}
+ .nt-business-copy.nt-motion-in {animation:nt-reveal-enter 520ms ease-out backwards}
+}
+@keyframes nt-draw-step {from {stroke-dashoffset:130}to {stroke-dashoffset:0}}
