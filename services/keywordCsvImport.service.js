@@ -18,7 +18,6 @@ const {
   COLLECTIONS,
   KEYWORD_SOURCES,
   INGESTION_SOURCES,
-  INGESTION_STATUS,
   normaliseKeyword,
 } = require('../models/SeoInsights');
 
@@ -174,26 +173,28 @@ async function importCsv({ csvText, importedBy }) {
   const rows = parseKeywordPlannerCsv(csvText);
 
   const importedAt = new Date().toISOString();
-  let written = 0;
-  for (const row of rows) {
-    const docId = `${KEYWORD_SOURCES.csvImport}:${row.keyword}`;
-    await seoDataStore.upsertById(COLLECTIONS.seoKeywordIdeas, docId, {
-      keyword: row.keyword,
-      avgMonthlySearches: row.avgMonthlySearches,
-      volumeIsBucketed: row.volumeIsBucketed,
-      competition: row.competition,
-      source: KEYWORD_SOURCES.csvImport,
-      importedAt,
-      importedBy: importedBy || 'admin',
-    });
-    written += 1;
-  }
-
-  await seoDataStore.recordIngestionStatus(INGESTION_SOURCES.keywordCsv, INGESTION_STATUS.success, {
-    lastError: null,
-    rowsWritten: written,
-    triggeredBy: importedBy,
-  });
+  const written = await seoDataStore.persistIngestionBatch(
+    INGESTION_SOURCES.keywordCsv,
+    COLLECTIONS.seoKeywordIdeas,
+    { triggeredBy: importedBy },
+    async () => {
+      const seen = new Set();
+      for (const row of rows) {
+        const docId = `${KEYWORD_SOURCES.csvImport}:${row.keyword}`;
+        await seoDataStore.upsertById(COLLECTIONS.seoKeywordIdeas, docId, {
+          keyword: row.keyword,
+          avgMonthlySearches: row.avgMonthlySearches,
+          volumeIsBucketed: row.volumeIsBucketed,
+          competition: row.competition,
+          source: KEYWORD_SOURCES.csvImport,
+          importedAt,
+          importedBy: importedBy || 'admin',
+        });
+        seen.add(docId);
+      }
+      return seen.size;
+    }
+  );
 
   logger.info(`SEO: imported ${written} keyword rows from CSV (by ${importedBy || 'admin'})`);
   return { rowsParsed: rows.length, rowsWritten: written };

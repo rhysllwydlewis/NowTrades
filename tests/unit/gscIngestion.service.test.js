@@ -8,6 +8,7 @@
 
 jest.mock('../../db-unified', () => ({
   deleteMany: jest.fn(),
+  find: jest.fn(),
 }));
 
 jest.mock('../../services/googleSearchConsole.service', () => ({
@@ -18,6 +19,7 @@ jest.mock('../../services/googleSearchConsole.service', () => ({
 jest.mock('../../services/seoDataStore', () => ({
   upsertById: jest.fn(),
   recordIngestionStatus: jest.fn(),
+  persistIngestionBatch: jest.fn(),
 }));
 
 const dbUnified = require('../../db-unified');
@@ -29,6 +31,19 @@ const { COLLECTIONS, INGESTION_SOURCES, INGESTION_STATUS } = require('../../mode
 describe('gscIngestion.service.runIngestion', () => {
   beforeEach(() => {
     process.env.GOOGLE_SEARCH_CONSOLE_PROPERTY = 'sc-domain:event-flow.co.uk';
+    seoDataStore.persistIngestionBatch.mockImplementation(
+      async (source, _collection, metadata, work) => {
+        const written = await work();
+        await seoDataStore.recordIngestionStatus(source, INGESTION_STATUS.success, {
+          ...metadata,
+          rowsWritten: written,
+        });
+        return written;
+      }
+    );
+    dbUnified.find.mockImplementation(async () =>
+      seoDataStore.upsertById.mock.calls.map(([, id, fields]) => ({ id, ...fields }))
+    );
   });
 
   afterEach(() => jest.clearAllMocks());
@@ -73,11 +88,15 @@ describe('gscIngestion.service.runIngestion', () => {
       endDate: '2026-01-31',
     });
 
-    expect(dbUnified.deleteMany).toHaveBeenCalledWith(COLLECTIONS.seoQuerySnapshots, {
-      property: 'sc-domain:event-flow.co.uk',
-      periodStart: '2026-01-01',
-      periodEnd: '2026-01-31',
-    });
+    expect(dbUnified.deleteMany).toHaveBeenCalledWith(
+      COLLECTIONS.seoQuerySnapshots,
+      {
+        property: 'sc-domain:event-flow.co.uk',
+        periodStart: '2026-01-01',
+        periodEnd: '2026-01-31',
+      },
+      { throwOnError: true }
+    );
     // The delete must happen before any row for the new batch is written.
     const deleteOrder = dbUnified.deleteMany.mock.invocationCallOrder[0];
     const upsertOrder = seoDataStore.upsertById.mock.invocationCallOrder[0];

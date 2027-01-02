@@ -14,6 +14,7 @@ jest.mock('../../services/seoDataStore', () => ({
   listNoiseKeywords: jest.fn(async () => []),
   getSettings: jest.fn(async () => ({ id: 'default', valuePerClick: null })),
   getAllIngestionStatus: jest.fn(async () => []),
+  getIngestionStatus: jest.fn(async () => null),
 }));
 
 const dbUnified = require('../../db-unified');
@@ -284,6 +285,15 @@ describe('seoInsights.service — content gaps', () => {
       return []; // no seo_query_snapshots at all
     });
 
+    seoDataStore.getIngestionStatus.mockResolvedValueOnce({
+      status: 'success',
+      lastRunAt: '2026-02-01T00:00:00Z',
+      property,
+      rowsWritten: 0,
+      lastSuccessVerified: true,
+      periodStart: '2026-01-01',
+      periodEnd: '2026-01-31',
+    });
     const { rows } = await seoInsights.getContentGapReport({ property });
 
     expect(rows).toHaveLength(1);
@@ -336,6 +346,15 @@ describe('seoInsights.service — content gaps', () => {
       return [];
     });
 
+    seoDataStore.getIngestionStatus.mockResolvedValueOnce({
+      status: 'success',
+      lastRunAt: '2026-02-01T00:00:00Z',
+      property,
+      rowsWritten: 0,
+      lastSuccessVerified: true,
+      periodStart: '2026-01-01',
+      periodEnd: '2026-01-31',
+    });
     const { rows } = await seoInsights.getContentGapReport({ property, minVolume: 50 });
     expect(rows).toHaveLength(1);
     expect(rows[0].avgMonthlySearches).toBe(900);
@@ -409,5 +428,82 @@ describe('seoInsights.service — getOverview', () => {
     expect(overview.totalImpressions).toBe(100);
     expect(overview.totalClicks).toBe(10);
     expect(seoDataStore.getAllIngestionStatus).toHaveBeenCalled();
+  });
+});
+
+describe('confirmed SEO period evidence', () => {
+  const property = 'sc-domain:fixture.test';
+  afterEach(() => jest.clearAllMocks());
+
+  it('does not invent zero counts, uplift or content gaps when Search Console has never supplied a period', async () => {
+    dbUnified.find.mockImplementation(async collection =>
+      collection === COLLECTIONS.seoKeywordIdeas
+        ? [{ keyword: 'fixture trade', avgMonthlySearches: 100 }]
+        : []
+    );
+    const data = await seoInsights.getOverview({ property });
+    expect(data.totalImpressions).toBeNull();
+    expect(data.totalNonBrandedQueries).toBeNull();
+    expect(data.contentGapCount).toBeNull();
+    expect(await seoInsights.getContentGapReport({ property })).toEqual({
+      rows: [],
+      dataAvailable: false,
+    });
+    const estimate = await seoInsights.getFinancialEstimate({ property });
+    expect(estimate.estimatedMonthlyValue).toBeNull();
+    expect(estimate.totalUpliftClicks).toBeNull();
+  });
+
+  it('uses the newer successful empty receipt rather than presenting an older nonempty snapshot', async () => {
+    dbUnified.find.mockImplementation(async (collection, filter) => {
+      if (collection === COLLECTIONS.seoKeywordIdeas) return [];
+      if (filter?.periodStart === '2026-12-01') return [];
+      return [
+        {
+          property,
+          query: 'old fixture',
+          periodStart: '2026-11-01',
+          periodEnd: '2026-11-30',
+          pulledAt: '2026-12-01T01:00:00Z',
+          impressions: 100,
+        },
+      ];
+    });
+    const receipt = {
+      status: 'success',
+      lastRunAt: '2026-12-31T10:00:00Z',
+      property,
+      rowsWritten: 0,
+      lastSuccessVerified: true,
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-29',
+    };
+    seoDataStore.getIngestionStatus.mockResolvedValue(receipt);
+    const data = await seoInsights.getOverview({ property });
+    expect(data.periodStart).toBe(receipt.periodStart);
+    expect(data.totalImpressions).toBe(0);
+    expect(data.totalNonBrandedQueries).toBe(0);
+    seoDataStore.getIngestionStatus.mockResolvedValue(null);
+  });
+
+  it('does not invent an empty period from a legacy unverified stored zero receipt', async () => {
+    dbUnified.find.mockResolvedValue([]);
+    seoDataStore.getIngestionStatus.mockResolvedValue({
+      status: 'success',
+      lastRunAt: '2026-12-31T10:00:00Z',
+      property,
+      rowsWritten: 0,
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-29',
+    });
+    const data = await seoInsights.getOverview({ property });
+    expect(data.totalImpressions).toBeNull();
+    expect(data.totalNonBrandedQueries).toBeNull();
+    seoDataStore.getIngestionStatus.mockResolvedValue(null);
+  });
+
+  it('propagates an unavailable snapshot source instead of turning it into zero', async () => {
+    dbUnified.find.mockRejectedValueOnce(new Error('Fixture unavailable'));
+    await expect(seoInsights.getQueryTable({ property })).rejects.toThrow('Fixture unavailable');
   });
 });
