@@ -159,3 +159,131 @@ test('trade review history reaches reviews 11 and 25 with accurate publication l
   await expect(status).toHaveText('Page 2 of 3 · 25 total');
   expect(writes).toEqual([]);
 });
+
+test('trade detail reads only active evidence panels, coalesces repeated activation and retries current failures', async ({
+  page,
+}) => {
+  const reads = { packages: 0, photos: 0, reviews: 0 };
+  const writes = [];
+  let headerUnavailable = false;
+  let releaseServices;
+  const servicesPending = new Promise(resolve => {
+    releaseServices = resolve;
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() !== 'GET') {
+      writes.push(url.pathname);
+      return route.abort();
+    }
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/admin-supplier-detail')
+      return route.fulfill({ path: 'public/admin-supplier-detail.html', contentType: 'text/html' });
+    if (
+      scripts.includes(url.pathname) ||
+      (url.pathname.startsWith('/assets/css/') && url.pathname.endsWith('.css'))
+    )
+      return route.fulfill({ path: `public${url.pathname}` });
+    if (url.pathname.endsWith('.js'))
+      return route.fulfill({ body: '', contentType: 'application/javascript' });
+    if (url.pathname === '/api/admin/suppliers/' + id) {
+      return headerUnavailable
+        ? route.fulfill({ status: 503, json: { error: 'Fixture unavailable' } })
+        : route.fulfill({ json: { supplier: { id, name: 'Confirmed fixture trade' } } });
+    }
+    if (url.pathname === '/api/admin/packages') {
+      expect(url.searchParams.get('supplierId')).toBe(id);
+      reads.packages++;
+      await servicesPending;
+      return route.fulfill({ json: { items: [{ id: 'service-fixture', title: 'Fixture service', approved: true }] } });
+    }
+    if (url.pathname === '/api/admin/photos') {
+      expect(url.searchParams.get('supplierId')).toBe(id);
+      reads.photos++;
+      if (reads.photos === 1) return route.fulfill({ status: 503, json: { error: 'Fixture unavailable' } });
+      return route.fulfill({ json: { photos: [] } });
+    }
+    if (url.pathname === '/api/admin/reviews') {
+      expect(url.searchParams.get('supplierId')).toBe(id);
+      expect(url.searchParams.get('page')).toBe('1');
+      expect(url.searchParams.get('perPage')).toBe('10');
+      reads.reviews++;
+      return route.fulfill({
+        json: {
+          reviews: [{
+            id: 'review-fixture',
+            userName: `Fixture reviewer ${reads.reviews}`,
+            rating: 4,
+            moderationState: 'approved',
+            approved: true,
+            createdAt: '2027-01-01T00:00:00Z',
+          }],
+          pagination: { page: 1, total: 1, totalPages: 1, hasPrev: false, hasNext: false },
+        },
+      });
+    }
+    return route.fulfill({ json: { items: [], photos: [], reviews: [] } });
+  });
+
+  const go = () => page.goto(origin + '/admin-supplier-detail?id=' + id);
+  const tab = name => page.locator(`[data-tab="${name}"]`);
+  const packageList = page.locator('#packageList');
+  const gallery = page.locator('#photoGallery');
+  const reviews = page.locator('#reviewsList');
+  await go();
+  await expect(page.locator('#supplierName')).toHaveText('Confirmed fixture trade');
+  expect(reads).toEqual({ packages: 0, photos: 0, reviews: 0 });
+  await tab('analytics').click();
+  expect(reads).toEqual({ packages: 0, photos: 0, reviews: 0 });
+
+  await tab('packages').click();
+  await expect.poll(() => reads.packages).toBe(1);
+  await expect(packageList).toHaveText('Loading services…');
+  await tab('overview').click();
+  await tab('packages').click();
+  releaseServices();
+  await expect(packageList).toContainText('Fixture service');
+  expect(reads).toEqual({ packages: 1, photos: 0, reviews: 0 });
+  await tab('overview').click();
+  await tab('packages').click();
+  await expect(packageList).toContainText('Fixture service');
+  expect(reads.packages).toBe(1);
+
+  await tab('photos').click();
+  await expect(gallery).toContainText('Failed to load photos');
+  expect(reads.photos).toBe(1);
+  await tab('overview').click();
+  await tab('photos').click();
+  await expect(gallery).toContainText('No photos yet');
+  expect(reads.photos).toBe(2);
+  await tab('overview').click();
+  await tab('photos').click();
+  expect(reads.photos).toBe(2);
+
+  await tab('reviews').click();
+  await expect(reviews).toContainText('Fixture reviewer 1');
+  await expect(reviews).toContainText('Published');
+  await tab('overview').click();
+  await tab('reviews').click();
+  expect(reads.reviews).toBe(1);
+  await page.locator('#reviewsRefresh').click();
+  await expect(reviews).toContainText('Fixture reviewer 2');
+  expect(reads).toEqual({ packages: 1, photos: 2, reviews: 2 });
+
+  // A failed new header cannot trigger evidence reads from an unconfirmed trade.
+  headerUnavailable = true;
+  await go();
+  await expect(page.locator('#supplierName')).toHaveText('Trade details unavailable');
+  await tab('reviews').click();
+  await expect(reviews).toHaveText('Trade details unavailable.');
+  await expect(page.locator('#reviewsRefresh')).toBeDisabled();
+  expect(reads).toEqual({ packages: 1, photos: 2, reviews: 2 });
+  headerUnavailable = false;
+  await page.locator('#retryLoadSupplierBtn').click();
+  await expect(reviews).toContainText('Fixture reviewer 3');
+  await expect(page.locator('#reviewsRefresh')).toBeEnabled();
+  expect(reads).toEqual({ packages: 1, photos: 2, reviews: 3 });
+  expect(writes).toEqual([]);
+});
