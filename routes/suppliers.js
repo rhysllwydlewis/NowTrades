@@ -137,8 +137,13 @@ function normalisePackageSlug(value) {
     .replace(/^-+|-+$/g, '');
 }
 
-function getPackageLookupValues(pkg) {
-  return [pkg.id, pkg.packageId, pkg.slug, pkg.title && normalisePackageSlug(pkg.title)]
+function getPackageLookupValues(pkg, includeTitle = true) {
+  return [
+    pkg.id,
+    pkg.packageId,
+    pkg.slug,
+    includeTitle && pkg.title && normalisePackageSlug(pkg.title),
+  ]
     .filter(Boolean)
     .map(value => String(value));
 }
@@ -1047,14 +1052,14 @@ router.get('/packages/:slug', async (req, res) => {
       );
       // An exact stable ID (including a nonpublic record) always wins over a colliding title/slug.
       const exact = packages.find(service => service?.id === param);
+      const matches = (service, includeTitle = true) =>
+        getPackageLookupValues(service, includeTitle).some(
+          value => value === param || normalisePackageSlug(value) === normalisedParam
+        );
       pkg = exact
         ? eligible.find(service => service.id === param)
-        : eligible.find(service => {
-            const lookups = getPackageLookupValues(service);
-            return lookups.some(
-              value => value === param || normalisePackageSlug(value) === normalisedParam
-            );
-          });
+        : eligible.find(service => matches(service, false)) ||
+          eligible.find(service => matches(service));
       supplierRaw = pkg && supplierById.get(pkg.supplierId);
       if (!pkg || !supplierRaw) {
         return res.status(404).json({ error: 'Service not found' });

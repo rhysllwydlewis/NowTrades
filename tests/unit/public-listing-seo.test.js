@@ -160,3 +160,21 @@ describe('public listing SEO service', () => {
     expect(html).not.toContain('<title>Generic</title>');
   });
 });
+
+test('permanent service permalink takes precedence over another service title alias', () => {
+  const suppliers = publicSupplierIds([supplier], [{ id: 'user-1' }]);
+  const stable = {
+    ...pkg,
+    id: 'existing-permalink',
+    slug: 'boiler-service-fixture-b',
+    title: 'Boiler service',
+  };
+  const alias = {
+    ...pkg,
+    id: 'other-record',
+    slug: 'boiler-service-fixture-a',
+    title: 'Boiler service fixture b',
+  };
+  expect(resolvePublicPackage([alias, stable], stable.slug, suppliers)).toBe(stable);
+  expect(resolvePublicPackage([alias, stable], alias.slug, suppliers)).toBe(alias);
+});

@@ -461,7 +461,23 @@ describe('links from other pages land on the right thing', () => {
     expect(page).toMatch(
       /Promise\.all\(\[loadPackages\(\), loadSuppliers\(\)\]\)\.then\(applyDeepLink\)/
     );
-    expect(page).toContain('pkg.supplierId === supplierFilterId');
+    expect(page).toContain(
+      'filtered = filtered.filter(pkg => serviceOwnerId(pkg) === supplierFilterId)'
+    );
+    const helper = page.match(/function serviceOwnerId\(pkg\)\s*\{[^{}]+\}/)?.[0];
+    expect(helper).toBeDefined();
+    const serviceOwnerId = new (require('node:vm').Script)(`(${helper})`).runInNewContext();
+    const rows = [
+      { id: 'canonical', supplierId: 'trade', supplier_id: 'old-trade' },
+      { id: 'legacy', supplier_id: 'trade' },
+      { id: 'stale-alias', supplierId: 'different-trade', supplier_id: 'trade' },
+      { id: 'missing' },
+    ];
+    expect(rows.map(serviceOwnerId)).toEqual(['trade', 'trade', 'different-trade', '']);
+    expect(rows.filter(pkg => serviceOwnerId(pkg) === 'trade').map(pkg => pkg.id)).toEqual([
+      'canonical',
+      'legacy',
+    ]);
     expect(read('public/admin-packages.html')).toContain('id="supplierFilterNote"');
   });
 

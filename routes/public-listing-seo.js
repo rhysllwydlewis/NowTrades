@@ -187,9 +187,15 @@ function createPublicListingSeoRouter(options = {}) {
     }
     const listings = await readListings();
     const matches = packageLookupMatcher(lookup);
+    const stable = packageLookupMatcher(lookup, { includeTitle: false });
+    // A service title can duplicate another service's permanent slug. Resolve
+    // the stable identity before considering a convenience title alias.
+    const candidates = listings.packages
+      .filter(matches)
+      .sort((first, second) => Number(stable(second)) - Number(stable(first)));
     // A cached record deleted since indexing cannot be served; a private
     // candidate with a matching title must not mask another public trade.
-    for (const candidate of listings.packages.filter(matches)) {
+    for (const candidate of candidates) {
       const pkg = await dbUnified.findOne('packages', { id: candidate.id }, strict);
       if (pkg?.id === candidate.id && matches(pkg)) {
         const live = await currentPackageRecord(pkg);

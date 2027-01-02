@@ -273,3 +273,43 @@ describe('public package and event SEO routes', () => {
     }
   }, 60000);
 });
+
+test('a renamed service title cannot shadow another permanent canonical service URL', async () => {
+  const first = {
+    ...pkg,
+    id: 'fixture-a',
+    slug: 'boiler-service-fixture-a',
+    title: 'Boiler service fixture b',
+  };
+  const second = {
+    ...pkg,
+    id: 'fixture-b',
+    slug: 'boiler-service-fixture-b',
+    title: 'Boiler service',
+  };
+  const { app, dbUnified } = createApp({ packages: [first, second] });
+  const legacy = await request(app).get(`/package?slug=${second.slug}`).expect(301);
+  expect(legacy.headers.location).toBe(`/package/${second.slug}`);
+  const live = await request(app).get(`/package/${second.slug}`).expect(200);
+  expect(live.text).not.toContain(first.title);
+  const historic = await request(app).get(`/package/${first.slug}`).expect(200);
+  expect(historic.text).toContain(first.title);
+
+  // The separately fetched service detail must resolve to the same public record.
+  const suppliersRouter = require('../../routes/suppliers');
+  suppliersRouter.initializeDependencies({
+    dbUnified,
+    authRequired: (_req, _res, next) => next(),
+    roleRequired: () => (_req, _res, next) => next(),
+    supplierAnalytics: {},
+    getUserFromCookie: () => null,
+    supplierIsProActive: jest.fn().mockResolvedValue(false),
+    logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
+  });
+  const api = express().use('/api', suppliersRouter);
+  for (const service of [first, second]) {
+    const response = await request(api).get(`/api/packages/${service.slug}`).expect(200);
+    expect(response.body.package.id).toBe(service.id);
+    expect(response.body.package.title).toBe(service.title);
+  }
+});

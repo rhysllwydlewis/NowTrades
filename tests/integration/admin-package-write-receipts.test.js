@@ -346,3 +346,56 @@ test('service upload policy is the server-derived supplier image contract', asyn
   const expected = require('../../utils/uploadValidation').getSupplierImageUploadPolicy();
   expect(response.body.policy).toEqual(expected);
 });
+
+test('ordinary service presentation field validation rejects before persistence or audit', async () => {
+  const previous = structuredClone(row('pkg-fixture-1'));
+  const response = await request(app).put('/api/admin/packages/pkg-fixture-1').send({ featured: 'yes' });
+  expect(response.status).toBe(400);
+  expect(response.body).toMatchObject({ error: 'featured must be a boolean', code: 'FIELD_INVALID' });
+  expect(db.updateOne).not.toHaveBeenCalled();
+  expect(row(previous.id)).toEqual(previous);
+  expect(audits()).toHaveLength(0);
+  expect(invalidatePackageCaches).not.toHaveBeenCalled();
+});
+
+test('price and deliberate title edits preserve each published service permalink', async () => {
+  const first = row('pkg-fixture-1');
+  const second = row('pkg-fixture-2');
+  first.title = second.title = 'Boiler service';
+  first.slug = 'boiler-service-fixture-a';
+  second.slug = 'boiler-service-fixture-b';
+  second.supplierId = 'other-trade';
+  for (const service of [first, second]) {
+    const result = await edit(service.id, 'Boiler service');
+    expect(result.status).toBe(200);
+    expect(result.body.package.slug).toBe(service.slug);
+  }
+  const renamed = await edit(first.id, 'Boiler service fixture b');
+  expect(renamed.status).toBe(200);
+  expect(renamed.body.package.slug).toBe('boiler-service-fixture-a');
+  expect(row(second.id).slug).toBe('boiler-service-fixture-b');
+  expect(audits().every(audit => !audit.details?.changes?.slug)).toBe(true);
+});
+
+test('admin filtering and edits agree on stored legacy ownership without rewriting it', async () => {
+  const legacy = row('pkg-fixture-2');
+  delete legacy.supplierId;
+  legacy.supplier_id = 'supplier-fixture';
+  const list = await request(app).get('/api/admin/packages?supplierId=supplier-fixture');
+  expect(list.status).toBe(200);
+  expect(list.body.items.map(item => item.id)).toEqual(
+    expect.arrayContaining(['pkg-fixture-1', 'pkg-fixture-2'])
+  );
+  const updated = await request(app).put('/api/admin/packages/pkg-fixture-2').send({
+    supplierId: 'supplier-fixture',
+    title: legacy.title,
+    price_display: '£175',
+  });
+  expect(updated.status).toBe(200);
+  expect(updated.body.package.supplier_id).toBe('supplier-fixture');
+  expect(updated.body.package).not.toHaveProperty('supplierId');
+  // Canonical ownership takes precedence over an outdated historical alias.
+  row('pkg-fixture-1').supplier_id = 'unrelated-trade';
+  const unrelated = await request(app).get('/api/admin/packages?supplierId=unrelated-trade');
+  expect(unrelated.body.items).toEqual([]);
+});
