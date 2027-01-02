@@ -418,6 +418,57 @@ function recordAmountCurrency(payment, amount, totals, currencies) {
   return !supplied || own === currency ? currency : null;
 }
 
+// Initialise only the summary for this view; no values are inferred from unavailable evidence.
+function createPaymentSummary(items, thisMonth, confirmedGBP, knownAmounts) {
+  return {
+    revenueBasis: {
+      source: 'local_ledger',
+      calendarMonthUtc: thisMonth,
+      currency: confirmedGBP ? 'gbp' : null,
+      status: confirmedGBP
+        ? 'confirmed'
+        : knownAmounts
+          ? 'currency_unconfirmed'
+          : 'amount_unconfirmed',
+    },
+    totalRevenue: confirmedGBP ? 0 : null,
+    monthRevenue: confirmedGBP ? 0 : null,
+    refundedTotal: confirmedGBP ? 0 : null,
+    undatedRefundTotal: confirmedGBP ? 0 : null,
+    undatedIncomeTotal: confirmedGBP ? 0 : null,
+    totalTransactions: items.length,
+    paidCount: items.filter(item => item.statusGroup === GROUPS.PAID).length,
+    pendingCount: items.filter(item => item.statusGroup === GROUPS.PENDING).length,
+    revenueByMonth: {},
+    activeSubscriptions: 0,
+    planDistribution: {},
+  };
+}
+
+// Accumulate the existing cash movements into this view's own local summary.
+function accumulateRecordedMovements(summary, movements, now, thisMonth) {
+  for (const movement of movements) {
+    const { pounds } = movement;
+    const date = movement.date && movement.date <= now ? movement.date : null;
+    summary.totalRevenue += pounds;
+    if (pounds < 0) {
+      summary.refundedTotal -= pounds;
+      if (!date) {
+        summary.undatedRefundTotal -= pounds;
+      }
+    } else if (!date) {
+      summary.undatedIncomeTotal += pounds;
+    }
+    if (date) {
+      const key = monthKey(date);
+      summary.revenueByMonth[key] = (summary.revenueByMonth[key] || 0) + pounds;
+      if (key === thisMonth) {
+        summary.monthRevenue += pounds;
+      }
+    }
+  }
+}
+
 /**
  * Turns payment, user, invoice and subscription records into what the Payments page shows.
  * @param {Object} records
@@ -467,51 +518,10 @@ function buildPaymentsView({ payments, users, invoices, subscriptions, now = new
   items.sort((first, second) => new Date(second.createdAt || 0) - new Date(first.createdAt || 0));
 
   const thisMonth = monthKey(now);
-  const summary = {
-    revenueBasis: {
-      source: 'local_ledger',
-      calendarMonthUtc: thisMonth,
-      currency: confirmedGBP ? 'gbp' : null,
-      status: confirmedGBP
-        ? 'confirmed'
-        : knownAmounts
-          ? 'currency_unconfirmed'
-          : 'amount_unconfirmed',
-    },
-    totalRevenue: confirmedGBP ? 0 : null,
-    monthRevenue: confirmedGBP ? 0 : null,
-    refundedTotal: confirmedGBP ? 0 : null,
-    undatedRefundTotal: confirmedGBP ? 0 : null,
-    undatedIncomeTotal: confirmedGBP ? 0 : null,
-    totalTransactions: items.length,
-    paidCount: items.filter(item => item.statusGroup === GROUPS.PAID).length,
-    pendingCount: items.filter(item => item.statusGroup === GROUPS.PENDING).length,
-    revenueByMonth: {},
-    activeSubscriptions: 0,
-    planDistribution: {},
-  };
+  const summary = createPaymentSummary(items, thisMonth, confirmedGBP, knownAmounts);
 
   const movements = confirmedGBP ? moneyMovements(payments, invoices, invoiceTotals) : [];
-  for (const movement of movements) {
-    const { pounds } = movement;
-    const date = movement.date && movement.date <= now ? movement.date : null;
-    summary.totalRevenue += pounds;
-    if (pounds < 0) {
-      summary.refundedTotal -= pounds;
-      if (!date) {
-        summary.undatedRefundTotal -= pounds;
-      }
-    } else if (!date) {
-      summary.undatedIncomeTotal += pounds;
-    }
-    if (date) {
-      const key = monthKey(date);
-      summary.revenueByMonth[key] = (summary.revenueByMonth[key] || 0) + pounds;
-      if (key === thisMonth) {
-        summary.monthRevenue += pounds;
-      }
-    }
-  }
+  accumulateRecordedMovements(summary, movements, now, thisMonth);
 
   // Active subscriptions come from the subscriptions themselves (the same definition the
   // Analytics page uses), not from counting payments.
