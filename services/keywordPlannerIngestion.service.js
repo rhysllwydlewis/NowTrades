@@ -98,32 +98,30 @@ async function runIngestion({ triggeredBy } = {}) {
   }
 
   const importedAt = new Date().toISOString();
-  let written = 0;
-  for (const idea of ideas) {
-    const keyword = normaliseKeyword(idea.keyword);
-    if (!keyword) {
-      continue;
-    }
-    const docId = `${KEYWORD_SOURCES.googleAdsApi}:${keyword}`;
-    await seoDataStore.upsertById(COLLECTIONS.seoKeywordIdeas, docId, {
-      keyword,
-      avgMonthlySearches: idea.avgMonthlySearches,
-      volumeIsBucketed: false,
-      competition: idea.competition,
-      source: KEYWORD_SOURCES.googleAdsApi,
-      importedAt,
-      importedBy: triggeredBy || 'scheduled',
-    });
-    written += 1;
-  }
-
-  await seoDataStore.recordIngestionStatus(
+  const written = await seoDataStore.persistIngestionBatch(
     INGESTION_SOURCES.keywordPlannerApi,
-    INGESTION_STATUS.success,
-    {
-      lastError: null,
-      rowsWritten: written,
-      triggeredBy,
+    COLLECTIONS.seoKeywordIdeas,
+    { triggeredBy },
+    async () => {
+      const seen = new Set();
+      for (const idea of ideas) {
+        const keyword = normaliseKeyword(idea.keyword);
+        if (!keyword) {
+          continue;
+        }
+        const docId = `${KEYWORD_SOURCES.googleAdsApi}:${keyword}`;
+        await seoDataStore.upsertById(COLLECTIONS.seoKeywordIdeas, docId, {
+          keyword,
+          avgMonthlySearches: idea.avgMonthlySearches,
+          volumeIsBucketed: false,
+          competition: idea.competition,
+          source: KEYWORD_SOURCES.googleAdsApi,
+          importedAt,
+          importedBy: triggeredBy || 'scheduled',
+        });
+        seen.add(docId);
+      }
+      return seen.size;
     }
   );
 

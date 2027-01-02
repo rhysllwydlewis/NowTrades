@@ -62,9 +62,12 @@ describe('Sign-up popup — dismissal persistence', () => {
 
 describe('Sign-up popup — targeting', () => {
   it('never shows to a signed-in visitor', () => {
-    expect(popupJs).toContain('isSignedIn');
+    expect(popupJs).toContain('isConfirmedSignedOut');
     expect(popupJs).toContain('auth.isAuthenticated()');
-    expect(popupJs).toContain('if (await isSignedIn())');
+    expect(popupJs).toContain('if (!mayBeSignedOut(auth))');
+    expect(popupJs).toContain('data?.user === null');
+    expect(popupJs).toContain('!data.restricted');
+    expect(popupJs).toContain('await isConfirmedSignedOut(auth)');
   });
 
   it('only shows when the admin setting is popup or banner mode', () => {
@@ -122,7 +125,8 @@ describe('Sign-up popup — banner mode', () => {
 
   it('sends the banner CTA to the real auth route', () => {
     const block = popupJs.slice(popupJs.indexOf('function showBanner()'));
-    expect(block).toContain("window.location.href = '/auth?tab=create'");
+    expect(block).toContain('openSignup()');
+    expect(popupJs).toContain("window.location.href = '/auth?tab=create'");
   });
 
   it('styles the banner as a fixed, dismissible bottom bar below the popup overlay layer', () => {

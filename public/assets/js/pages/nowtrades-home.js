@@ -39,29 +39,40 @@
     }
     return params.size ? `/suppliers?${params.toString()}` : '/suppliers';
   }
-  function empty(message, retry) {
-    const box = el('div', '', 'nt-empty nt-panel');
-    const content = el('div', '', 'nt-empty-copy');
-    content.append(
-      el('h3', retry ? 'Unable to load businesses' : 'Discover your next local trade'),
-      el('p', message)
-    );
-    box.append(content);
-    if (retry) {
-      const retryButton = el('button', 'Try again', 'nt-button');
-      retryButton.type = 'button';
-      retryButton.addEventListener('click', load);
-      box.append(retryButton);
-    } else {
-      const actions = el('div', '', 'nt-empty-actions');
-      actions.append(
-        link('Browse trades', '/suppliers', 'nt-button'),
-        link('Join as a Trade', '/auth?tab=create&role=supplier', 'nt-text-link')
-      );
-      box.append(actions);
-    }
-    featured.replaceChildren(box);
+  function unavailable() {
+    const retry = el('button', 'Try again', 'nt-button');
+    retry.type = 'button';
+    retry.addEventListener('click', load);
+    featured.replaceChildren(el('p', 'Businesses could not load.'), retry);
+    featured.closest('section').hidden = false;
   }
+
+  async function showReviews(trades) {
+    const section = document.getElementById('nt-reviews');
+    const grid = section.querySelector('.nt-feedback');
+    for (const trade of trades) {
+      try {
+        const reviews = await fetchList(
+          `/api/v1/suppliers/${encodeURIComponent(trade.id)}/reviews?perPage=1`,
+          body => body.reviews, 5000
+        );
+        const review = reviews[0];
+        const comment = review?.comment?.trim();
+        if (!comment || review.approved === false || review.isTest) {
+          continue;
+        }
+        const href = window.EventFlowSupplierLink.supplierProfileHref(trade);
+        const quote = el('blockquote');
+        const excerpt = comment.length > 240 ? `${comment.slice(0, 237).trimEnd()}…` : comment;
+        quote.append(el('p', `“${excerpt}”`), link(trade.name, `${href}#sp-section-reviews`));
+        grid.append(quote);
+        section.hidden = false;
+      } catch {
+        // Do not substitute example comments or fail the business cards.
+      }
+    }
+  }
+
   function card(s, promotion = null) {
     const href = window.EventFlowSupplierLink?.supplierProfileHref(s);
     if (!href || href === '/suppliers') {
@@ -130,10 +141,8 @@
       count > 0
     ) {
       text.append(
-        link(`★ ${rating.toFixed(1)} (${count} reviews)`, `${href}#sp-section-reviews`, 'nt-rating')
+        link(`★ ${rating.toFixed(1)} (${count} ${count === 1 ? 'review' : 'reviews'})`, `${href}#sp-section-reviews`, 'nt-rating')
       );
-    } else {
-      text.append(el('small', 'No published reviews yet'));
     }
     if (s.location) {
       text.append(
@@ -212,8 +221,10 @@
       !seen.has(s.id) &&
       typeof s.name === 'string' &&
       s.name.trim() &&
-      s.approved === true &&
+      // The ranked directory strips the approval flag from eligible public records.
+      (s.approved === true || (s.approved === undefined && s.publicProfilePath)) &&
       !s.isTest &&
+      s.ownershipStatus !== 'unclaimed' &&
       known.has(s.category)
     );
   }
@@ -225,7 +236,7 @@
       promotion.title.trim()
     );
   }
-  function appendCards(trades, cards, seen, promoted) {
+  function appendCards(trades, cards, seen, promoted, rated) {
     for (const supplier of trades) {
       if (cards.length === 3) {
         break;
@@ -234,12 +245,15 @@
         continue;
       }
       const promotion = promoted ? supplier.promotedService : null;
-      if (promoted && !validPromotion(promotion)) {
+      if (promoted && (supplier.approved !== true || !validPromotion(promotion))) {
         continue;
       }
       const item = card(supplier, promotion);
       if (!item) {
         continue;
+      }
+      if (supplier.reviewCount > 0) {
+        rated.push(supplier);
       }
       seen.add(supplier.id);
       cards.push(item);
@@ -260,33 +274,132 @@
     ]);
     const seen = new Set();
     const cards = [];
+    const rated = [];
     if (promoted.status === 'fulfilled') {
-      appendCards(promoted.value, cards, seen, true);
+      appendCards(promoted.value, cards, seen, true, rated);
     }
     if (organic.status === 'fulfilled') {
-      appendCards(organic.value, cards, seen, false);
+      appendCards(organic.value, cards, seen, false, rated);
     }
     if (cards.length) {
       featured.replaceChildren(...cards);
+      featured.closest('section').hidden = false;
+      if (rated.length) {
+        showReviews(rated);
+      }
     } else if (organic.status === 'fulfilled') {
-      empty('No trade profiles are available yet. Be one of the first businesses to join.', false);
+      featured.closest('section').hidden = true;
     } else {
-      empty('We couldn’t load tradespeople just now.', true);
+      unavailable();
     }
   }
   const form = document.getElementById('nt-search');
   if (form) {
     const input = form.elements.location;
-    const quickLinks = document.querySelectorAll('[data-quick-trade]');
+    const quickLinks = document.querySelectorAll('[data-quick-trade], [data-trade-category]');
     const refreshQuickLinks = () =>
       quickLinks.forEach(a => {
-        a.href = searchHref(a.dataset.quickTrade, input.value);
+        a.href = searchHref(a.dataset.quickTrade || a.dataset.tradeCategory, input.value);
       });
-    input.addEventListener?.('input', refreshQuickLinks);
+    let locationVersion = 0;
+    input.addEventListener('input', () => {
+      locationVersion++;
+      refreshQuickLinks();
+    });
     window.addEventListener('pageshow', refreshQuickLinks);
     refreshQuickLinks();
+    const recentKey = 'nt-recent-towns';
+    const areaLinks = document.querySelector('.nt-location-links');
+    const feedback = document.getElementById('nt-place-feedback');
+    const nearby = document.getElementById('nt-nearby');
+    const allowed = () => window.CookieConsent?.getConsent()?.functional;
+    const defaults = Array.from(areaLinks.children, a => a.textContent);
+    function recent() {
+      try {
+        const towns = allowed() && JSON.parse(sessionStorage.getItem(recentKey));
+        return Array.isArray(towns) ? towns.filter(t => typeof t === 'string').slice(0,3) : [];
+      } catch {
+        return [];
+      }
+    }
+    let nearbyTowns = [];
+    function suggestions() {
+      const places = nearbyTowns.length
+        ? nearbyTowns.slice(0, 5)
+        : Array.from(new Set([...recent(), ...defaults])).slice(0, 5);
+      areaLinks.replaceChildren(...places.map(town => link(town, searchHref(form.elements.category.value,town))));
+    }
+    function remember(town) {
+      if (!allowed() || !/^[\p{L} .’'-]{2,50}$/u.test(town)) {
+        return;
+      }
+      try {
+        sessionStorage.setItem(recentKey,JSON.stringify([...new Set([town,...recent()])].slice(0,3)));
+      } catch {
+        // Optional storage must never block a search.
+      }
+    }
+    window.addEventListener('cookieConsentChanged',event => {
+      if (!event.detail.functional) {
+        try {
+          sessionStorage.removeItem(recentKey);
+        } catch {
+          // Storage is disabled.
+        }
+        suggestions();
+      }
+    });
+    window.addEventListener('pageshow', () => suggestions());
+    form.elements.category.addEventListener('change', () => suggestions());
+    areaLinks.addEventListener('click', event => {
+      const town = event.target.closest('a')?.textContent;
+      if (town) {
+        remember(town);
+      }
+    });
+    nearby.hidden = false;
+    nearby.addEventListener('click', async () => {
+      const startedAt = locationVersion;
+      nearby.disabled = true;
+      feedback.textContent = 'Looking for nearby towns…';
+      try {
+        const {coords} = await new Promise((resolve,reject) => {
+          navigator.geolocation.getCurrentPosition(resolve,reject,{timeout:10000,maximumAge:300000});
+        });
+        const places = await fetchList('/api/v2/search/places',body => body.places,8000);
+        const scale = Math.cos(coords.latitude * Math.PI / 180);
+        const distance = place => Math.hypot(place.latitude - coords.latitude,
+          (place.longitude - coords.longitude) * scale) * 69;
+        const local = places.filter(place => distance(place) <= 35).sort((a,b)=>distance(a)-distance(b));
+        const covered = local.filter(place => place.listed);
+        if (!local.length) {
+          nearbyTowns = [];
+          suggestions();
+          feedback.textContent = 'Enter a town or postcode above to search your area.';
+          return;
+        }
+        const matches = [...covered, ...local.filter(place => !place.listed)];
+        nearbyTowns = matches.map(place => place.name);
+        suggestions();
+        // A typed search takes priority over a slow permission prompt or network response.
+        if (startedAt === locationVersion) {
+          input.value = matches[0].name;
+          refreshQuickLinks();
+        }
+        feedback.textContent = covered.length
+          ? 'Nearby towns with listings shown first. Select a town to search.'
+          : 'No nearby towns with listings found. You can still search by postcode.';
+      } catch {
+        nearbyTowns = [];
+        suggestions();
+        feedback.textContent = 'Location unavailable. Enter your town or postcode in the search above.';
+      } finally {
+        nearby.disabled = false;
+      }
+    });
     form.addEventListener('submit', e => {
       e.preventDefault();
+      remember(input.value.trim());
       window.location.assign(searchHref(form.elements.category.value, input.value));
     });
   }

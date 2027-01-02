@@ -125,21 +125,37 @@ describe('Admin Photos — Page JS (admin-photos-init.js)', () => {
 
   it('rejectPhoto function calls /reject endpoint (not /approve)', () => {
     // Critical bug fix: rejectPhoto must call the /reject endpoint, not /approve.
-    // Calling /approve with {approved:false} was silently approving photos.
-    const rejectFnStart = photosInitContent.indexOf('window.rejectPhoto');
+    const rejectFnStart = photosInitContent.indexOf(
+      'window.rejectPhoto = async function rejectPhoto'
+    );
+    const rejectFnEnd = photosInitContent.indexOf('// Inline onclick=', rejectFnStart);
     expect(rejectFnStart).toBeGreaterThan(-1);
-    const rejectFnBody = photosInitContent.substring(rejectFnStart, rejectFnStart + 500);
-    expect(rejectFnBody).toContain('/reject');
+    expect(rejectFnEnd).toBeGreaterThan(rejectFnStart);
+    const rejectFnBody = photosInitContent.slice(rejectFnStart, rejectFnEnd);
+    expect(rejectFnBody).toContain('`/api/admin/photos/${encodeURIComponent(photoId)}/reject`');
+    expect(rejectFnBody).toContain("method: 'POST'");
     expect(rejectFnBody).not.toContain('/approve');
   });
 
   it('batch reject uses /reject endpoint for each photo (not /approve)', () => {
-    // batchRejectBtn must call /reject, not /approve with {approved:false}
-    const batchRejectStart = photosInitContent.indexOf('batchRejectBtn.addEventListener');
-    expect(batchRejectStart).toBeGreaterThan(-1);
-    const batchBody = photosInitContent.substring(batchRejectStart, batchRejectStart + 600);
-    expect(batchBody).toContain('/reject');
+    // The shared loop uses the exact action supplied by the reject listener.
+    // The intercepted mixed-rejection browser case independently proves the
+    // actual requests and receipts use reject, including retries.
+    expect(photosInitContent).toContain(
+      "batchRejectBtn?.addEventListener('click', () => runPhotoBatch('reject'))"
+    );
+    const start = photosInitContent.indexOf('async function runPhotoBatch(action)');
+    const end = photosInitContent.indexOf('batchApproveBtn?.addEventListener', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const batchBody = photosInitContent.slice(start, end);
+    expect(batchBody).toContain('for (const row of rows)');
+    expect(batchBody).toContain('`/api/admin/photos/${encodeURIComponent(row.id)}/${action}`');
+    expect(batchBody).toContain("method: 'POST'");
+    expect(batchBody).toContain("body: { rejectionReason: '' }");
+    expect(batchBody).toContain('confirmedDecision(receipt, row.id, action)');
     expect(batchBody).not.toContain('/approve');
+    expect(batchBody).not.toContain('approved: false');
   });
 });
 

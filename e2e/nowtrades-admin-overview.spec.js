@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   cleanupBackendFixtures, createRunId, loginAs, seedBackendFixtures,
 } from './helpers/backend-fixtures.js';
+import { verifyAnalyticsCsvFocus } from './helpers/analytics-csv-focus-fixture.js';
 
 test.describe('Admin overview navigation and queue refresh @backend', () => {
   test.skip(process.env.E2E_MODE !== 'full', 'Requires isolated admin fixtures');
@@ -233,17 +234,7 @@ test.describe('Partner programme and analytics responsive layout @backend', () =
         await context.addCookies([{ name: 'eventflow_cookie_consent', value: 'rejected', url: baseURL }]);
         await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort());
         await loginAs(page, fixture.users.admin);
-        await page.setViewportSize({ width, height: 844 });
-        await page.goto('/admin-analytics');
-        const button = page.getByRole('button', { name: 'Export current period CSV' });
-        await expect(button).toBeVisible();
-        const bounds = await button.boundingBox();
-        expect(bounds.x).toBeGreaterThanOrEqual(0);
-        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-        expect(await button.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
-        expect(bounds.height).toBeGreaterThanOrEqual(44);
-        await button.focus();
-        await expect(button).toBeFocused();
+        await verifyAnalyticsCsvFocus(page, width, new URL('/admin-analytics', baseURL).href);
       } finally {
         await cleanupBackendFixtures(page.request, runId);
       }

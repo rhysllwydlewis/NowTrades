@@ -288,3 +288,92 @@ test('Bulk approval only sends current pending decision versions; edit preserves
   expect(state.writes.at(-1).path).toBe('/api/admin/marketplace/listings/sold/restore');
   expect(state.payloads.at(-1).body).toEqual({ expectedStatus: 'sold', expectedUpdatedAt: null });
 });
+
+test('legacy marketplace rows retain unknown dates and are read-only without unique IDs', async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'));
+  await page.addInitScript(() => {
+    const createObjectURL = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = blob => {
+      if (blob.type === 'text/csv') {
+        window.fixtureCsv = blob.text();
+        return 'blob:fixture-csv';
+      }
+      return createObjectURL(blob);
+    };
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.href === 'blob:fixture-csv') return;
+      return click.call(this);
+    };
+  });
+  const rows = [
+    { ...fixture('valid', 'Known date', 'tools', 'pending'), createdAt: '2026-12-31T11:00:00Z' },
+    {
+      ...fixture('bad-date', 'Malformed date', 'legacy, supplies', 'pending'),
+      createdAt: '2026-02-30T09:00:00Z',
+      description: 'a'.repeat(99) + '"tail',
+      condition: 'Good, used',
+      location: 'Cardiff, Wales',
+      userEmail: 'Unknown, legacy',
+    },
+    { ...fixture(undefined, 'Missing ID', 'tools', 'pending'), createdAt: null },
+    { ...fixture('', 'Blank ID', 'tools', 'pending'), createdAt: undefined },
+    { ...fixture(123, 'Numeric legacy ID', 'tools', 'pending'), createdAt: false },
+    { ...fixture('duplicate', 'Duplicate one'), createdAt: 'not-a-date' },
+    { ...fixture('duplicate', 'Duplicate two'), createdAt: '2026-12-01' },
+  ];
+  const state = await setup(page, baseURL, rows);
+  const unknown = ['Missing ID', 'Blank ID', 'Numeric legacy ID', 'Duplicate one', 'Duplicate two'];
+  for (const title of unknown) {
+    const row = card(page, title);
+    await expect(row.getByText(/Record ID (unavailable|ambiguous) · Read-only/)).toBeVisible();
+    await expect(row.locator('[data-listing-action], [data-listing-select]')).toHaveCount(0);
+  }
+  for (const title of [
+    'Malformed date',
+    'Missing ID',
+    'Blank ID',
+    'Numeric legacy ID',
+    'Duplicate one',
+  ]) {
+    await expect(card(page, title).getByText('Unknown date', { exact: true })).toBeVisible();
+  }
+  await expect(card(page, 'Known date')).toContainText('31/12/2026 11:00');
+  await expect(card(page, 'Duplicate two').getByText('01/12/2026', { exact: true })).toBeVisible();
+  await expect(page.locator('#hero-pending-age')).toHaveText('Unknown');
+  await expect(page.locator('.listing-card').first()).toContainText('Known date');
+  await card(page, 'Known date').locator('input').check();
+  await page.locator('#selectAll').check();
+  await expect(page.locator('#selectedCount')).toHaveText('2 selected');
+  await expect(card(page, 'Known date').locator('input')).toBeChecked();
+  await expect(card(page, 'Malformed date').locator('input')).toBeChecked();
+
+  // No actual download or external export; capture the locally built synthetic CSV only.
+  await page.locator('#exportListingsBtn').click();
+  const csv = await page.evaluate(() => window.fixtureCsv);
+  expect(csv.split('\n')).toHaveLength(rows.length + 1);
+  expect(csv).toContain('"Known date"');
+  expect(csv).toContain('2026-12-31T11:00:00.000Z');
+  const malformedRow = csv.split('\n').find(line => line.startsWith('"Malformed date"'));
+  expect(malformedRow).toBe(
+    `"Malformed date","${'a'.repeat(99)}""",10,"legacy, supplies","Good, used",pending,"Cardiff, Wales","Unknown, legacy",Unknown date`
+  );
+  expect(csv.split('\n').find(line => line.startsWith('"Duplicate two"'))).toMatch(/,2026-12-01$/);
+  expect(csv.split('\n').filter(line => line.endsWith('Unknown date'))).toHaveLength(5);
+  expect(csv).not.toContain('1970-01-01');
+  expect(state.writes).toEqual([]);
+
+  await page.locator('#searchInput').fill('Missing ID');
+  await expect(page.locator('#selectAll')).toBeDisabled();
+  await expect(page.locator('#selectedCount')).toHaveText('0 selected');
+  await expect(page.locator('#bulkActionsBar')).toBeHidden();
+  state.rows = [rows[0]];
+  await page.locator('#searchInput').clear();
+  await page.locator('#refreshListingsBtn').click();
+  await expect(page.locator('#hero-pending-age')).toHaveText('<1d');
+  expect(state.writes).toEqual([]);
+});

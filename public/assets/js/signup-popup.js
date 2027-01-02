@@ -2,8 +2,8 @@
  * Homepage sign-up popup / banner.
  * Reads the admin-controlled mode (disabled/popup/banner) and delay, then
  * shows either the shared Modal component (components.js) or a compact
- * bottom banner to signed-out visitors. Dismissing either is remembered
- * until the visitor clears functional storage.
+ * bottom banner to confirmed signed-out visitors. Dismissal or opening
+ * sign-up is remembered when functional storage is allowed.
  */
 'use strict';
 (function () {
@@ -11,6 +11,7 @@
   const SETTINGS_URL = '/api/v1/public/signup-popup';
   const TITLE_ID = 'ef-signup-popup-title';
   const BANNER_ID = 'ef-signup-banner';
+  let dismissedThisVisit = false;
 
   const BADGE_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
@@ -33,8 +34,13 @@
    * @returns {boolean} true if the popup should stay hidden
    */
   function alreadyDismissed() {
+    if (dismissedThisVisit) {
+      return true;
+    }
     try {
-      return localStorage.getItem(STORAGE_KEY) === '1';
+      return (
+        window.efMayKeepFunctionalStorage?.() === true && localStorage.getItem(STORAGE_KEY) === '1'
+      );
     } catch (_) {
       return false;
     }
@@ -46,33 +52,51 @@
    * @returns {void}
    */
   function markDismissed() {
+    dismissedThisVisit = true;
     try {
-      localStorage.setItem(STORAGE_KEY, '1');
+      if (window.efMayKeepFunctionalStorage?.() === true) {
+        localStorage.setItem(STORAGE_KEY, '1');
+      }
     } catch (_) {
       /* localStorage unavailable (e.g. private mode) — nothing to persist */
     }
   }
 
-  /**
-   * Whether the visitor already has an account.
-   *
-   * The popup pitches creating one, so it must never reach someone signed in.
-   * An unavailable or failed auth check is treated as signed out, since the
-   * homepage is public and that is the common case.
-   *
-   * @returns {Promise<boolean>} true if the visitor is authenticated
-   */
-  async function isSignedIn() {
-    const auth = window.AuthStateManager;
-    if (!auth || typeof auth.init !== 'function') {
+  // This marketing prompt requires a positive, current guest receipt. The
+  // shared auth manager intentionally falls back to unauthenticated on
+  // unavailable checks, so its cached negative state alone is not evidence.
+  function mayBeSignedOut(auth) {
+    return (
+      auth &&
+      typeof auth.isAuthenticated === 'function' &&
+      typeof auth.isLoading === 'function' &&
+      !auth.isAuthenticated() &&
+      !auth.isLoading()
+    );
+  }
+
+  async function isConfirmedSignedOut(auth) {
+    if (!mayBeSignedOut(auth)) {
       return false;
     }
     try {
-      await auth.init();
-      return auth.isAuthenticated();
-    } catch (_) {
+      const response = await fetch('/api/v1/auth/me', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        return false;
+      }
+      const data = await response.json();
+      return data?.user === null && !data.restricted && mayBeSignedOut(auth);
+    } catch {
       return false;
     }
+  }
+
+  function openSignup() {
+    markDismissed();
+    window.location.href = '/auth?tab=create';
   }
 
   /**
@@ -117,14 +141,11 @@
 
     const modal = new Modal({
       title: 'Join to get the full experience',
-      content:
-        '<p>Save tradespeople, send enquiries and organise your projects.</p>',
+      content: '<p>Save tradespeople, send enquiries and organise your projects.</p>',
       confirmText: 'Log in / create account',
       cancelText: 'Not now',
       showCancel: true,
-      onConfirm: () => {
-        window.location.href = '/auth?tab=create';
-      },
+      onConfirm: openSignup,
     });
 
     // Every dismissal path (X, Esc, click-outside, "Not now", the CTA) routes
@@ -178,7 +199,8 @@
     }
 
     banner.querySelector('.signup-banner-cta').addEventListener('click', () => {
-      window.location.href = '/auth?tab=create';
+      banner.remove();
+      openSignup();
     });
     banner.querySelector('.signup-banner-close').addEventListener('click', dismiss);
 
@@ -208,14 +230,19 @@
       if (!data || (data.mode !== 'popup' && data.mode !== 'banner')) {
         return;
       }
-      if (await isSignedIn()) {
+      const auth = window.AuthStateManager;
+      if (!auth || typeof auth.init !== 'function') {
+        return;
+      }
+      await auth.init();
+      if (!mayBeSignedOut(auth)) {
         return;
       }
 
       const render = data.mode === 'banner' ? showBanner : showPopup;
       const delayMs = Math.max(0, Number(data.delaySeconds) || 0) * 1000;
-      setTimeout(() => {
-        if (!alreadyDismissed()) {
+      setTimeout(async () => {
+        if (!alreadyDismissed() && (await isConfirmedSignedOut(auth)) && !alreadyDismissed()) {
           render();
         }
       }, delayMs);

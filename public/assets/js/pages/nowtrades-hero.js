@@ -23,6 +23,15 @@
     '10-plasterer',
   ];
   const [previous, toggle, next] = controls.querySelectorAll('button');
+  const counter = controls.querySelector('.home-count');
+  function updateCounter(index) {
+    if (counter) {
+      counter.firstElementChild.textContent = String(index + 1).padStart(2, '0');
+      counter.lastElementChild.textContent = String(scenes.length).padStart(2, '0');
+      counter.style.setProperty('--position', `${((index + 1) / scenes.length) * 100}%`);
+    }
+  }
+  updateCounter(0);
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
   controls.append(status);
@@ -45,12 +54,13 @@
   function load(index) {
     const image = new Image(1536, 1024);
     const stem = `/assets/nowtrades/trades-v3/${scenes[index]}`;
+    const revision = scenes[index] === '03-carpenter' ? '?v=ccd56f7c56ad' : '';
     image.alt = '';
     image.decoding = 'async';
     image.fetchPriority = 'low';
     image.sizes = first.sizes;
-    image.srcset = `${stem}-768.webp 768w, ${stem}.webp 1536w`;
-    image.src = `${stem}.webp`;
+    image.srcset = `${stem}-768.webp${revision} 768w, ${stem}.webp${revision} 1536w`;
+    image.src = `${stem}.webp${revision}`;
     return { index, image };
   }
 
@@ -154,6 +164,7 @@
         return;
       }
       current = index;
+      updateCounter(current);
       manualTarget = null;
       reveal(image, direction);
       // The artwork is decorative. Announce button and swipe results, never autoplay.
