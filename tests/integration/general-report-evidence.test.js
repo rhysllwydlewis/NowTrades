@@ -16,7 +16,7 @@ jest.mock('../../middleware/auth', () => ({
     req.user.role === role ? next() : res.status(403).json({ error: 'Forbidden' }),
 }));
 jest.mock('../../middleware/csrf', () => ({ csrfProtection: (_req, _res, next) => next() }));
-jest.mock('../../middleware/audit', () => ({ auditLog: jest.fn(), AUDIT_ACTIONS: {} }));
+jest.mock('../../middleware/audit', () => ({ auditLog: jest.fn().mockResolvedValue({ id: 'fixture-audit' }), AUDIT_ACTIONS: {} }));
 jest.mock('express-rate-limit', () => () => (_req, _res, next) => next());
 jest.mock('../../store', () => ({ uid: jest.fn() }));
 jest.mock('../../db-unified', () => ({
@@ -24,9 +24,11 @@ jest.mock('../../db-unified', () => ({
   read: jest.fn(),
   insertOne: jest.fn(),
   updateOne: jest.fn(),
+  withTransaction: jest.fn(async work => work()),
 }));
 const db = require('../../db-unified');
 const { uid } = require('../../store');
+const { auditLog } = require('../../middleware/audit');
 const router = require('../../routes/reports');
 
 const app = express();
@@ -41,7 +43,7 @@ const privateMessage = 'Synthetic selected message text';
 const privateMarker = 'synthetic-private-value-not-for-report';
 const photoRef = 'https://fixture-photo.example.invalid/image?private-placeholder=fixture';
 const match = (record, filter) =>
-  Object.entries(filter).every(([key, value]) => record[key] === value);
+  Object.entries(filter).every(([key, value]) => value?.$exists === false ? !Object.hasOwn(record, key) : record[key] === value);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -50,6 +52,7 @@ beforeEach(() => {
   reports = [];
   rows = {
     reports,
+    audit_logs: [],
     users: [
       {
         id: 'fixture-user',
@@ -110,7 +113,17 @@ beforeEach(() => {
     rows[collection].push(structuredClone(row));
     return true;
   });
-  db.updateOne.mockResolvedValue(true);
+  auditLog.mockImplementation(async event => {
+    const entry = { id: `fixture-audit-${rows.audit_logs.length + 1}`, ...structuredClone(event) };
+    rows.audit_logs.push(entry);
+    return entry;
+  });
+  db.updateOne.mockImplementation(async (collection, filter, update) => {
+    const row = rows[collection].find(record => match(record, filter));
+    if (!row) {return false;}
+    Object.assign(row, structuredClone(update.$set));
+    return true;
+  });
 });
 
 function postReport(type, targetId) {
@@ -231,16 +244,18 @@ test('staff queue and decision receipts omit legacy underlying record and privat
   const decision = await web
     .post('/api/admin/reports/old-user-report/resolve')
     .set('x-test-role', 'admin')
-    .send({ resolution: 'invalid' })
+    .send({ resolution: 'invalid', expectedStatus: 'pending', expectedUpdatedAt: null })
     .expect(200);
   expect(decision.body.report).not.toHaveProperty('targetData');
   expect(decision.body.report).not.toHaveProperty('details');
+  expect(decision.body.report).toMatchObject({ status: 'resolved', resolution: 'invalid' });
   const dismissal = await web
     .post('/api/admin/reports/old-message-report/dismiss')
     .set('x-test-role', 'admin')
-    .send({})
+    .send({ expectedStatus: 'pending', expectedUpdatedAt: null })
     .expect(200);
   expect(dismissal.body.report).not.toHaveProperty('targetData');
+  expect(dismissal.body.report).toMatchObject({ status: 'dismissed', resolution: 'invalid' });
 });
 
 test('new message detail gets only the selected current excerpt and accurately marks missing targets', async () => {

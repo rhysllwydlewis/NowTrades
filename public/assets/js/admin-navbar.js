@@ -922,8 +922,10 @@
     }
     if (count > 0) {
       badge.textContent = count;
+      badge.hidden = false;
       badge.style.display = 'flex';
     } else {
+      badge.hidden = true;
       badge.style.display = 'none';
     }
   }

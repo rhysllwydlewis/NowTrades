@@ -62,6 +62,51 @@ test.each(['/external', '/api/admin/contact-enquiries'])(
   }
 );
 
+test('external contact pages remain capped, filtered and stable across equal timestamps', async () => {
+  const fixture = Array.from({ length: 240 }, (_, i) => ({
+    id: `case-${String(i).padStart(3, '0')}`,
+    source: 'vexi',
+    status: i % 2 === 0 ? 'new' : 'archived',
+    subject: i % 2 === 0 ? 'Synthetic matched subject' : 'Unrelated fixture',
+    createdAt: '2026-12-10T00:00:00.000Z',
+  }));
+  rows.external_contacts = [...fixture].reverse();
+  const filtered = fixture.filter(row => row.status === 'new');
+  const query = '/external?source=vexi&status=new&search=matched&limit=200';
+  const first = await request(app).get(query).expect(200);
+  expect(first.body.items).toEqual(filtered.slice(0, 100));
+  expect(first.body.total).toBe(120);
+  expect(first.body.summary).toMatchObject({ total: 120, new: 120, archived: 0, vexi: 120 });
+  // A later request may receive the same stored rows in another order.
+  rows.external_contacts = [...fixture.slice(70), ...fixture.slice(0, 70)];
+  const next = await request(app).get(`${query}&skip=100`).expect(200);
+  expect(next.body.items).toEqual(filtered.slice(100));
+  expect(next.body.summary).toEqual(first.body.summary);
+  const empty = await request(app).get(`${query}&skip=240`).expect(200);
+  expect(empty.body.items).toEqual([]);
+  expect(empty.body.total).toBe(120);
+  const defaults = await request(app).get('/external').expect(200);
+  expect(defaults.body.items).toEqual(fixture.slice(0, 50));
+  const ascending = await request(app).get('/external?sort=createdAt:asc&limit=100').expect(200);
+  expect(ascending.body.items).toEqual(fixture.slice(0, 100));
+  expect(db.updateOne).not.toHaveBeenCalled();
+});
+
+test.each([
+  'limit=-1',
+  'limit=0',
+  'limit=1.5',
+  'limit=bad',
+  'limit=1&limit=2',
+  'skip=-1',
+  'skip=1.5',
+  'skip=bad',
+  'skip=9007199254740992',
+])('external contact list rejects invalid pagination before reading: %s', async query => {
+  await request(app).get(`/external?${query}`).expect(400);
+  expect(db.read).not.toHaveBeenCalled();
+});
+
 test('external detail does not fabricate read receipt', async () => {
   db.updateOne.mockResolvedValueOnce(false);
   await request(app).get('/external/fixture').expect(500);
