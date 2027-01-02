@@ -49,7 +49,8 @@ router.get('/', authRequired, roleRequired('admin'), notificationLimiter, async 
     const requestedLimit = pageInteger(rawLimit, 1);
     const skip = pageInteger(rawSkip, 0);
     if (requestedLimit === null || skip === null) {
-      return res.status(400).json({ ok: false, error: 'Invalid pagination values' });
+      res.status(400).json({ ok: false, error: 'Invalid pagination values' });
+      return;
     }
     const limit = Math.min(requestedLimit, 100);
 
