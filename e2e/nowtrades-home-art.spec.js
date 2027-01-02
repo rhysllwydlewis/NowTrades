@@ -89,18 +89,31 @@ for (const width of [390, 1440]) {
 test('the configured sign-up banner can be dismissed and opens account creation', async ({
   page,
 }) => {
+  // A configured marketing prompt applies only to confirmed signed-out visitors.
+  await page.route('**/api/v1/auth/me', route => route.fulfill({ json: { user: null } }));
   await page.route('**/api/v1/public/signup-popup', route =>
     route.fulfill({ json: { mode: 'banner', delaySeconds: 0 } })
   );
   await page.goto('/');
-  const consent = page.locator('#cookie-consent-reject');
-  await consent.click();
+  // This journey checks durable dismissal, so deliberately allow only functional
+  // preferences. The separate guest-preference spec covers declining storage.
+  await page.locator('#cookie-consent-manage').click();
+  await page.locator('label[aria-label="Toggle functional cookies"]').click();
+  await expect(page.locator('#cookie-pref-functional')).toBeChecked();
+  await expect(page.locator('#cookie-pref-analytics')).not.toBeChecked();
+  await expect(page.locator('#cookie-pref-marketing')).not.toBeChecked();
+  await page.locator('#cookie-prefs-save').click();
+  await expect.poll(() => page.evaluate(() => window.efMayKeepFunctionalStorage())).toBe(true);
   const banner = page.locator('.signup-banner');
   await expect(banner).toBeVisible();
   await banner.getByRole('button', { name: 'Dismiss' }).click();
   await expect(banner).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('ef_signup_popup_dismissed')))
+    .toBe('1');
   await page.reload();
   await expect(banner).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('ef_signup_popup_dismissed'))).toBe('1');
   await page.evaluate(() => localStorage.removeItem('ef_signup_popup_dismissed'));
   await page.reload();
   await banner.getByRole('button', { name: 'Log in / create account' }).click();
