@@ -29,44 +29,161 @@
   }
 
   // ── Auto-approve supplier verification toggle ─────────────────────────────
-  let autoApproveVerification = false; // default off (safer)
+  let autoApproveVerification = null;
+  let verificationPolicyBusy = false;
+  let verificationPolicyReceipt = '';
 
-  async function loadAutoApproveVerificationFlag() {
-    try {
-      const data = await AdminShared.api('/api/admin/settings/features');
-      autoApproveVerification = data.autoApproveSupplierVerification === true;
-    } catch (err) {
-      console.error('Failed to load feature flags:', err);
-      autoApproveVerification = false;
+  async function readAutoApproveVerificationFlag() {
+    const data = await AdminShared.api('/api/admin/settings/features');
+    if (typeof data?.autoApproveSupplierVerification !== 'boolean') {
+      throw new Error('Invalid auto-approval policy');
     }
-    updateVerificationToggleUI(autoApproveVerification);
+    return data.autoApproveSupplierVerification;
   }
 
-  function updateVerificationToggleUI(isOn) {
+  async function loadAutoApproveVerificationFlag() {
+    if (verificationPolicyBusy) {
+      return;
+    }
+    verificationPolicyBusy = true;
+    autoApproveVerification = null;
+    updateVerificationToggleUI();
+    try {
+      autoApproveVerification = await readAutoApproveVerificationFlag();
+    } catch (err) {
+      console.error('Failed to load feature flags:', err);
+    } finally {
+      verificationPolicyBusy = false;
+      updateVerificationToggleUI();
+    }
+  }
+
+  function updateVerificationToggleUI() {
+    const known = typeof autoApproveVerification === 'boolean';
     const toggleEl = document.getElementById('autoApproveVerificationToggle');
     const labelEl = document.getElementById('verificationToggleStateLabel');
+    const retry = document.getElementById('verificationPolicyRetry');
+    const receipt = document.getElementById('verificationPolicyReceipt');
     if (toggleEl) {
-      toggleEl.checked = isOn;
+      toggleEl.checked = autoApproveVerification === true;
+      toggleEl.indeterminate = !known;
+      toggleEl.disabled = verificationPolicyBusy || !known;
     }
     if (labelEl) {
-      labelEl.textContent = isOn ? 'ON' : 'OFF';
-      labelEl.className = `ap-toggle-state ${isOn ? 'ap-toggle-state--on' : 'ap-toggle-state--off'}`;
+      labelEl.textContent = verificationPolicyBusy
+        ? 'Checking…'
+        : !known
+          ? 'Unknown'
+          : autoApproveVerification
+            ? 'ON'
+            : 'OFF';
+      labelEl.className = 'ap-toggle-state';
+      if (known && !verificationPolicyBusy) {
+        labelEl.classList.add(
+          autoApproveVerification ? 'ap-toggle-state--on' : 'ap-toggle-state--off'
+        );
+      }
+    }
+    if (retry) {
+      retry.hidden = known || verificationPolicyBusy;
+      retry.disabled = verificationPolicyBusy;
+      retry.style.display = retry.hidden ? 'none' : '';
+    }
+    if (receipt) {
+      receipt.textContent = verificationPolicyBusy
+        ? ''
+        : !known
+          ? 'Auto-approval policy unavailable. Retry to confirm before changing it.'
+          : verificationPolicyReceipt;
+      receipt.hidden = !receipt.textContent;
+    }
+  }
+
+  function validAutoApprovalReceipt(receipt) {
+    const outcome = receipt?.bulkAutoApproval;
+    if (!outcome || typeof outcome.scanComplete !== 'boolean') {
+      return false;
+    }
+    const { attempted, confirmed, unconfirmedAttempts, scanComplete, status } = outcome;
+    const counts = [attempted, confirmed, unconfirmedAttempts];
+    if (
+      !counts.every(value => Number.isSafeInteger(value) && value >= 0) ||
+      attempted - confirmed !== unconfirmedAttempts ||
+      receipt.bulkAutoApproved !== confirmed
+    ) {
+      return false;
+    }
+    switch (status) {
+      case 'not_run':
+        return !scanComplete && attempted === 0;
+      case 'complete':
+        return scanComplete && unconfirmedAttempts === 0;
+      case 'partial':
+        return scanComplete && confirmed > 0 && unconfirmedAttempts > 0;
+      case 'unconfirmed':
+        return !scanComplete || (confirmed === 0 && unconfirmedAttempts > 0);
+      default:
+        return false;
+    }
+  }
+
+  function formatAutoApprovalOutcome(receipt) {
+    if (!validAutoApprovalReceipt(receipt)) {
+      return 'Existing trade approval results are not verified.';
+    }
+    const { status, confirmed, scanComplete, unconfirmedAttempts } = receipt.bulkAutoApproval;
+    const confirmedText = `${confirmed} existing trade approval${confirmed === 1 ? '' : 's'} confirmed.`;
+    switch (status) {
+      case 'not_run':
+        return 'No new trade approval scan was run.';
+      case 'complete':
+        return confirmed === 0
+          ? 'No existing trade approvals were recorded in this run.'
+          : confirmedText;
+      case 'partial':
+        return `${confirmedText} ${unconfirmedAttempts} attempt${unconfirmedAttempts === 1 ? '' : 's'} unconfirmed.`;
+      case 'unconfirmed':
+        if (!scanComplete && confirmed > 0) {
+          return `${confirmedText} Remaining results are unconfirmed; the scan did not complete.`;
+        }
+        return 'Existing trade approval results are unconfirmed.';
+      default:
+        return 'Existing trade approval results are not verified.';
     }
   }
 
   async function saveAutoApproveVerificationFlag(newValue) {
+    autoApproveVerification = null;
+    verificationPolicyReceipt = '';
+    updateVerificationToggleUI();
     try {
-      await AdminShared.adminFetch('/api/admin/settings/features', {
+      const receipt = await AdminShared.adminFetch('/api/admin/settings/features', {
         method: 'PUT',
         body: { autoApproveSupplierVerification: newValue },
       });
-      autoApproveVerification = newValue;
-      updateVerificationToggleUI(autoApproveVerification);
-      showToast(`Auto-approve new suppliers ${newValue ? 'enabled' : 'disabled'}`, 'success');
+      if (
+        receipt?.success !== true ||
+        receipt.features?.autoApproveSupplierVerification !== newValue
+      ) {
+        throw new Error('Policy change not confirmed');
+      }
+      const observed = await readAutoApproveVerificationFlag();
+      if (observed !== newValue) {
+        throw new Error('Current policy does not match the requested setting');
+      }
+      autoApproveVerification = observed;
+      verificationPolicyReceipt = observed
+        ? `Setting confirmed. ${formatAutoApprovalOutcome(receipt)}`
+        : 'Setting confirmed. Previous approvals are unchanged by disabling this setting.';
+      if (observed && !(await loadSuppliers())) {
+        verificationPolicyReceipt += ' Trade list could not be refreshed.';
+      }
+      showToast(`Auto-approval setting ${observed ? 'enabled' : 'disabled'}.`, 'success');
     } catch (err) {
-      console.error('Failed to save feature flag:', err);
-      showToast('Failed to update auto-approve setting', 'error');
-      updateVerificationToggleUI(autoApproveVerification);
+      console.error('Failed to confirm feature flag:', err);
+      verificationPolicyReceipt =
+        'Previous change not confirmed. Existing approval results are not verified.';
+      showToast('Policy change not confirmed. Retry to check the current setting.', 'error');
     }
   }
 
@@ -296,25 +413,39 @@
 
     // Auto-approve supplier verification toggle
     const verificationToggleEl = document.getElementById('autoApproveVerificationToggle');
+    document
+      .getElementById('verificationPolicyRetry')
+      ?.addEventListener('click', loadAutoApproveVerificationFlag);
     if (verificationToggleEl) {
       verificationToggleEl.addEventListener('change', async () => {
-        const newValue = verificationToggleEl.checked;
-        if (newValue) {
-          const confirmed = await AdminShared.showConfirmModal({
-            title: 'Turn on auto-approve?',
-            message:
-              'New suppliers will be approved automatically. Suppliers who are waiting for review right now will be approved too. Rejected, needs-changes and suspended suppliers are not touched. Turning this off later does not undo any approvals.',
-            confirmText: 'Turn on',
-            type: 'warning',
-          });
-          if (!confirmed) {
-            updateVerificationToggleUI(autoApproveVerification);
-            return;
-          }
+        if (verificationPolicyBusy || typeof autoApproveVerification !== 'boolean') {
+          updateVerificationToggleUI();
+          return;
         }
-        verificationToggleEl.disabled = true;
-        await saveAutoApproveVerificationFlag(newValue);
-        verificationToggleEl.disabled = false;
+        const newValue = verificationToggleEl.checked;
+        if (newValue === autoApproveVerification) {
+          return;
+        }
+        verificationPolicyBusy = true;
+        updateVerificationToggleUI();
+        try {
+          if (newValue) {
+            const confirmed = await AdminShared.showConfirmModal({
+              title: 'Turn on auto-approve?',
+              message:
+                'New trade businesses will be approved automatically. Existing businesses waiting for review will also be processed. Rejected, needs-changes and suspended businesses are excluded. Turning this off does not undo approvals.',
+              confirmText: 'Turn on',
+              type: 'warning',
+            });
+            if (!confirmed) {
+              return;
+            }
+          }
+          await saveAutoApproveVerificationFlag(newValue);
+        } finally {
+          verificationPolicyBusy = false;
+          updateVerificationToggleUI();
+        }
       });
     }
 
