@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { providerReport } from './helpers/stripe-report-fixture';
+import { verifyAnalyticsCsvFocus } from './helpers/analytics-csv-focus-fixture.js';
 
 const origin = 'https://period-report.test';
 function summary(days, offset = 0) {
@@ -172,6 +173,15 @@ async function fixture(page, overview = false, suffix = '', styles = false) {
   });
   await page.goto(origin + '/admin-analytics' + suffix);
   return state;
+}
+
+for (const width of [320, 768]) {
+  test(`analytics CSV control keeps confirmed-receipt focus and readable label at ${width}px`, async ({
+    page,
+  }) => {
+    await fixture(page, false, '', true);
+    await verifyAnalyticsCsvFocus(page, width, origin + '/admin-analytics');
+  });
 }
 
 test('selection, metrics and CSV share the latest confirmed report; slower previous requests cannot overwrite it', async ({
