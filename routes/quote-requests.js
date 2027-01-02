@@ -225,10 +225,11 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       quoteRequest.jobPhotos = photos;
       quoteRequest.photoRecipients = targets.map(s => ({ id: s.id, owner: s.ownerUserId }));
     }
-    const response = quote =>
+    const response = (quote, receiptOutcome) =>
       res.json({
         success: true,
         message: 'Quote request submitted successfully',
+        receiptOutcome,
         data: { quoteRequestId: quote.id, suppliersCount: quote.suppliers.length },
       });
     if (idempotencyKey !== undefined) {
@@ -266,7 +267,7 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
             error: 'This retry key is already used for a different quote',
           });
         }
-        return response(saved.document);
+        return response(saved.document, 'replayed');
       }
     } else {
       const saved = await dbUnified.insertOne('quoteRequests', quoteRequest);
@@ -295,7 +296,7 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       );
     });
 
-    return response(quoteRequest);
+    return response(quoteRequest, 'new');
   } catch (error) {
     logger.error('Create quote request error:', error);
     return res.status(500).json({

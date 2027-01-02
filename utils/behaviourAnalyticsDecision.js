@@ -5,7 +5,7 @@ const CONVERSION_DEFINITIONS = [
   ['supplier_profile_completed', 'Supplier profiles completed'],
   ['package_created', 'Packages created'],
   ['package_published', 'Packages published'],
-  ['quote_request_submitted', 'Quote requests sent'],
+  ['quote_request_submitted', 'Quote response signals (unassigned)'],
   ['enquiry_submitted', 'Enquiries sent'],
   ['conversion_completed', 'Other completed conversions'],
 ];
@@ -339,6 +339,11 @@ function buildEntityPerformance(events) {
   const packages = new Map();
 
   for (const event of safeArray(events)) {
+    // Legacy quote signals have no link to the confirmed operational receipt.
+    // Page or client-supplied IDs cannot establish which trades received it.
+    if (event.event === 'quote_request_submitted') {
+      continue;
+    }
     const ids = entityIds(event);
     updateEntity(ensureEntity(suppliers, ids.supplierId, 'supplier'), event);
     updateEntity(ensureEntity(packages, ids.packageId, 'package'), event);
@@ -402,7 +407,7 @@ function buildDecisionSummary(events, baseSummary) {
   return {
     definitions: {
       conversions:
-        'Conversion totals are completed analytics actions. Unique conversion sessions are shown separately and are not unique people.',
+        'Conversion totals are measured analytics actions. Historical quote response signals may include repeated acknowledgements. New signals count only acknowledged new quotes, not retries; a lost initial acknowledgement may be missed. Unique conversion sessions are not unique people.',
       sessions:
         'A session is an anonymous browser-tab session. It is not a persistent cross-visit visitor identity.',
       homepage:
@@ -410,7 +415,7 @@ function buildDecisionSummary(events, baseSummary) {
       consent:
         'First-party behaviour analytics contains only traffic where Analytics Cookies consent was active.',
       marketplace:
-        'Marketplace rate is the share of measured entity sessions that sent an enquiry or quote request. Starts and repeated page views do not inflate the rate.',
+        'Marketplace rate is the share of measured entity sessions that sent an attributed enquiry. Quote recipient and service attribution are unavailable; quote response signals are excluded from entity rates. Starts and repeated page views do not inflate the rate.',
     },
     conversions: buildConversionBreakdown(sourceEvents, baseSummary || {}),
     homepagePerformance: buildHomepagePerformance(baseSummary || {}, sourceEvents),

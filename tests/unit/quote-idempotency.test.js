@@ -18,6 +18,7 @@ jest.mock('../../db-unified', () => ({
     name: 'Test plumbing',
   }),
   insertIfAbsent: jest.fn(),
+  insertOne: jest.fn(),
 }));
 const db = require('../../db-unified');
 const { notifySupplierOfEnquiry } = require('../../services/supplierEnquiryNotifier');
@@ -45,7 +46,8 @@ test('returns the same quote on retry, rejects a changed payload, and scopes the
   };
   const original = await request(app).post('/').send(body).expect(200);
   const retry = await request(app).post('/').send(body).expect(200);
-  expect(retry.body).toEqual(original.body);
+  expect(original.body.receiptOutcome).toBe('new');
+  expect(retry.body).toEqual({ ...original.body, receiptOutcome: 'replayed' });
   await request(app)
     .post('/')
     .send({ ...body, notes: 'Different job' })
@@ -57,8 +59,89 @@ test('returns the same quote on retry, rejects a changed payload, and scopes the
     .set('fixture-user', 'customer-b')
     .send(body)
     .expect(200);
+  expect(other.body.receiptOutcome).toBe('new');
   expect(other.body.data.quoteRequestId).not.toBe(original.body.data.quoteRequestId);
   expect(records.size).toBe(2);
+});
+
+test('ordinary create exposes a new outcome only after the existing persistence confirmation', async () => {
+  notifySupplierOfEnquiry.mockClear();
+  const body = {
+    name: 'Fixture User',
+    email: 'fixture@example.invalid',
+    location: 'Fixture town',
+    eventType: 'Repairs',
+    notes: 'Fixture only',
+    suppliers: [{ id: 'synthetic-plumber' }],
+  };
+  db.insertOne.mockResolvedValueOnce(false);
+  const failed = await request(app).post('/').send(body).expect(500);
+  expect(failed.body).not.toHaveProperty('receiptOutcome');
+  expect(notifySupplierOfEnquiry).not.toHaveBeenCalled();
+  db.insertOne.mockResolvedValueOnce(true);
+  const saved = await request(app).post('/').send(body).expect(200);
+  expect(saved.body).toEqual({
+    success: true,
+    message: 'Quote request submitted successfully',
+    receiptOutcome: 'new',
+    data: { quoteRequestId: expect.any(String), suppliersCount: 1 },
+  });
+  expect(notifySupplierOfEnquiry).toHaveBeenCalledTimes(1);
+});
+
+test('photo-aware direct quote keeps private photo details outside new and replay receipts', async () => {
+  const sharp = require('sharp');
+  const jpeg = async background =>
+    (
+      await sharp({ create: { width: 16, height: 16, channels: 3, background } })
+        .jpeg()
+        .toBuffer()
+    ).toString('base64');
+  const photos = [await jpeg('#f9a800')];
+  const records = new Map();
+  db.insertIfAbsent.mockClear();
+  notifySupplierOfEnquiry.mockClear();
+  db.insertIfAbsent.mockImplementation(async (_name, filter, document) => {
+    const key = JSON.stringify(filter);
+    if (records.has(key)) return { inserted: false, document: records.get(key) };
+    records.set(key, document);
+    return { inserted: true, document };
+  });
+  const body = {
+    name: 'Synthetic User',
+    email: 'fixture@example.invalid',
+    location: 'Fixture town',
+    eventType: 'Repairs',
+    notes: 'Synthetic photo test',
+    suppliers: [{ id: 'synthetic-plumber' }],
+    idempotencyKey: randomUUID(),
+    photos,
+  };
+  const original = await request(app).post('/').send(body).expect(200);
+  expect(original.body).toEqual({
+    success: true,
+    message: 'Quote request submitted successfully',
+    receiptOutcome: 'new',
+    data: { quoteRequestId: expect.any(String), suppliersCount: 1 },
+  });
+  const replay = await request(app).post('/').send(body).expect(200);
+  expect(replay.body).toEqual({ ...original.body, receiptOutcome: 'replayed' });
+  const changed = await request(app)
+    .post('/')
+    .send({ ...body, photos: [await jpeg('#13283a')] })
+    .expect(409);
+  expect(changed.body).not.toHaveProperty('receiptOutcome');
+  const invalid = await request(app)
+    .post('/')
+    .send({ ...body, photos: ['/9j/'] })
+    .expect(400);
+  expect(invalid.body).not.toHaveProperty('receiptOutcome');
+  expect(db.insertIfAbsent).toHaveBeenCalledTimes(3);
+  expect(records.size).toBe(1);
+  expect(notifySupplierOfEnquiry).toHaveBeenCalledTimes(1);
+  const [record] = records.values();
+  expect(record.jobPhotos).toHaveLength(1);
+  expect(record.photoRecipients).toEqual([{ id: 'synthetic-plumber', owner: 'trade-owner' }]);
 });
 
 test.each([

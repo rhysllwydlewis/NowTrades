@@ -608,11 +608,16 @@
   function normalizedRequest(input, options) {
     let url = '';
     let method = 'GET';
+    let sameOrigin = false;
     try {
       if (typeof input === 'string' || input instanceof URL) {
-        url = new URL(input, window.location.href).pathname;
+        const parsed = new URL(input, window.location.href);
+        url = parsed.pathname;
+        sameOrigin = parsed.origin === window.location.origin;
       } else if (input?.url) {
-        url = new URL(input.url, window.location.href).pathname;
+        const parsed = new URL(input.url, window.location.href);
+        url = parsed.pathname;
+        sameOrigin = parsed.origin === window.location.origin;
         method = input.method || method;
       }
     } catch {
@@ -621,7 +626,7 @@
     if (options?.method) {
       method = options.method;
     }
-    return { url, method: String(method || 'GET').toUpperCase() };
+    return { url, method: String(method || 'GET').toUpperCase(), sameOrigin };
   }
 
   function successfulEventFor(request) {
@@ -637,10 +642,14 @@
         },
       };
     }
-    if (request.method === 'POST' && /^\/api\/(?:v1\/)?quote-requests\/?$/.test(request.url)) {
+    if (
+      request.sameOrigin &&
+      request.method === 'POST' &&
+      /^\/api\/(?:v1\/)?quote-requests\/?$/.test(request.url)
+    ) {
       return {
         event: 'quote_request_submitted',
-        properties: { conversionType: 'quote_request', source: 'server_response' },
+        properties: { conversionType: 'quote_request', source: 'confirmed_new_quote' },
       };
     }
     if (request.method === 'POST' && /^\/api\/(?:v1\/)?me\/packages\/?$/.test(request.url)) {
@@ -673,6 +682,39 @@
       .catch(() => false);
   }
 
+  function observeNewQuoteReceipt(response, conversion) {
+    if (!hasAnalyticsConsent() || typeof window.EFAnalytics?.track !== 'function') {
+      return;
+    }
+    // Quote creation's existing receipt distinguishes an actual new row from a
+    // replay. Never forward the quote ID, supplier IDs or request fields.
+    let copy;
+    try {
+      copy = response.clone();
+    } catch {
+      return;
+    }
+    Promise.resolve()
+      .then(() => copy.json())
+      .then(payload => {
+        const receipt = payload?.data;
+        if (
+          payload?.success === true &&
+          payload.receiptOutcome === 'new' &&
+          typeof receipt?.quoteRequestId === 'string' &&
+          receipt.quoteRequestId &&
+          Number.isSafeInteger(receipt.suppliersCount) &&
+          receipt.suppliersCount > 0 &&
+          hasAnalyticsConsent()
+        ) {
+          window.EFAnalytics?.track(conversion.event, conversion.properties, { immediate: true });
+        }
+      })
+      .catch(() => {
+        // No confirmed new acknowledgement: do not invent an analytics action.
+      });
+  }
+
   function installSuccessfulConversionObserver() {
     if (typeof window.fetch !== 'function' || window.fetch[FETCH_WRAPPED_FLAG]) {
       return;
@@ -683,7 +725,9 @@
       const request = normalizedRequest(input, options);
       return originalFetch(input, options).then(response => {
         const conversion = response.ok ? successfulEventFor(request) : null;
-        if (conversion && typeof window.EFAnalytics?.track === 'function') {
+        if (conversion?.event === 'quote_request_submitted') {
+          observeNewQuoteReceipt(response, conversion);
+        } else if (conversion && typeof window.EFAnalytics?.track === 'function') {
           window.EFAnalytics.track(conversion.event, conversion.properties, { immediate: true });
         }
         if (
