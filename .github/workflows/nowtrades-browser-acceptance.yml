@@ -327,6 +327,8 @@ jobs:
         run: >-
           npx playwright test e2e/profile-customization-theme-modes.spec.js --project=chromium
           --grep 'a phone user can click Save now'
+      - name: Verify account-health issue destination filter
+        run: npx --no-install playwright test e2e/admin-account-work-links.spec.js --project=chromium
       - name: Verify community moderation queue pagination in Chromium
         run: npx --no-install playwright test e2e/admin-community-queue-pagination.spec.js e2e/admin-community-tab-focus.spec.js --project=chromium
       - name: Verify community decision version and receipt in Chromium

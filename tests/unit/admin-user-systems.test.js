@@ -429,7 +429,7 @@ describe('buildUserSummary', () => {
     await expect(listUsers({})).rejects.toThrow('users unavailable');
   });
 
-  test('does not throw when suppliers collection is missing', async () => {
+  test('does not invent account-link or issue totals when suppliers collection is missing', async () => {
     mockDb.read.mockImplementation(async col => {
       if (col === 'users') {
         return [makeUser({ id: 'u1' })];
@@ -439,8 +439,23 @@ describe('buildUserSummary', () => {
       }
       return [];
     });
-    await expect(buildUserSummary()).resolves.toEqual(expect.objectContaining({ total: 1 }));
+    await expect(buildUserSummary()).rejects.toThrow('collection missing');
+    await expect(listUsers({ issue: 'any' })).rejects.toThrow('collection missing');
   });
+
+  test.each([null, {}, false, 'bad receipt'])(
+    'rejects malformed authority instead of inventing account-link totals: %p',
+    async malformed => {
+      mockDb.read.mockImplementation(async col => {
+        if (col === 'users') return [makeUser({ id: 'u1', role: 'supplier' })];
+        if (col === 'suppliers') return malformed;
+        return [];
+      });
+      await expect(buildUserSummary()).rejects.toThrow('suppliers');
+      await expect(listUsers({ issue: 'any' })).rejects.toThrow('suppliers');
+      expect(mockDb.read).toHaveBeenCalledWith('suppliers', { requireCurrent: true });
+    }
+  );
 
   test('uses packages collection when counting supplier profiles without packages', async () => {
     mockDb.read.mockImplementation(async col => {
@@ -542,6 +557,19 @@ describe('listUsers — filtering', () => {
     expect(result.items[0].id).toBe('u-missing');
     expect(result.items.every(u => u.accountIssues.includes('supplier_profile_missing'))).toBe(
       true
+    );
+  });
+
+  test('any issue filter contains exactly the confirmed issue summary population', async () => {
+    const summary = await buildUserSummary();
+    const result = await listUsers({ issue: 'any' });
+    expect(result.total).toBe(summary.issueCount);
+    expect(result.items.every(user => user.accountIssues.length > 0)).toBe(true);
+    expect(result.items.map(user => user.id).sort()).toEqual(
+      (await listUsers({})).items
+        .filter(user => user.accountIssues.length)
+        .map(user => user.id)
+        .sort()
     );
   });
 

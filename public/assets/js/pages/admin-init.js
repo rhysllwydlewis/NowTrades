@@ -430,7 +430,7 @@
           {
             label: 'Account issues',
             value: summary.issueCount || 0,
-            href: '/admin-users?issue=email_unverified',
+            href: '/admin-users?issue=any',
             warn: (summary.issueCount || 0) > 0,
           },
         ]
