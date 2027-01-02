@@ -1218,7 +1218,15 @@ const AdminShared = (function () {
 
   function mountShortcutDialog(overlay, dialog, initialFocus, onTextEnter) {
     document.body.appendChild(overlay);
+    let release = null;
+    let closeRequestedDuringActivation = false;
     const close = () => {
+      // Initial focus can synchronously invoke a listener that requests Escape.
+      // Defer it until the modal activation has returned its release function.
+      if (!release) {
+        closeRequestedDuringActivation = true;
+        return false;
+      }
       if (activeShortcutClose === close) {
         activeShortcutClose = null;
       }
@@ -1228,7 +1236,7 @@ const AdminShared = (function () {
       }
       return release();
     };
-    const release = activateAdminModal(overlay, dialog, initialFocus, close, onTextEnter);
+    release = activateAdminModal(overlay, dialog, initialFocus, close, onTextEnter);
     activeShortcutClose = close;
     overlay.addEventListener('click', event => {
       if (event.target === overlay) {
@@ -1236,6 +1244,9 @@ const AdminShared = (function () {
       }
     });
     overlay.querySelector('[data-shortcut-close]').addEventListener('click', close);
+    if (closeRequestedDuringActivation) {
+      close();
+    }
     return close;
   }
 

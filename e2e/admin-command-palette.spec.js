@@ -257,3 +257,49 @@ test('composing text in command search does not navigate, move focus, or dismiss
   await expect(draft).toHaveValue('Unsaved fixture draft');
   expect(writes).toEqual([]);
 });
+
+for (const [name, initialSelector, shortcut] of [
+  ['Commands', '.command-search', 'Control+k'],
+  ['Keyboard Shortcuts', '[aria-label="Close keyboard shortcuts"]', 'Control+/'],
+]) {
+  test(`a reentrant Escape during initial focus safely releases ${name}`, async ({ page }) => {
+    const { writes, navigations } = await fixture(page);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.evaluate(selector => {
+      document.body.style.overflow = 'scroll';
+      document.body.style.paddingRight = '7px';
+      // A focus listener can synchronously dispatch Escape before activation
+      // returns the release function. It must not hit an uninitialized closure.
+      const listener = event => {
+        if (!event.target.matches(selector)) return;
+        document.removeEventListener('focusin', listener);
+        event.target.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Escape',
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+      };
+      document.addEventListener('focusin', listener);
+    }, initialSelector);
+    const opener = page.getByRole('button', { name: 'Command opener' });
+    await opener.focus();
+    await page.keyboard.press(shortcut);
+    const dialog = page.getByRole('dialog', { name });
+    expect(errors).toEqual([]);
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await expect(page.locator('body')).toHaveCSS('overflow', 'scroll');
+    await expect(page.locator('body')).toHaveCSS('padding-right', '7px');
+    await page.keyboard.press(shortcut);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    expect(errors).toEqual([]);
+    expect(writes).toEqual([]);
+    expect(navigations).toEqual(['/']);
+  });
+}
