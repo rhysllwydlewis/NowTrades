@@ -214,7 +214,7 @@
 
     async function loadPhotos() {
       if (!queueEl) {
-        return;
+        return false;
       }
       const sequence = ++loadSequence;
       photoLoadStatus = 'loading';
