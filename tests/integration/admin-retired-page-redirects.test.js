@@ -43,6 +43,24 @@ describe('retired admin pages redirect to the tab that replaced them', () => {
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe(`${to}?request=abc123&status=new&tab=${tab}`);
   });
+
+  test.each(MERGES)(
+    '%s replaces all conflicting tabs while retaining filters and references',
+    async (from, to, tab) => {
+      const res = await request(app)
+        .get(
+          `${from}?tab=activity&request=abc123&tab=unknown&recipient=fixture%2Btag%40example.test&status=new`
+        )
+        .redirects(0);
+      expect(res.status).toBe(302);
+      const target = new URL(res.headers.location, 'http://fixture.test');
+      expect(target.pathname).toBe(to);
+      expect(target.searchParams.getAll('tab')).toEqual([tab]);
+      expect(target.searchParams.get('request')).toBe('abc123');
+      expect(target.searchParams.get('recipient')).toBe('fixture+tag@example.test');
+      expect(target.searchParams.get('status')).toBe('new');
+    }
+  );
 });
 
 describe('older retired pages and .html addresses', () => {
@@ -65,6 +83,8 @@ describe('older retired pages and .html addresses', () => {
       expect(plain.headers.location).toBe('/admin-content?tab=legalDates');
       const withQuery = await request(app).get(`${from}?x=1`).redirects(0);
       expect(withQuery.headers.location).toBe('/admin-content?x=1&tab=legalDates');
+      const conflicting = await request(app).get(`${from}?tab=faqs&x=1&tab=`).redirects(0);
+      expect(conflicting.headers.location).toBe('/admin-content?x=1&tab=legalDates');
     }
   );
 

@@ -4,6 +4,7 @@ const { lifecycleBlockReason, isConfirmedTestFixture } = require('./seoRecordLif
 const { selectCurrentSubscription, isLiveEntitlement } = require('./subscriptionService');
 const { hasExplicitActiveGrant } = require('../utils/helpers');
 const { summariseReviews } = require('./supplierDashboardSummary');
+const { buildGrowthReport } = require('./adminGrowthReporting.service');
 const PAID_TIERS = new Set(['pro', 'pro_plus']);
 
 // Operational service state, not the SEO indexability decision. Reuse lifecycle
@@ -38,6 +39,11 @@ function countSignups(users, days, now = Date.now()) {
     const timestamp = Date.parse(user.createdAt);
     return Number.isFinite(timestamp) && timestamp >= cutoff && timestamp <= now;
   }).length;
+}
+
+// Preserve the existing internal series-only interface for callers; reports use full coverage.
+function buildGrowthSeries(users, plans, today = new Date()) {
+  return buildGrowthReport(users, plans, new Date(today).getTime()).series;
 }
 
 async function confirmedCount(db, collection, filter) {
@@ -116,10 +122,7 @@ function summariseSupplierAccess(suppliers, subscriptions, now = Date.now()) {
 
 async function supplierAccessCounts(db, suppliers) {
   try {
-    const subscriptions = await db.read('subscriptions', {
-      throwOnError: true,
-      requireCurrent: true,
-    });
+    const subscriptions = await db.readAdminReportFields('platformSubscriptions');
     if (!Array.isArray(subscriptions)) {
       throw new Error('Subscription source unavailable');
     }
@@ -155,6 +158,7 @@ module.exports = {
   supplierReviewMetrics,
   isActiveAdminService,
   countSignups,
+  buildGrowthSeries,
   messengerCounts,
   summariseSupplierAccess,
   supplierAccessCounts,

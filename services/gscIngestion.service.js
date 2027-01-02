@@ -62,45 +62,48 @@ async function runIngestion({ startDate, endDate, triggeredBy } = {}) {
   const pulledAt = new Date().toISOString();
   const property = process.env.GOOGLE_SEARCH_CONSOLE_PROPERTY;
 
-  // Replace this period's whole prior batch rather than upserting over it:
-  // a query that drops out of this run (or a run that comes back empty)
-  // would otherwise leave its stale row from the last pull in every report.
-  await dbUnified.deleteMany(COLLECTIONS.seoQuerySnapshots, {
-    property,
-    periodStart: range.startDate,
-    periodEnd: range.endDate,
-  });
-
-  let written = 0;
-
-  for (const row of rows) {
-    const query = normaliseKeyword(row.query);
-    if (!query) {
-      continue;
+  const filter = { property, periodStart: range.startDate, periodEnd: range.endDate };
+  const written = await seoDataStore.persistIngestionBatch(
+    INGESTION_SOURCES.gsc,
+    COLLECTIONS.seoQuerySnapshots,
+    { ...filter, triggeredBy },
+    async () => {
+      // Replace the exact scope atomically; a write failure retains the last batch.
+      await dbUnified.deleteMany(COLLECTIONS.seoQuerySnapshots, filter, { throwOnError: true });
+      const seen = new Set();
+      for (const row of rows) {
+        const query = normaliseKeyword(row.query);
+        if (!query) {
+          continue;
+        }
+        // Scope the identifier to the property, not merely the period/query.
+        const docId = `${property}:${range.startDate}_${range.endDate}:${query}`;
+        await seoDataStore.upsertById(COLLECTIONS.seoQuerySnapshots, docId, {
+          ...filter,
+          query,
+          pulledAt,
+          clicks: row.clicks,
+          impressions: row.impressions,
+          ctr: row.ctr,
+          position: row.position,
+          isBranded: isBrandedQuery(query),
+        });
+        seen.add(docId);
+      }
+      const stored = await dbUnified.find(COLLECTIONS.seoQuerySnapshots, filter, {
+        requireCurrent: true,
+        throwOnError: true,
+      });
+      if (
+        !Array.isArray(stored) ||
+        stored.length !== seen.size ||
+        stored.some(row => !seen.has(row.id) || row.pulledAt !== pulledAt)
+      ) {
+        throw new Error('Search Console batch could not be confirmed');
+      }
+      return seen.size;
     }
-    const docId = `${range.startDate}_${range.endDate}:${query}`;
-    await seoDataStore.upsertById(COLLECTIONS.seoQuerySnapshots, docId, {
-      property,
-      query,
-      periodStart: range.startDate,
-      periodEnd: range.endDate,
-      pulledAt,
-      clicks: row.clicks,
-      impressions: row.impressions,
-      ctr: row.ctr,
-      position: row.position,
-      isBranded: isBrandedQuery(query),
-    });
-    written += 1;
-  }
-
-  await seoDataStore.recordIngestionStatus(INGESTION_SOURCES.gsc, INGESTION_STATUS.success, {
-    lastError: null,
-    rowsWritten: written,
-    periodStart: range.startDate,
-    periodEnd: range.endDate,
-    triggeredBy,
-  });
+  );
 
   logger.info(
     `SEO: GSC ingestion wrote ${written} query rows for ${range.startDate} to ${range.endDate}`

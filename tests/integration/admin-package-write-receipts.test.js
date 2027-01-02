@@ -340,3 +340,9 @@ test('image preparation does not overwrite an intervening ordinary edit', async 
   });
   expect(audits()).toHaveLength(0);
 });
+
+test('service upload policy is the server-derived supplier image contract', async () => {
+  const response = await request(app).get('/api/admin/packages/image-upload-policy').expect(200);
+  const expected = require('../../utils/uploadValidation').getSupplierImageUploadPolicy();
+  expect(response.body.policy).toEqual(expected);
+});

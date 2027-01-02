@@ -98,6 +98,20 @@ for (const width of [320, 1440]) {
     await page.locator('#packageTitle').fill('New service fixture');
     await page.locator('#packageDescription').fill('Synthetic draft retained');
     await page.locator('#packagePrice').fill('£150');
+    const zone = page.locator('#imageUploadZone');
+    await expect(page.locator('#serviceImagePolicy')).toContainText('Image upload unavailable');
+    await expect(zone).toHaveAttribute('aria-disabled', 'true');
+    await expect(zone).toHaveCSS('cursor', 'not-allowed');
+    await expect(page.locator('#imageFileInput')).toBeDisabled();
+    await zone.focus();
+    await zone.press('Enter');
+    await zone.evaluate(element => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File(['inert fixture'], 'unavailable.png', { type: 'image/png' }));
+      element.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    });
+    await expect(page.locator('#serviceImageSelectionStatus')).toBeHidden();
+    await expect(page.locator('#imagePreview')).toBeHidden();
     await page.locator('#savePackageBtn').click();
     await expect(page.locator('.admin-toast-error')).toContainText(
       'Service change was not confirmed'
@@ -153,6 +167,7 @@ test('image receipt failure retains draft and confirmed attachment retries only 
   };
   let attachments = 0;
   let edits = 0;
+  let creates = 0;
   await page.route('**/*', async route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -168,6 +183,12 @@ test('image receipt failure retains draft and confirmed attachment retries only 
       return route.fulfill({ body: '', contentType: 'application/javascript' });
     if (url.pathname.endsWith('/csrf-token'))
       return route.fulfill({ json: { csrfToken: 'fixture-only' } });
+    if (url.pathname === '/api/admin/packages' && req.method() === 'POST') {
+      creates++;
+      return route.fulfill({ status: 503, json: { error: 'Unexpected fixture create' } });
+    }
+    if (url.pathname === '/api/admin/packages/image-upload-policy')
+      return route.fulfill({ json: { policy: { allowedTypes: ['image/png'], allowedFormats: ['PNG'], maxBytes: 1024 } } });
     if (url.pathname === '/api/admin/suppliers')
       return route.fulfill({ json: { items: [supplier] } });
     if (url.pathname === '/api/admin/packages' && req.method() === 'GET')
@@ -208,14 +229,68 @@ test('image receipt failure retains draft and confirmed attachment retries only 
     return route.fulfill({ json: {} });
   });
   await page.goto(`${origin}/admin-packages`);
+  await page.locator('#addPackageBtn').click();
+  await page.locator('#packageSupplierId').selectOption(supplier.id);
+  await page.locator('#packageTitle').fill('New fixture service');
+  await page.locator('#packageDescription').fill('Synthetic service details');
+  await page.locator('#packagePrice').fill('£125');
+  await expect(page.locator('#imageFileInput')).toBeEnabled();
+  await page.locator('#imageFileInput').setInputFiles({
+    name: 'unsupported.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('inert unsupported fixture'),
+  });
+  await expect(page.locator('#serviceImageSelectionStatus')).toContainText('Select PNG');
+  await page.locator('#savePackageBtn').click();
+  await expect(page.locator('.admin-toast-error').last()).toContainText('Choose a supported image');
+  expect(creates).toBe(0);
+  await page.locator('#cancelFormBtn').click();
   await page.locator('[data-action="editPackage"][data-id="service-image-fixture"]').click();
   await page.locator('#packageTitle').fill('Revised synthetic service');
   // The browser route is intercepted; no image or data is sent to storage.
+  await expect(page.locator('#imageFileInput')).toBeEnabled();
+  await expect(page.locator('#serviceImagePolicy')).toContainText('PNG');
+  await page.locator('#imageFileInput').setInputFiles({
+    name: 'unsupported.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('inert unsupported fixture'),
+  });
+  await expect(page.locator('#serviceImageSelectionStatus')).toContainText('Select PNG');
+  await expect(page.locator('#serviceImageKeepBtn')).toHaveText('Keep image unchanged');
+  await expect(page.locator('#previewImage')).toHaveAttribute('src', oldImage);
+  await page.locator('#savePackageBtn').click();
+  expect([attachments, edits]).toEqual([0, 0]);
+  await page.locator('#imageFileInput').setInputFiles({
+    name: 'large.png',
+    mimeType: 'image/png',
+    buffer: Buffer.alloc(1025),
+  });
+  await expect(page.locator('#serviceImageSelectionStatus')).toContainText('no larger');
+  await expect(page.locator('#previewImage')).toHaveAttribute('src', oldImage);
+  await page.locator('#savePackageBtn').click();
+  expect([attachments, edits]).toEqual([0, 0]);
   await page.locator('#imageFileInput').setInputFiles({
     name: 'fixture.png',
     mimeType: 'image/png',
-    buffer: Buffer.from('inert fixture'),
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWMQ0LACAAC+AHMVlskJAAAAAElFTkSuQmCC', 'base64'),
   });
+  await expect(page.locator('#imageUploadZone')).toHaveAttribute('aria-disabled', 'false');
+  const previousPreview = page.locator('#previewImage');
+  await expect(previousPreview).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await expect.poll(() => previousPreview.evaluate(image => image.naturalWidth)).toBe(1);
+  const previousSrc = await previousPreview.getAttribute('src');
+  await page.locator('#imageFileInput').setInputFiles({
+    name: 'unsupported.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('inert replacement fixture'),
+  });
+  await expect(page.locator('#serviceImageKeepBtn')).toHaveText('Keep selected image');
+  await expect(previousPreview).toHaveAttribute('src', previousSrc);
+  await page.locator('#savePackageBtn').click();
+  expect([attachments, edits]).toEqual([0, 0]);
+  await page.locator('#serviceImageKeepBtn').click();
+  await expect(page.locator('#serviceImageSelectionStatus')).toBeHidden();
+  await expect(previousPreview).toHaveAttribute('src', previousSrc);
   await page.locator('#savePackageBtn').click();
   await expect(page.locator('.admin-toast-error').last()).toContainText(
     'Service change was not confirmed'

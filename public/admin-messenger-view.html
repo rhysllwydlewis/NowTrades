@@ -14,7 +14,7 @@
 <link rel='stylesheet' href='/assets/css/components.css?v=5f9437b80062'>
 <link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'>
 <link rel='stylesheet' href='/assets/css/admin.css?v=2cc59e526653'>
-<link rel='stylesheet' href='/assets/css/admin-enhanced.css?v=64a662c65c12'>
+<link rel='stylesheet' href='/assets/css/admin-enhanced.css?v=c246fdd67909'>
 <link rel='stylesheet' href='/assets/css/admin-navbar.css?v=ed6e7ed2c0fb'>
 <link rel='stylesheet' href='/assets/css/admin-cards.css?v=ce7f951fbc3c'><script src="/assets/js/components.js?v=dd847386f6e2" defer></script>
 <script src="/assets/js/admin-navbar.js?v=269bf5e5e8a3" defer></script>
@@ -42,7 +42,7 @@
   .amv-msg-content { font-size:0.9rem; white-space:pre-wrap; word-break:break-word; }
   .amv-msg-attachments { margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.4rem; }
   .amv-attachment-chip { font-size:0.75rem; background:rgba(99,102,241,.08); border:1px solid rgba(99,102,241,.2); border-radius:0.3rem; padding:0.15rem 0.5rem; }
-  .amv-pagination { display:flex; align-items:center; gap:0.75rem; padding:0.75rem 1.25rem; border-top:1px solid var(--border-color,rgba(0,0,0,.1)); }
+  .amv-pagination { display:flex; flex-wrap:wrap; align-items:center; gap:0.75rem; padding:0.75rem 1.25rem; border-top:1px solid var(--border-color,rgba(0,0,0,.1)); }
   .amv-state { padding:2rem; text-align:center; opacity:0.6; font-size:0.9rem; }
   .amv-state--error { color:#dc2626; opacity:1; }
   .amv-load-more-btn { font-size:0.85rem; }
@@ -91,8 +91,8 @@
         <p class="amv-state">Loading messages…</p>
       </div>
       <div class="amv-pagination" id="paginationRow" style="display:none;">
-        <button id="loadMoreBtn" class="ef-cta btn btn-secondary amv-load-more-btn" disabled>Load earlier messages</button>
-        <span id="paginationInfo" style="font-size:0.8rem;opacity:0.6;"></span>
+        <button id="loadMoreBtn" class="ef-cta btn btn-secondary amv-load-more-btn" type="button" aria-describedby="paginationInfo" disabled>Load earlier messages</button>
+        <span id="paginationInfo" role="status" style="font-size:0.8rem;"></span>
       </div>
     </div>
   </div>
@@ -106,12 +106,12 @@
   </div>
 </footer>
 
-<script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
+<script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
 <script src="/assets/js/config/page-init.js?v=048fff0fc7d3"></script>
 <script src="/assets/js/utils/supplier-avatar.js?v=ca73760d8bee"></script>
 <script src="/assets/js/app.js?v=3f14d290f434"></script>
 
-<script src="/assets/js/pages/admin-messenger-view-init.js?v=b63e60658d64" defer></script>
+<script src="/assets/js/pages/admin-messenger-view-init.js?v=b7e29266b02b" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
 </html>

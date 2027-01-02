@@ -150,17 +150,17 @@
       return;
     }
 
-    const search = (document.getElementById('partnerSearch')?.value || '').toLowerCase();
+    const search = (document.getElementById('partnerSearch')?.value || '').trim().toLowerCase();
     const statusFilter = document.getElementById('statusFilter')?.value || '';
 
     let list = allPartners;
     if (search) {
-      list = list.filter(
-        p =>
-          (p.refCode || '').toLowerCase().includes(search) ||
-          (p.user?.name || '').toLowerCase().includes(search) ||
-          (p.user?.email || '').toLowerCase().includes(search) ||
-          (p.user?.company || '').toLowerCase().includes(search)
+      list = list.filter(p =>
+        [p.refCode, p.id, p.user?.name, p.user?.email, p.user?.company].some(value =>
+          String(value || '')
+            .toLowerCase()
+            .includes(search)
+        )
       );
     }
     if (statusFilter) {
@@ -237,8 +237,174 @@
   // Track whether the current panel load was successful (used to prevent false re-opens)
   let detailPanelLoaded = false;
   let detailLoadGeneration = 0;
+  let detailPages = { transactions: 1, referrals: 1 };
 
-  async function openDetailPanel(partnerId) {
+  function detailPagingMarkup(kind, meta, partnerId) {
+    return `<nav class="admin-partner-paging" aria-label="${kind === 'transactions' ? 'Transaction' : 'Referral'} pages">
+      <button type="button" class="ef-cta ap-action-btn" data-partners-action="detail-page" data-partner-id="${esc(partnerId)}" data-kind="${kind}" data-direction="previous" ${meta.page <= 1 ? 'disabled' : ''}>Previous</button>
+      <span role="status" aria-live="polite" id="partner-${kind}-page">Page ${meta.page} of ${meta.totalPages} · ${meta.total} total</span>
+      <button type="button" class="ef-cta ap-action-btn" data-partners-action="detail-page" data-partner-id="${esc(partnerId)}" data-kind="${kind}" data-direction="next" ${meta.page >= meta.totalPages ? 'disabled' : ''}>Next</button>
+    </nav>`;
+  }
+
+  function assertPartnerDetailPage(data, partnerId) {
+    const { partner, credits, referrals, pagination } = data;
+    if (
+      partner?.id !== partnerId ||
+      !Array.isArray(credits?.transactions) ||
+      !Array.isArray(referrals) ||
+      !['transactions', 'referrals'].every(
+        kind =>
+          Number.isSafeInteger(pagination?.[kind]?.page) &&
+          pagination[kind].page >= 1 &&
+          Number.isSafeInteger(pagination[kind].total) &&
+          pagination[kind].total >= 0 &&
+          Number.isSafeInteger(pagination[kind].totalPages) &&
+          pagination[kind].totalPages >= pagination[kind].page
+      )
+    ) {
+      throw new Error('Partner detail page unavailable.');
+    }
+  }
+
+  function renderDetailRows(transactions, referrals) {
+    const typeLabels = {
+      PACKAGE_BONUS: 'Package Bonus',
+      SUBSCRIPTION_BONUS: 'Subscription Bonus',
+      REFERRAL_SIGNUP_BONUS: 'Referral Signup',
+      FIRST_REVIEW_BONUS: '★ First Review',
+      PROFILE_APPROVED_BONUS: '✓ Profile Approved',
+      ADJUSTMENT: 'Adjustment',
+      REDEEM: 'Redemption',
+      CASHOUT_HOLD: 'Cashout Hold',
+      CASHOUT_RELEASE: 'Hold Released',
+    };
+
+    const txnRows = transactions
+      .map(t => {
+        const lbl = typeLabels[t.type] || t.type;
+        const amtColor = t.amount >= 0 ? '#059669' : '#dc2626';
+        const amtStr = t.amount >= 0 ? `+${t.amount}` : `${t.amount}`;
+        return `<tr>
+      <td style="color:#3d4955;font-size:0.8rem;">${esc(lbl)}</td>
+      <td style="color:${amtColor};font-weight:700;font-size:0.85rem;">${amtStr}</td>
+      <td style="color:#566176;font-size:0.75rem;">${fmtDate(t.createdAt)}</td>
+      <td style="color:#566176;font-size:0.73rem;">${esc(t.notes || '')}</td>
+    </tr>`;
+      })
+      .join('');
+
+    const refRows = referrals
+      .map(r => {
+        const pkg = r.packageQualified ? '✓' : '—';
+        const sub = r.subscriptionQualified ? '✓' : '—';
+        return `<tr>
+      <td style="color:#3d4955;font-size:0.8rem;">${esc(r.supplierName || '—')}</td>
+      <td style="color:#566176;font-size:0.75rem;">${fmtDate(r.supplierCreatedAt)}</td>
+      <td style="text-align:center;color:${r.packageQualified ? '#059669' : '#9ca3af'}">${pkg}</td>
+      <td style="text-align:center;color:${r.subscriptionQualified ? '#059669' : '#9ca3af'}">${sub}</td>
+    </tr>`;
+      })
+      .join('');
+
+    return { txnRows, refRows };
+  }
+
+  function restoreDetailPageFocus(body, navigation) {
+    if (navigation) {
+      const selector = `[data-kind="${navigation.kind}"][data-partners-action="detail-page"]`;
+      const controls = [...body.querySelectorAll(selector)];
+      const target =
+        controls.find(
+          button => button.dataset.direction === navigation.direction && !button.disabled
+        ) || controls.find(button => !button.disabled);
+      target?.focus();
+    }
+  }
+
+  function partnerDetailMarkup({ partner, credits, referrals, pagination }, partnerId) {
+    const { txnRows, refRows } = renderDetailRows(credits.transactions, referrals);
+
+    return `
+      <!-- Account Info -->
+      <div class="partner-detail-section">
+        <div class="partner-detail-section-title">Account Info</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem 1rem;font-size:0.83rem;">
+          <div style="color:#566176">Ref Code</div><div style="color:#4f46e5;font-family:monospace;font-weight:600;">${esc(partner.refCode)}</div>
+          <div style="color:#566176">Status</div><div>${statusBadge(partner.status)}</div>
+          <div style="color:#566176">Joined</div><div style="color:#17202f">${fmtDate(partner.createdAt)}</div>
+          <div style="color:#566176">Company</div><div style="color:#17202f">${esc(partner.user?.company || '—')}</div>
+        </div>
+        <div style="margin-top:0.75rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <button class="ef-cta ap-action-btn ap-action-btn--credit" data-partners-action="adjust-credits" data-partner-id="${esc(partnerId)}" style="font-size:0.78rem;">Adjust Credits</button>
+        </div>
+      </div>
+
+      <!-- Credits summary -->
+      <div class="partner-detail-section">
+        <div class="partner-detail-section-title">Credits</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.6rem;margin-bottom:1rem;">
+          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:0.75rem;text-align:center;">
+            <div style="font-size:1.25rem;font-weight:700;color:#047857">${(credits.balance || 0).toLocaleString()}</div>
+            <div style="font-size:0.7rem;color:#566176;margin-top:0.2rem">Balance</div>
+          </div>
+          <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:0.75rem;text-align:center;">
+            <div style="font-size:1.25rem;font-weight:700;color:#b45309">${(credits.packageBonusTotal || 0).toLocaleString()}</div>
+            <div style="font-size:0.7rem;color:#566176;margin-top:0.2rem">Pkg Bonuses</div>
+          </div>
+          <div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:10px;padding:0.75rem;text-align:center;">
+            <div style="font-size:1.25rem;font-weight:700;color:#7c3aed">${(credits.subscriptionBonusTotal || 0).toLocaleString()}</div>
+            <div style="font-size:0.7rem;color:#566176;margin-top:0.2rem">Sub Bonuses</div>
+          </div>
+        </div>
+
+        ${
+          txnRows
+            ? `
+        <div style="overflow-x:auto">
+          <table style="width:100%;border-collapse:collapse;font-size:0.8rem;">
+            <thead>
+              <tr>
+                <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Type</th>
+                <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Amount</th>
+                <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Date</th>
+                <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Notes</th>
+              </tr>
+            </thead>
+            <tbody>${txnRows}</tbody>
+          </table>
+        </div>`
+            : '<p style="color:#566176;font-size:0.8rem;padding:0.5rem 0">No transactions yet.</p>'
+        }
+        ${detailPagingMarkup('transactions', pagination.transactions, partnerId)}
+      </div>
+
+      <!-- Referrals -->
+      <div class="partner-detail-section">
+        <div class="partner-detail-section-title">Referrals (${pagination.referrals.total})</div>
+        ${
+          refRows
+            ? `
+        <div style="overflow-x:auto">
+          <table style="width:100%;border-collapse:collapse;font-size:0.8rem;">
+            <thead>
+              <tr>
+                <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Supplier</th>
+                <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Signed Up</th>
+                <th style="text-align:center;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Pkg</th>
+                <th style="text-align:center;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Sub</th>
+              </tr>
+            </thead>
+            <tbody>${refRows}</tbody>
+          </table>
+        </div>`
+            : '<p style="color:#566176;font-size:0.8rem;padding:0.5rem 0">No referrals yet.</p>'
+        }
+        ${detailPagingMarkup('referrals', pagination.referrals, partnerId)}
+      </div>`;
+  }
+
+  async function openDetailPanel(partnerId, navigation = null) {
     if (!partnerId || partnerId === 'null' || partnerId === 'undefined') {
       return;
     }
@@ -250,6 +416,12 @@
     }
 
     const generation = ++detailLoadGeneration;
+    const scroller = panel;
+    const samePartner = currentDetailId === partnerId;
+    const scrollTop = samePartner ? scroller?.scrollTop || 0 : 0;
+    if (!samePartner) {
+      detailPages = { transactions: 1, referrals: 1 };
+    }
     currentDetailId = partnerId;
     detailPanelLoaded = false;
     panel.removeAttribute('hidden');
@@ -263,11 +435,22 @@
     const emailEl = document.getElementById('detail-partner-email');
 
     try {
-      const data = await AdminShared.api(`/api/admin/partners/${encodeURIComponent(partnerId)}`);
+      const params = new URLSearchParams({
+        transactionPage: String(detailPages.transactions),
+        referralPage: String(detailPages.referrals),
+      });
+      const data = await AdminShared.api(
+        `/api/admin/partners/${encodeURIComponent(partnerId)}?${params}`
+      );
       if (generation !== detailLoadGeneration || currentDetailId !== partnerId) {
         return;
       }
-      const { partner, credits, referrals } = data;
+      const { partner, pagination } = data;
+      assertPartnerDetailPage(data, partnerId);
+      detailPages = {
+        transactions: pagination.transactions.page,
+        referrals: pagination.referrals.page,
+      };
 
       if (nameEl) {
         nameEl.textContent = partner.user?.name || 'Partner';
@@ -276,123 +459,12 @@
         emailEl.textContent = partner.user?.email || '';
       }
 
-      const typeLabels = {
-        PACKAGE_BONUS: 'Package Bonus',
-        SUBSCRIPTION_BONUS: 'Subscription Bonus',
-        REFERRAL_SIGNUP_BONUS: 'Referral Signup',
-        FIRST_REVIEW_BONUS: '★ First Review',
-        PROFILE_APPROVED_BONUS: '✓ Profile Approved',
-        ADJUSTMENT: 'Adjustment',
-        REDEEM: 'Redemption',
-        CASHOUT_HOLD: 'Cashout Hold',
-        CASHOUT_RELEASE: 'Hold Released',
-      };
-
-      const txnRows = (credits.transactions || [])
-        .slice(0, 20)
-        .map(t => {
-          const lbl = typeLabels[t.type] || t.type;
-          const amtColor = t.amount >= 0 ? '#059669' : '#dc2626';
-          const amtStr = t.amount >= 0 ? `+${t.amount}` : `${t.amount}`;
-          return `<tr>
-          <td style="color:#3d4955;font-size:0.8rem;">${esc(lbl)}</td>
-          <td style="color:${amtColor};font-weight:700;font-size:0.85rem;">${amtStr}</td>
-          <td style="color:#566176;font-size:0.75rem;">${fmtDate(t.createdAt)}</td>
-          <td style="color:#566176;font-size:0.73rem;">${esc(t.notes || '')}</td>
-        </tr>`;
-        })
-        .join('');
-
-      const refRows = (referrals || [])
-        .slice(0, 20)
-        .map(r => {
-          const pkg = r.packageQualified ? '✓' : '—';
-          const sub = r.subscriptionQualified ? '✓' : '—';
-          return `<tr>
-          <td style="color:#3d4955;font-size:0.8rem;">${esc(r.supplierName || '—')}</td>
-          <td style="color:#566176;font-size:0.75rem;">${fmtDate(r.supplierCreatedAt)}</td>
-          <td style="text-align:center;color:${r.packageQualified ? '#059669' : '#9ca3af'}">${pkg}</td>
-          <td style="text-align:center;color:${r.subscriptionQualified ? '#059669' : '#9ca3af'}">${sub}</td>
-        </tr>`;
-        })
-        .join('');
-
-      body.innerHTML = `
-        <!-- Account Info -->
-        <div class="partner-detail-section">
-          <div class="partner-detail-section-title">Account Info</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem 1rem;font-size:0.83rem;">
-            <div style="color:#566176">Ref Code</div><div style="color:#4f46e5;font-family:monospace;font-weight:600;">${esc(partner.refCode)}</div>
-            <div style="color:#566176">Status</div><div>${statusBadge(partner.status)}</div>
-            <div style="color:#566176">Joined</div><div style="color:#17202f">${fmtDate(partner.createdAt)}</div>
-            <div style="color:#566176">Company</div><div style="color:#17202f">${esc(partner.user?.company || '—')}</div>
-          </div>
-          <div style="margin-top:0.75rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
-            <button class="ef-cta ap-action-btn ap-action-btn--credit" data-partners-action="adjust-credits" data-partner-id="${esc(partnerId)}" style="font-size:0.78rem;">Adjust Credits</button>
-          </div>
-        </div>
-
-        <!-- Credits summary -->
-        <div class="partner-detail-section">
-          <div class="partner-detail-section-title">Credits</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.6rem;margin-bottom:1rem;">
-            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:0.75rem;text-align:center;">
-              <div style="font-size:1.25rem;font-weight:700;color:#047857">${(credits.balance || 0).toLocaleString()}</div>
-              <div style="font-size:0.7rem;color:#566176;margin-top:0.2rem">Balance</div>
-            </div>
-            <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:0.75rem;text-align:center;">
-              <div style="font-size:1.25rem;font-weight:700;color:#b45309">${(credits.packageBonusTotal || 0).toLocaleString()}</div>
-              <div style="font-size:0.7rem;color:#566176;margin-top:0.2rem">Pkg Bonuses</div>
-            </div>
-            <div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:10px;padding:0.75rem;text-align:center;">
-              <div style="font-size:1.25rem;font-weight:700;color:#7c3aed">${(credits.subscriptionBonusTotal || 0).toLocaleString()}</div>
-              <div style="font-size:0.7rem;color:#566176;margin-top:0.2rem">Sub Bonuses</div>
-            </div>
-          </div>
-
-          ${
-            txnRows
-              ? `
-          <div style="overflow-x:auto">
-            <table style="width:100%;border-collapse:collapse;font-size:0.8rem;">
-              <thead>
-                <tr>
-                  <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Type</th>
-                  <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Amount</th>
-                  <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Date</th>
-                  <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Notes</th>
-                </tr>
-              </thead>
-              <tbody>${txnRows}</tbody>
-            </table>
-          </div>`
-              : '<p style="color:#566176;font-size:0.8rem;padding:0.5rem 0">No transactions yet.</p>'
-          }
-        </div>
-
-        <!-- Referrals -->
-        <div class="partner-detail-section">
-          <div class="partner-detail-section-title">Referrals (${(referrals || []).length})</div>
-          ${
-            refRows
-              ? `
-          <div style="overflow-x:auto">
-            <table style="width:100%;border-collapse:collapse;font-size:0.8rem;">
-              <thead>
-                <tr>
-                  <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Supplier</th>
-                  <th style="text-align:left;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Signed Up</th>
-                  <th style="text-align:center;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Pkg</th>
-                  <th style="text-align:center;padding:0.4rem;color:#566176;font-size:0.7rem;text-transform:uppercase;border-bottom:1px solid #e8e5de">Sub</th>
-                </tr>
-              </thead>
-              <tbody>${refRows}</tbody>
-            </table>
-          </div>`
-              : '<p style="color:#566176;font-size:0.8rem;padding:0.5rem 0">No referrals yet.</p>'
-          }
-        </div>`;
+      body.innerHTML = partnerDetailMarkup(data, partnerId);
       detailPanelLoaded = true;
+      if (scroller) {
+        scroller.scrollTop = scrollTop;
+      }
+      restoreDetailPageFocus(body, navigation);
     } catch {
       if (generation !== detailLoadGeneration || currentDetailId !== partnerId) {
         return;
@@ -426,8 +498,12 @@
     if (scrim) {
       scrim.classList.remove('show');
     }
+    const opener = [...document.querySelectorAll('[data-action="view"]')].find(
+      button => button.dataset.id === currentDetailId
+    );
     currentDetailId = null;
     detailPanelLoaded = false;
+    opener?.focus();
   }
 
   // ── Status toggle ─────────────────────────────────────────────────────────────
@@ -587,9 +663,10 @@
       }
       const panel = document.getElementById('partner-detail-panel');
       const adjust = panel?.querySelector('[data-partners-action="adjust-credits"]');
-      const target = adjust?.dataset.partnerId === origin.partnerId
-        ? adjust
-        : panel?.querySelector('[data-partners-action="retry-detail"], #close-detail-btn');
+      const target =
+        adjust?.dataset.partnerId === origin.partnerId
+          ? adjust
+          : panel?.querySelector('[data-partners-action="retry-detail"], #close-detail-btn');
       target?.focus();
       return;
     }
@@ -829,16 +906,15 @@
             await togglePartnerStatus(decision, 'active');
             return;
           }
-          const confirmed =
-            window.AdminShared?.showConfirmModal
-              ? await window.AdminShared.showConfirmModal({
-                  title: 'Disable partner?',
-                  message:
-                    'This partner will no longer earn credits. You can re-enable them at any time.',
-                  confirmText: 'Disable',
-                  cancelText: 'Cancel',
-                })
-              : false; // AdminShared always present on admin pages; default false (safe) if unavailable
+          const confirmed = window.AdminShared?.showConfirmModal
+            ? await window.AdminShared.showConfirmModal({
+                title: 'Disable partner?',
+                message:
+                  'This partner will no longer earn credits. You can re-enable them at any time.',
+                confirmText: 'Disable',
+                cancelText: 'Cancel',
+              })
+            : false; // AdminShared always present on admin pages; default false (safe) if unavailable
           if (confirmed) {
             await togglePartnerStatus(decision, 'disabled');
           }
@@ -894,6 +970,18 @@
         case 'adjust-credits':
           openCreditModal(partnerId, button, true);
           break;
+        case 'detail-page': {
+          const { kind, direction } = button.dataset;
+          if (
+            partnerId === currentDetailId &&
+            detailPanelLoaded &&
+            Object.hasOwn(detailPages, kind)
+          ) {
+            detailPages[kind] += direction === 'previous' ? -1 : 1;
+            openDetailPanel(partnerId, { kind, direction });
+          }
+          break;
+        }
         default:
           break;
       }
@@ -955,9 +1043,11 @@
         }
         const first = controls[0];
         const last = controls[controls.length - 1];
-        if (!overlay.contains(document.activeElement) ||
-            (e.shiftKey && document.activeElement === first) ||
-            (!e.shiftKey && document.activeElement === last)) {
+        if (
+          !overlay.contains(document.activeElement) ||
+          (e.shiftKey && document.activeElement === first) ||
+          (!e.shiftKey && document.activeElement === last)
+        ) {
           e.preventDefault();
           (e.shiftKey ? last : first).focus();
         }
@@ -1136,6 +1226,7 @@
         tab('partners'),
         tab('cashouts', () => window.AdminCashouts?.start()),
         tab('report', () => window.AdminCampaignReport?.start()),
+        tab('review', () => window.AdminPartnerWorkbench?.start()),
       ],
       activeClass: 'admin-tab--active',
       initial: 'partners',

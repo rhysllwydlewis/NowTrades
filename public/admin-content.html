@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2">
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653">
-  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=64a662c65c12">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=c246fdd67909">
   <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=ed6e7ed2c0fb">
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
@@ -181,7 +181,7 @@
     <div id="featured" class="tab-content">
       <div class="card">
         <h2>Featured Services</h2>
-        <p class="small">Select services to feature on the homepage.</p>
+        <p class="small">Editorial flags prioritise category listings and contribute to the separate featured-services feed. Homepage sponsorship is plan-based, not controlled here.</p>
         
         <div id="featuredPackagesList">
           <p class="small">Loading services...</p>
@@ -198,11 +198,13 @@
           </div>
           <button type="button" class="ef-cta btn btn-secondary" id="reviewQueueRunBtn">Check for this month's tasks</button>
         </div>
+        <p id="reviewRunStatus" class="small" role="status" aria-live="polite"></p>
+        <p id="reviewQueueStatus" class="small" role="status" aria-live="polite"></p>
         <div id="reviewQueueContent"><p class="small">Loading review tasks...</p></div>
         <div class="info-row">
-          <span class="info-label">Email review digest</span>
+          <span class="info-label">Email review digest <span id="reviewDigestStatus" class="small" role="status">Loading</span></span>
           <label class="switch">
-            <input type="checkbox" id="reviewEmailDigestToggle">
+            <input type="checkbox" id="reviewEmailDigestToggle" disabled aria-describedby="reviewDigestStatus">
             <span class="slider round"></span>
           </label>
         </div>
@@ -262,12 +264,12 @@
   </div>
   </footer>
 
-<script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
+<script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
 <script src="/assets/js/utils/package-price.js?v=1.0.0"></script>
 <script src="/assets/js/pages/admin-management-overhaul.js?v=278d2180565c" defer></script>
 <script src="/assets/js/utils/modal-a11y.js?v=0c79098569a1" defer></script>
 <script src="/assets/js/pages/admin-content-receipts.js?v=2" defer></script>
-<script src="/assets/js/pages/admin-content-init.js?v=content-revisions-4-faq" defer></script>
+<script src="/assets/js/pages/admin-content-init.js?v=33cfc94580da" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
 </html>

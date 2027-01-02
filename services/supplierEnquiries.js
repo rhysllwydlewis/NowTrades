@@ -433,9 +433,10 @@ async function listEnquiries({ supplierId, query, now = new Date() }) {
  *
  * @param {string} supplierId - Supplier id (from the session)
  * @param {string} id - Enquiry id
+ * @param {string|null} ownerId - Current signed-in owner, required for job photos
  * @returns {Promise<Object|null>} Full enquiry with status, or null (unknown or not theirs)
  */
-async function getEnquiry(supplierId, id) {
+async function getEnquiry(supplierId, id, ownerId = null) {
   const source = sourceOfId(id);
   if (!source) {
     return null;
@@ -456,6 +457,11 @@ async function getEnquiry(supplierId, id) {
   const enquiry =
     source === SOURCES.quote_request ? normaliseQuoteRequest(doc) : normaliseContactEnquiry(doc);
   const states = await loadStates(supplierId);
+  // Only the addressed owner may open pictures. Exclude summaries, exports and replies.
+  if (ownerId && source === SOURCES.quote_request && Array.isArray(doc.jobPhotos) &&
+      doc.photoRecipients?.some(target => target.id === supplierId && target.owner === ownerId)) {
+    enquiry.jobPhotos = doc.jobPhotos;
+  }
   const replyHistory = await loadReplyHistory(supplierId, id);
   return {
     ...enquiry,

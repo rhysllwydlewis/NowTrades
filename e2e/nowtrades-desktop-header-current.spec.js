@@ -31,7 +31,7 @@ test('header distinguishes the home route, current sections and current pages', 
   await expect(drawerCurrent).toHaveCount(0);
   await expect(page.locator('#nt-search button[type="submit"]')).toHaveCSS(
     'background-color',
-    'rgb(255, 176, 32)'
+    'rgb(255, 176, 13)'
   );
 
   // Follow actual section links so hashchange, not a fresh page boot, sets the current state.

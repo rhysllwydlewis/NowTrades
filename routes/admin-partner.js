@@ -15,6 +15,7 @@ const { csrfProtection } = require('../middleware/csrf');
 const { auditLog } = require('../middleware/audit');
 const { AUDIT_ACTIONS } = require('../middleware/audit-actions');
 const partnerService = require('../services/partnerService');
+const { paginatePartnerRows, newestPartnerRows } = require('../utils/adminPartnerPaging');
 const { runAdminCreditAdjustment } = require('../services/adminPartnerCreditAdjustment.service');
 
 const router = express.Router();
@@ -102,11 +103,13 @@ function pointsForReferral(txnIndex, referral) {
 function qualificationFlags(txnIndex, referral) {
   return {
     packageQualified:
-      !!referral.packageQualified || hasReferralTxn(txnIndex, referral, 'PACKAGE_BONUS'),
+      Boolean(referral.packageQualified) || hasReferralTxn(txnIndex, referral, 'PACKAGE_BONUS'),
     subscriptionQualified:
-      !!referral.subscriptionQualified || hasReferralTxn(txnIndex, referral, 'SUBSCRIPTION_BONUS'),
+      Boolean(referral.subscriptionQualified) ||
+      hasReferralTxn(txnIndex, referral, 'SUBSCRIPTION_BONUS'),
     firstReviewQualified:
-      !!referral.firstReviewQualified || hasReferralTxn(txnIndex, referral, 'FIRST_REVIEW_BONUS'),
+      Boolean(referral.firstReviewQualified) ||
+      hasReferralTxn(txnIndex, referral, 'FIRST_REVIEW_BONUS'),
   };
 }
 
@@ -136,20 +139,19 @@ router.get('/', async (req, res) => {
     for (const partner of partners) {
       // Legacy records without a real stored ID are visible but read-only.
       // Do not invent an identity or group unrelated unlinked credits/referrals.
-      const p = partner;
-      const identityAvailable = typeof p.id === 'string' && p.id.trim().length > 0;
-      const user = usersById.get(p.userId);
-      const ledger = identityAvailable ? transactionsByPartner.get(p.id) || [] : null;
+      const identityAvailable = typeof partner.id === 'string' && partner.id.trim().length > 0;
+      const user = usersById.get(partner.userId);
+      const ledger = identityAvailable ? transactionsByPartner.get(partner.id) || [] : null;
       const balance = ledger ? partnerService.summariseBalance(ledger) : null;
-      const partnerReferrals = identityAvailable ? referralsByPartner.get(p.id) || [] : null;
+      const partnerReferrals = identityAvailable ? referralsByPartner.get(partner.id) || [] : null;
       enriched.push({
-        id: identityAvailable ? p.id : null,
+        id: identityAvailable ? partner.id : null,
         identityAvailable,
-        userId: p.userId,
-        refCode: p.refCode,
-        status: p.status,
-        createdAt: p.createdAt,
-        updatedAt: p.updatedAt ?? null,
+        userId: partner.userId,
+        refCode: partner.refCode,
+        status: partner.status,
+        createdAt: partner.createdAt,
+        updatedAt: partner.updatedAt ?? null,
         user: user ? { name: user.name, email: user.email, company: user.company } : null,
         credits: balance
           ? {
@@ -171,15 +173,16 @@ router.get('/', async (req, res) => {
     let list = enriched;
     // Exclude soft-deleted partners and any residual orphans (user deleted without soft-delete cascade)
     list = list.filter(p => p.status !== 'deleted' && p.user !== null);
-    if (search) {
-      const s = search.toLowerCase();
-      list = list.filter(
-        p =>
-          (p.refCode || '').toLowerCase().includes(s) ||
-          (p.id || '').toLowerCase().includes(s) ||
-          (p.user?.name || '').toLowerCase().includes(s) ||
-          (p.user?.email || '').toLowerCase().includes(s) ||
-          (p.user?.company || '').toLowerCase().includes(s)
+    const query = String(search || '')
+      .trim()
+      .toLowerCase();
+    if (query) {
+      list = list.filter(p =>
+        [p.refCode, p.id, p.user?.name, p.user?.email, p.user?.company].some(value =>
+          String(value || '')
+            .toLowerCase()
+            .includes(query)
+        )
       );
     }
 
@@ -197,86 +200,134 @@ router.get('/', async (req, res) => {
  * GET /api/admin/partners/campaign-report
  * Summarise partner referrals by UTM/campaign/source and partner.
  */
+function campaignReportItem(referral, partner, partnerUser, supplierUser, txnIndex) {
+  return {
+    id: referral.id,
+    partnerId: referral.partnerId,
+    partnerRefCode: partner.refCode || null,
+    partnerName: partnerUser ? partnerUser.name || partnerUser.email : 'Unknown partner',
+    partnerEmail: partnerUser ? partnerUser.email : null,
+    supplierUserId: referral.supplierUserId,
+    supplierName: supplierUser ? supplierUser.name || supplierUser.email : 'Unknown supplier',
+    supplierEmail: supplierUser ? supplierUser.email : null,
+    supplierCompany: supplierUser ? supplierUser.company || null : null,
+    source: safeKey(referral.source),
+    medium: safeKey(referral.medium, 'unknown_medium'),
+    campaign: safeKey(referral.campaign, 'direct_or_unknown'),
+    content: safeKey(referral.content, ''),
+    term: safeKey(referral.term, ''),
+    ...qualificationFlags(txnIndex, referral),
+    pointsAwarded: pointsForReferral(txnIndex, referral),
+    supplierCreatedAt: referral.supplierCreatedAt,
+    attributionExpiresAt: referral.attributionExpiresAt,
+    createdAt: referral.createdAt,
+  };
+}
+
+function campaignItemMatches(item, search) {
+  return (
+    !search ||
+    [
+      item.partnerName,
+      item.partnerEmail,
+      item.partnerRefCode,
+      item.supplierName,
+      item.supplierEmail,
+      item.supplierCompany,
+      item.source,
+      item.medium,
+      item.campaign,
+      item.content,
+      item.term,
+    ].some(value =>
+      String(value || '')
+        .toLowerCase()
+        .includes(search)
+    )
+  );
+}
+
+function campaignReportSummaries(items) {
+  const byCampaign = new Map();
+  const byPartner = new Map();
+  for (const item of items) {
+    const campaignBucket = startReportBucket(
+      byCampaign,
+      JSON.stringify([item.source, item.medium, item.campaign]),
+      {
+        source: item.source,
+        medium: item.medium,
+        campaign: item.campaign,
+      }
+    );
+    const partnerBucket = startReportBucket(byPartner, item.partnerId || 'unknown_partner', {
+      partnerId: item.partnerId,
+      partnerRefCode: item.partnerRefCode,
+      partnerName: item.partnerName,
+      partnerEmail: item.partnerEmail,
+    });
+    for (const bucket of [campaignBucket, partnerBucket]) {
+      bucket.referrals += 1;
+      bucket.packageQualified += item.packageQualified ? 1 : 0;
+      bucket.subscriptionQualified += item.subscriptionQualified ? 1 : 0;
+      bucket.firstReviewQualified += item.firstReviewQualified ? 1 : 0;
+      bucket.pointsAwarded += item.pointsAwarded;
+    }
+  }
+  const sortBuckets = (a, b) =>
+    b.referrals - a.referrals ||
+    b.pointsAwarded - a.pointsAwarded ||
+    String(a.key).localeCompare(String(b.key));
+  return {
+    campaignSummary: Array.from(byCampaign.values()).sort(sortBuckets),
+    partnerSummary: Array.from(byPartner.values()).sort(sortBuckets),
+  };
+}
+
 router.get('/campaign-report', async (req, res) => {
   try {
-    const referrals = (await dbUnified.read('partner_referrals')) || [];
-    const partners = (await dbUnified.read('partners')) || [];
-    const users = (await dbUnified.read('users')) || [];
-    const txns = (await dbUnified.read('partner_credit_transactions')) || [];
+    const strict = { throwOnError: true, requireCurrent: true };
+    const [referrals, partners, users, txns] = await Promise.all([
+      dbUnified.read('partner_referrals', strict),
+      dbUnified.read('partners', strict),
+      dbUnified.read('users', strict),
+      dbUnified.read('partner_credit_transactions', strict),
+    ]);
     const txnIndex = buildTxnIndex(txns);
-
-    const byCampaign = new Map();
-    const byPartner = new Map();
+    const partnersById = new Map(partners.map(partner => [partner.id, partner]));
+    const usersById = new Map(users.map(user => [user.id, user]));
+    const search = String(req.query.search || '')
+      .trim()
+      .toLowerCase();
     const items = referrals
       .map(referral => {
-        const partner = partners.find(p => p.id === referral.partnerId) || {};
-        const partnerUser = users.find(u => u.id === partner.userId) || null;
-        const supplierUser = users.find(u => u.id === referral.supplierUserId) || null;
-        const source = safeKey(referral.source);
-        const medium = safeKey(referral.medium, 'unknown_medium');
-        const campaign = safeKey(referral.campaign, 'direct_or_unknown');
-        const content = safeKey(referral.content, '');
-        const term = safeKey(referral.term, '');
-        const pointsAwarded = pointsForReferral(txnIndex, referral);
-        const flags = qualificationFlags(txnIndex, referral);
-        const campaignKey = `${source}::${medium}::${campaign}`;
-        const partnerKey = referral.partnerId || 'unknown_partner';
-
-        const campaignBucket = startReportBucket(byCampaign, campaignKey, {
-          source,
-          medium,
-          campaign,
-        });
-        const partnerBucket = startReportBucket(byPartner, partnerKey, {
-          partnerId: referral.partnerId,
-          partnerRefCode: partner.refCode || null,
-          partnerName: partnerUser ? partnerUser.name || partnerUser.email : 'Unknown partner',
-          partnerEmail: partnerUser ? partnerUser.email : null,
-        });
-
-        [campaignBucket, partnerBucket].forEach(bucket => {
-          bucket.referrals += 1;
-          bucket.packageQualified += flags.packageQualified ? 1 : 0;
-          bucket.subscriptionQualified += flags.subscriptionQualified ? 1 : 0;
-          bucket.firstReviewQualified += flags.firstReviewQualified ? 1 : 0;
-          bucket.pointsAwarded += pointsAwarded;
-        });
-
-        return {
-          id: referral.id,
-          partnerId: referral.partnerId,
-          partnerRefCode: partner.refCode || null,
-          partnerName: partnerUser ? partnerUser.name || partnerUser.email : 'Unknown partner',
-          partnerEmail: partnerUser ? partnerUser.email : null,
-          supplierUserId: referral.supplierUserId,
-          supplierName: supplierUser ? supplierUser.name || supplierUser.email : 'Unknown supplier',
-          supplierEmail: supplierUser ? supplierUser.email : null,
-          supplierCompany: supplierUser ? supplierUser.company || null : null,
-          source,
-          medium,
-          campaign,
-          content,
-          term,
-          ...flags,
-          pointsAwarded,
-          supplierCreatedAt: referral.supplierCreatedAt,
-          attributionExpiresAt: referral.attributionExpiresAt,
-          createdAt: referral.createdAt,
-        };
+        const partner = partnersById.get(referral.partnerId) || {};
+        return campaignReportItem(
+          referral,
+          partner,
+          usersById.get(partner.userId),
+          usersById.get(referral.supplierUserId),
+          txnIndex
+        );
       })
-      .sort(
-        (a, b) =>
-          new Date(b.supplierCreatedAt || b.createdAt) -
-          new Date(a.supplierCreatedAt || a.createdAt)
-      );
-
-    const campaignSummary = Array.from(byCampaign.values()).sort(
-      (a, b) => b.referrals - a.referrals || b.pointsAwarded - a.pointsAwarded
+      .filter(item => campaignItemMatches(item, search))
+      .sort(newestPartnerRows(item => item.supplierCreatedAt || item.createdAt));
+    const { campaignSummary, partnerSummary } = campaignReportSummaries(items);
+    const { items: pageItems, ...referralPage } = paginatePartnerRows(
+      items,
+      req.query.page,
+      req.query.limit
     );
-    const partnerSummary = Array.from(byPartner.values()).sort(
-      (a, b) => b.referrals - a.referrals || b.pointsAwarded - a.pointsAwarded
+    const { items: campaignItems, ...campaignPage } = paginatePartnerRows(
+      campaignSummary,
+      req.query.campaignPage,
+      25
     );
-
+    const { items: partnerItems, ...partnerPage } = paginatePartnerRows(
+      partnerSummary,
+      req.query.partnerPage,
+      25
+    );
     res.json({
       ok: true,
       totals: {
@@ -288,9 +339,10 @@ router.get('/campaign-report', async (req, res) => {
         subscriptionQualified: items.filter(item => item.subscriptionQualified).length,
         firstReviewQualified: items.filter(item => item.firstReviewQualified).length,
       },
-      campaignSummary,
-      partnerSummary,
-      items: items.slice(0, 200),
+      campaignSummary: campaignItems,
+      partnerSummary: partnerItems,
+      items: pageItems,
+      pagination: { referrals: referralPage, campaigns: campaignPage, partners: partnerPage },
     });
   } catch (err) {
     logger.error('Error building partner campaign report:', err);
@@ -391,10 +443,10 @@ router.patch('/payout-requests/:ticketId/status', csrfProtection, async (req, re
         payoutValueGbp: ticket.payoutValueGbp || null,
       },
     });
-    res.json({ ok: true, status });
+    return res.json({ ok: true, status });
   } catch (err) {
     logger.error('Error updating payout ticket status:', err);
-    res.status(500).json({ error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -406,19 +458,30 @@ router.patch('/payout-requests/:ticketId/status', csrfProtection, async (req, re
  */
 router.get('/:id', async (req, res) => {
   try {
-    const partner = await partnerService.getPartnerById(req.params.id);
+    const strict = { throwOnError: true, requireCurrent: true };
+    const partner = await partnerService.getPartnerById(req.params.id, strict);
     if (!partner) {
       return res.status(404).json({ error: 'Partner not found' });
     }
-
-    const users = await dbUnified.read('users');
-    const user = users.find(u => u.id === partner.userId);
-    const balance = await partnerService.getBalance(partner.id);
-    const referrals = await partnerService.listReferralsByPartnerId(partner.id);
-
-    // Enrich referrals with user names
-    const enrichedReferrals = referrals.map(r => {
-      const su = users.find(u => u.id === r.supplierUserId);
+    const [users, balance, referrals] = await Promise.all([
+      dbUnified.read('users', strict),
+      partnerService.getBalance(partner.id),
+      partnerService.listReferralsByPartnerId(partner.id, strict),
+    ]);
+    const usersById = new Map(users.map(user => [user.id, user]));
+    const user = usersById.get(partner.userId);
+    const { items: transactions, ...transactionPage } = paginatePartnerRows(
+      [...(balance.transactions || [])].sort(newestPartnerRows(item => item.createdAt)),
+      req.query.transactionPage,
+      20
+    );
+    const { items: referralRows, ...referralPage } = paginatePartnerRows(
+      [...referrals].sort(newestPartnerRows(item => item.supplierCreatedAt || item.createdAt)),
+      req.query.referralPage,
+      20
+    );
+    const enrichedReferrals = referralRows.map(r => {
+      const su = usersById.get(r.supplierUserId);
       return {
         ...r,
         supplierName: su ? su.name || su.email : 'Unknown',
@@ -426,24 +489,21 @@ router.get('/:id', async (req, res) => {
         supplierCompany: su ? su.company || null : null,
       };
     });
-
     const baseUrl = process.env.BASE_URL || 'https://nowtrades.com';
     const refLink = `${baseUrl}/auth?ref=${partner.refCode}&role=supplier`;
-
-    res.json({
+    return res.json({
       partner: {
         ...partner,
         refLink,
         user: user ? { name: user.name, email: user.email, company: user.company } : null,
       },
-      credits: balance,
-      referrals: enrichedReferrals.sort(
-        (a, b) => new Date(b.supplierCreatedAt) - new Date(a.supplierCreatedAt)
-      ),
+      credits: { ...balance, transactions },
+      referrals: enrichedReferrals,
+      pagination: { transactions: transactionPage, referrals: referralPage },
     });
   } catch (err) {
     logger.error('Error fetching partner detail:', err);
-    res.status(500).json({ error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -524,7 +584,9 @@ router.patch('/:id/status', csrfProtection, async (req, res) => {
   } catch (err) {
     logger.error('Error updating partner status:', err);
     const status = [409, 503].includes(err.status) ? err.status : 500;
-    res.status(status).json({ error: status === 500 ? 'Internal server error' : err.message });
+    return res
+      .status(status)
+      .json({ error: status === 500 ? 'Internal server error' : err.message });
   }
 });
 

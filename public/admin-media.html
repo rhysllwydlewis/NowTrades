@@ -14,12 +14,12 @@
   <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2">
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653">
-  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=64a662c65c12">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=c246fdd67909">
   <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=ed6e7ed2c0fb">
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c">
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=e5bbe9f12f9c">
-  <link rel="stylesheet" href="/assets/css/admin-media.css?v=24686afdc283">
+  <link rel="stylesheet" href="/assets/css/admin-media.css?v=11b374bf5511">
   <link rel="stylesheet" href="/assets/css/admin-management-overhaul.css?v=18.7.0">
   <link rel="icon" href="/assets/nowtrades/tab-8d1881db107c.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="/assets/nowtrades/tab-9acd1b59e0b0.svg">
@@ -85,8 +85,8 @@
   </div>
 </main>
 
-<div class="modal" id="photoModal">
-  <div class="modal-content">
+<div class="modal" id="photoModal" aria-hidden="true">
+  <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="photoModalTitle">
     <h2 id="photoModalTitle" class="sr-only">Media preview</h2>
     <button class="ef-cta modal-close" id="modalClose" aria-label="Close media preview">×</button>
     <div id="modalMediaMount">
@@ -95,7 +95,7 @@
     <div class="modal-info">
       <p id="modalPhotographer"></p>
       <p id="modalDimensions"></p>
-      <div style="display:flex;gap:0.5rem;margin-top:1rem;">
+      <div class="media-preview-actions">
         <button class="ef-cta pexels-btn pexels-btn-primary" id="modalCopyUrl">Copy Media URL</button>
         <button class="ef-cta pexels-btn pexels-btn-secondary" id="modalViewPexels">View on Pexels</button>
         <button class="ef-cta pexels-btn pexels-btn-primary" id="modalUseHomepage">Use on homepage</button>
@@ -144,10 +144,11 @@
   </div>
 </footer>
 
-<script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
+<script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
 <script src="/assets/js/pages/admin-management-overhaul.js?v=278d2180565c" defer></script>
-<script src="/assets/js/pages/admin-media-init.js?v=18.5.14" defer></script>
-<script src="/assets/js/pages/admin-media-upload-library.js?v=649f19bc7ff0" defer></script>
+<script src="/assets/js/utils/admin-media-dialog.js?v=fd65709c4756" defer></script>
+<script src="/assets/js/pages/admin-media-init.js?v=1213b59d804e" defer></script>
+<script src="/assets/js/pages/admin-media-upload-library.js?v=fd92ca630a4f" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
 </html>

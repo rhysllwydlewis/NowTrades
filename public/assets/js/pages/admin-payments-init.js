@@ -117,8 +117,7 @@
   function renderStats(summary, stripeAnalytics) {
     const stats = summary;
     const undatedRefunds = Number(stats.undatedRefundTotal) || 0;
-    const useStripe =
-      stripeAnalytics?.available && typeof stripeAnalytics.netRevenueLast30Days === 'number';
+    const useStripe = window.AdminStripeReporting?.hasCompleteReport(stripeAnalytics);
 
     const setText = (elementId, text) => {
       const element = document.getElementById(elementId);
@@ -142,7 +141,7 @@
       undatedRefunds > 0
         ? `Dated net this month; ${formatPounds(undatedRefunds)} refunds have no confirmed date`
         : useStripe
-          ? `This month. Stripe, last 30 days: ${formatPounds(stripeAnalytics.netRevenueLast30Days)}`
+          ? `Local this month. Stripe charge net (30 days): ${window.AdminStripeReporting.formatRows(stripeAnalytics.chargeTotals, 'netMinor', 'No captured charges').join('; ')}`
           : 'This month, after refunds'
     );
   }
@@ -400,11 +399,20 @@
     if (request !== generation) {
       return;
     }
-    const connected = stripe?.available === true;
-    const disabled = stripe?.available === false && stripe.status === 'not_configured';
+    const provider = window.AdminStripeReporting?.reportState(stripe) || 'unknown';
+    const connected = provider === 'available';
+    const disabled = provider === 'disabled';
     const indicator = document.getElementById('stripeStatus');
     if (indicator) {
-      indicator.textContent = connected ? 'Connected' : disabled ? 'Not configured' : 'Unavailable';
+      indicator.textContent = connected
+        ? 'Connected'
+        : disabled
+          ? 'Not configured'
+          : provider === 'partial'
+            ? 'Incomplete'
+            : provider === 'unknown'
+              ? 'Unknown'
+              : 'Unavailable';
       indicator.style.background = connected ? '#dcfce7' : '#fef3c7';
       indicator.style.color = connected ? '#166534' : '#92400e';
     }
@@ -423,7 +431,12 @@
       if (connected || disabled) {
         AdminShared.showToast('Payment records refreshed', 'success');
       } else {
-        AdminShared.showToast('Payment records refreshed; Stripe unavailable', 'warning');
+        AdminShared.showToast(
+          provider === 'partial'
+            ? 'Payment records refreshed; Stripe incomplete'
+            : 'Payment records refreshed; Stripe unavailable',
+          'warning'
+        );
       }
     }
   }

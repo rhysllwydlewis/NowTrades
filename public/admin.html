@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/assets/css/animations.css?v=18.3.2">
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
   <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653">
-  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=64a662c65c12">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=c246fdd67909">
   <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=ed6e7ed2c0fb">
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c">
     <link rel="icon" href="/assets/nowtrades/tab-8d1881db107c.ico" sizes="any">
@@ -28,13 +28,13 @@
     <link rel="manifest" href="/site.webmanifest?v=ac2c41178c47">
     <meta name="msapplication-config" content="/browserconfig.xml">
   <script src="/assets/js/dashboard-guard.js?v=916ef03bc7e9"></script>
-  <script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
+  <script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
   <script src="/assets/js/components.js?v=dd847386f6e2" defer></script>
   <script src="/assets/js/admin-navbar.js?v=269bf5e5e8a3" defer></script>
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=e5bbe9f12f9c">
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=9e22e880ae39">
-  <link rel="stylesheet" href="/assets/css/admin-dashboard-home.css?v=879170fada1c">
+  <link rel="stylesheet" href="/assets/css/admin-dashboard-home.css?v=2bb57bd5f369">
 </head>
 <body class="has-admin-navbar admin adh-page">
 <div id="adminNavbarMount"></div>
@@ -79,7 +79,7 @@
       <a class="adh-summary__link" href="/admin-suppliers">Manage trade businesses</a>
     </div>
     <div class="adh-summary__cell">
-      <p class="adh-summary__label">Revenue</p>
+      <p class="adh-summary__label" id="totalRevenueLabel">Revenue</p>
       <p class="adh-summary__value" id="totalRevenueCount">—</p>
       <p class="adh-summary__note" id="totalRevenueChange">—</p>
       <a id="paymentsAnalyticsBtn" class="adh-summary__link" href="/admin-analytics?tab=payments">Payments</a>
@@ -89,11 +89,11 @@
   <div class="adh-grid">
     <div class="adh-col">
 
-      <!-- Needs your attention -->
+      <!-- Verification and moderation queues -->
       <section class="adh-card" aria-labelledby="adhQueueTitle">
         <header class="adh-card__head">
           <div>
-            <h2 class="adh-card__title" id="adhQueueTitle">Needs your attention</h2>
+            <h2 class="adh-card__title" id="adhQueueTitle">Verification &amp; moderation queues</h2>
           </div>
         </header>
         <ul class="adh-list">
@@ -232,7 +232,7 @@
           <div class="adh-card__actions">
             <button id="downloadUsersCsv" type="button" class="adh-btn adh-btn--sm">Users (CSV)</button>
             <button id="downloadMarketingCsv" type="button" class="adh-btn adh-btn--sm">Marketing list</button>
-            <button id="downloadAllJson" type="button" class="adh-btn adh-btn--sm">All data (JSON)</button>
+            <button id="downloadAllJson" type="button" class="adh-btn adh-btn--sm">Selected data (JSON)</button>
           </div>
         </details>
       </section>
@@ -321,7 +321,8 @@
 <script src="/assets/js/utils/global-error-handler.js?v=18.8.5" defer></script>
 <script src="/assets/js/utils/sentry-browser-init.js?v=9e634fe01eeb" defer></script>
 <script src="/assets/js/pages/admin-exchange-nav.js?v=185edd0cf086" defer></script>
-<script src="/assets/js/pages/admin-init.js?v=8674148406f0" defer></script>
+<script src="/assets/js/utils/admin-stripe-reporting.js?v=7b368b8d1cf6" defer></script>
+<script src="/assets/js/pages/admin-init.js?v=c846b649c52a" defer></script>
 <script src="/assets/js/admin-features.js?v=18.7.0" defer></script>
 <script src="/assets/js/pages/admin-messages-init.js?v=7324132c3d2b" defer></script>
 

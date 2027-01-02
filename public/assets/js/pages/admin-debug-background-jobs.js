@@ -15,6 +15,37 @@
     disabled: ['Disabled', ''],
   };
 
+  const NEWSLETTER_OUTCOMES = {
+    'not-due': 'No send due',
+    'email-disabled': 'Email disabled',
+    skipped: 'Skipped',
+    'check-failed': 'Scheduler error',
+    'all-failed': 'All recipients failed',
+    accepted: 'All accepted by provider',
+    'no-recipients': 'No eligible recipients',
+    attention: 'Not all accepted',
+    unconfirmed: 'Batch outcome unconfirmed',
+  };
+
+  function newsletterOutcomeLabel(outcome) {
+    return Object.hasOwn(NEWSLETTER_OUTCOMES, outcome) ? NEWSLETTER_OUTCOMES[outcome] : '—';
+  }
+
+  function newsletterBatchLabel(batch) {
+    if (batch === undefined) {
+      return 'Batch outcome unconfirmed';
+    }
+    if (!batch) {
+      return 'No batch outcome recorded';
+    }
+    const label = newsletterOutcomeLabel(batch.outcome);
+    const { accepted, total, failed } = batch.metrics || {};
+    return batch.outcome !== 'unconfirmed' &&
+      [accepted, total, failed].every(value => Number.isSafeInteger(value) && value >= 0)
+      ? `${label} · ${accepted}/${total} accepted, ${failed} failed`
+      : label;
+  }
+
   const listEl = document.getElementById('bj-jobs-list');
   const statsEl = document.getElementById('bj-stats-bar');
   const generatedEl = document.getElementById('bj-generated-at');
@@ -104,10 +135,12 @@
           <thead><tr><th>Status</th><th>Finished</th><th>Duration</th><th>Trigger</th><th>Source</th></tr></thead>
           <tbody>${history
             .map(run => {
-              const label = HEALTH_LABELS[run.status === 'success' ? 'healthy' : run.status] || [
-                run.status,
-                '•',
-              ];
+              const label = run.newsletterOutcome
+                ? [newsletterOutcomeLabel(run.newsletterOutcome), '']
+                : HEALTH_LABELS[run.status === 'success' ? 'healthy' : run.status] || [
+                    run.status,
+                    '•',
+                  ];
               return `<tr>
                 <td>${label[1]} ${escapeHtml(label[0])}</td>
                 <td>${escapeHtml(formatDate(run.finishedAt || run.startedAt))}</td>
@@ -156,6 +189,7 @@
       jobs
         .map(job => {
           const [label, icon] = HEALTH_LABELS[job.health] || [job.health, '•'];
+          const newsletter = job.key === 'newsletter-cadence';
           const telemetryLabel =
             job.telemetry === 'full'
               ? 'Full telemetry'
@@ -178,9 +212,9 @@
             <div class="bj-job-grid">
               <div><span>Schedule</span><strong>${escapeHtml(job.schedule || '—')}</strong><small>${escapeHtml([job.scheduleSource, job.timezone].filter(Boolean).join(' · '))}</small></div>
               <div><span>Next expected run</span><strong>${escapeHtml(formatDate(job.nextRun))}</strong></div>
-              <div><span>Last attempt</span><strong>${escapeHtml(formatDate(job.lastAttempt))}</strong></div>
-              <div><span>Last success</span><strong>${escapeHtml(formatDate(job.lastSuccess))}</strong></div>
-              <div><span>Last failure</span><strong>${escapeHtml(formatDate(job.lastFailure))}</strong></div>
+              <div><span>${newsletter ? 'Last cadence check' : 'Last attempt'}</span><strong>${escapeHtml(formatDate(job.lastAttempt))}</strong>${newsletter ? `<small>${escapeHtml(newsletterOutcomeLabel(job.latestNewsletterCheck))}</small>` : ''}</div>
+              <div><span>${newsletter ? 'Last batch receipt' : 'Last success'}</span><strong>${escapeHtml(formatDate(newsletter ? job.latestNewsletterBatch?.finishedAt : job.lastSuccess))}</strong>${newsletter ? `<small>${escapeHtml(job.evidenceState === 'unavailable' ? 'Batch telemetry unavailable' : newsletterBatchLabel(job.latestNewsletterBatch))}</small>` : ''}</div>
+              <div><span>${newsletter ? 'Last scheduler error' : 'Last failure'}</span><strong>${escapeHtml(formatDate(job.lastFailure))}</strong></div>
               <div><span>Latest duration</span><strong>${escapeHtml(formatDuration(job.latestDurationMs))}</strong></div>
             </div>
             <div class="bj-metrics">${metricRows(job.latestMetrics)}</div>

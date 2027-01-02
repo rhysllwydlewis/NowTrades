@@ -14,10 +14,10 @@
 <link rel='stylesheet' href='/assets/css/components.css?v=5f9437b80062'>
 <link rel='stylesheet' href='/assets/css/animations.css?v=18.3.2'>
 <link rel='stylesheet' href='/assets/css/admin.css?v=2cc59e526653'>
-<link rel='stylesheet' href='/assets/css/admin-enhanced.css?v=64a662c65c12'>
+<link rel='stylesheet' href='/assets/css/admin-enhanced.css?v=c246fdd67909'>
 <link rel='stylesheet' href='/assets/css/admin-navbar.css?v=ed6e7ed2c0fb'>
 <link rel='stylesheet' href='/assets/css/admin-cards.css?v=ce7f951fbc3c'>
-<link rel='stylesheet' href='/assets/css/admin-packages-enhanced.css?v=91920ef7756a'><script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
+<link rel='stylesheet' href='/assets/css/admin-packages-enhanced.css?v=91920ef7756a'><script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
 <script src="/assets/js/components.js?v=dd847386f6e2" defer></script>
 <script src="/assets/js/admin-navbar.js?v=269bf5e5e8a3" defer></script>
   <link rel="stylesheet" href="/assets/css/mobile-optimizations.css?v=18.4.6">
@@ -35,6 +35,16 @@
     <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=9e22e880ae39">
 
 <style>
+  #imageUploadZone {
+    cursor: pointer;
+    border: 2px dashed #d4d4d8;
+    background: #fafafa;
+  }
+  #imageUploadZone[aria-disabled="true"] {
+    cursor: not-allowed;
+    border-color: #a1a1aa;
+    background: #f4f4f5;
+  }
   @media (max-width: 768px) {
     body.has-admin-navbar.admin .packages-search-input {
       width: 100%;
@@ -180,23 +190,25 @@
 
         <div class="form-row">
           <label id="packageImageLabel">Service image</label>
-          <div id="imageUploadZone" role="button" tabindex="0" aria-labelledby="packageImageLabel" style="border:2px dashed #d4d4d8;border-radius:8px;padding:2rem;text-align:center;cursor:pointer;transition:all 0.2s;background:#fafafa;">
+          <div id="imageUploadZone" role="button" tabindex="0" aria-labelledby="packageImageLabel" aria-describedby="serviceImagePolicy" aria-disabled="true" style="border-radius:8px;padding:2rem;text-align:center;transition:all 0.2s;">
             <div id="uploadPlaceholder">
               <svg style="width:48px;height:48px;margin:0 auto 1rem;fill:#9ca3af;" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/>
               </svg>
               <p style="margin:0 0 0.5rem;font-weight:600;color:#1a1a1a;">Drop image here or click to browse</p>
-              <p style="margin:0;font-size:12px;color:#566176;">Supports: JPG, PNG, GIF (max 5MB)</p>
             </div>
             <div id="imagePreview" hidden>
               <img id="previewImage" alt="Service preview image" style="max-width:200px;max-height:200px;border-radius:4px;margin-bottom:1rem;">
               <div>
-                <button type="button" class="ef-cta btn btn-secondary btn-small" id="changeImageBtn">Change Image</button>
+                <button type="button" class="ef-cta btn btn-secondary btn-small" id="changeImageBtn" disabled>Change Image</button>
               </div>
             </div>
           </div>
-          <input type="file" id="imageFileInput" accept="image/*" class="hidden" aria-label="Upload service image">
+          <p id="serviceImagePolicy" class="small" role="status" aria-live="polite">Checking image formats…</p>
+          <input type="file" id="imageFileInput" disabled class="hidden" aria-label="Upload service image">
           <input type="hidden" id="packageImage" name="image">
+          <p class="small" id="serviceImageSelectionStatus" role="status" aria-live="polite" hidden></p>
+          <button type="button" class="ef-cta btn btn-secondary btn-small" id="serviceImageKeepBtn" hidden>Keep image unchanged</button>
           <div id="uploadProgress" style="display:none;margin-top:1rem;" role="status" aria-live="polite">
             <div style="background:#e4e4e7;border-radius:4px;height:8px;overflow:hidden;" role="progressbar" aria-label="Upload progress" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
               <div id="progressBar" style="background:#3b82f6;height:100%;width:0;transition:width 0.3s;"></div>
@@ -214,9 +226,10 @@
 
         <div class="form-row">
           <label class="checkbox-label">
-            <input type="checkbox" id="packageFeatured" name="featured" class="form-checkbox">
-            <span class="checkbox-text">Featured (shown on homepage)</span>
+            <input type="checkbox" id="packageFeatured" name="featured" class="form-checkbox" aria-describedby="packageFeaturedHelp">
+            <span class="checkbox-text">Editorial feature (category listings)</span>
           </label>
+          <p id="packageFeaturedHelp" class="small">This does not control homepage placement; sponsorship is plan-based.</p>
         </div>
 
         <div class="form-actions">
@@ -228,6 +241,7 @@
 
     <div class="card">
       <h2 id="servicesListHeading">All Services</h2>
+      <p class="small" id="servicesFeatureHelp">Feature prioritises category listings; homepage sponsorship is plan-based.</p>
       <p id="activeServicesNote" class="small" hidden>Approved active services only. <a href="/admin-packages">Show all services</a></p>
       <div class="mb-1 packages-toolbar" role="search" aria-label="Search and filter services">
         <label for="searchInput" class="sr-only">Search services</label>
@@ -258,7 +272,7 @@
 
 <script src="/assets/js/image-fallback.js?v=18.5.14"></script>
 <script src="/assets/js/utils/admin-pager.js?v=18.5.13" defer></script>
-<script type="module" src="/assets/js/pages/admin-packages-init.js?v=6dcab517bc8e"></script>
+<script type="module" src="/assets/js/pages/admin-packages-init.js?v=5d50e4d96b57"></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
 </html>

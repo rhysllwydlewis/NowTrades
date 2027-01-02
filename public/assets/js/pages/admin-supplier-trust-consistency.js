@@ -29,103 +29,10 @@
   ];
 
   let supplier = null;
-  let applying = false;
+  let currentStatus = null;
 
   function asText(value) {
     return value === null || value === undefined ? '' : String(value).trim();
-  }
-
-  function finiteNumber(value, fallback = 0) {
-    const number = Number(value);
-    return Number.isFinite(number) ? number : fallback;
-  }
-
-  function canonicalDescription(data) {
-    return (
-      asText(data?.description_long) ||
-      asText(data?.description_short) ||
-      asText(data?.description) ||
-      asText(data?.blurb)
-    );
-  }
-
-  function canonicalPrice(data) {
-    return asText(data?.priceRange) || asText(data?.price_display) || asText(data?.priceDisplay);
-  }
-
-  function canonicalPhotoCount(data) {
-    const canonical = Array.isArray(data?.photosGallery) ? data.photosGallery.length : 0;
-    const legacy = Array.isArray(data?.images) ? data.images.length : 0;
-    const recorded = Math.max(0, finiteNumber(data?.photoCount));
-    return Math.max(canonical, legacy, recorded);
-  }
-
-  // Mirrors the Supplier Management score so the list and detail views do not
-  // display contradictory values for the same record. Alias-aware reads prevent
-  // populated modern profile fields being treated as empty.
-  function calculateAdminHealth(data) {
-    let score = 0;
-    const profileValues = [
-      asText(data?.name),
-      canonicalDescription(data),
-      asText(data?.location),
-      asText(data?.category),
-      canonicalPrice(data),
-    ];
-    const completedFields = profileValues.filter(Boolean).length;
-    score += (completedFields / profileValues.length) * 30;
-
-    const responseRate = finiteNumber(data?.responseRate);
-    score += Math.max(0, Math.min(1, responseRate)) * 25;
-
-    const averageRating = finiteNumber(data?.averageRating ?? data?.rating);
-    score += (Math.max(0, Math.min(5, averageRating)) / 5) * 20;
-
-    const bookingCount = finiteNumber(data?.bookingCount ?? data?.bookings?.length);
-    score += Math.min(Math.max(bookingCount, 0) / 10, 1) * 15;
-
-    score += Math.min(canonicalPhotoCount(data) / 10, 1) * 10;
-    return Math.round(score);
-  }
-
-  function findInfoValue(containerId, labelText) {
-    const container = document.getElementById(containerId);
-    if (!container) {
-      return null;
-    }
-    const field = Array.from(container.querySelectorAll('.info-field')).find(
-      item =>
-        item.querySelector('label')?.textContent?.trim().toLowerCase() === labelText.toLowerCase()
-    );
-    return field?.querySelector('value') || null;
-  }
-
-  function updateExistingAdminFields() {
-    if (!supplier) {
-      return;
-    }
-
-    const descriptionValue = findInfoValue('businessInfo', 'Description');
-    const description = canonicalDescription(supplier) || 'No description';
-    if (descriptionValue && descriptionValue.textContent !== description) {
-      descriptionValue.textContent = description;
-    }
-
-    const health = calculateAdminHealth(supplier);
-    document.querySelectorAll('#supplierMeta .supplier-meta-item').forEach(item => {
-      const strong = item.querySelector('strong');
-      if (strong?.textContent?.trim() === 'Quality Score:') {
-        const expected = `Quality Score: ${health}/100`;
-        if (item.textContent.replace(/\s+/g, ' ').trim() !== expected) {
-          item.innerHTML = `<strong>Quality Score:</strong> ${health}/100`;
-        }
-      }
-    });
-
-    const analyticsHealth = document.getElementById('healthScore');
-    if (analyticsHealth && analyticsHealth.textContent !== String(health)) {
-      analyticsHealth.textContent = String(health);
-    }
   }
 
   function isTrustedBadge(item) {
@@ -165,8 +72,8 @@
 
   function statusPill(verified, positiveLabel = 'Verified', negativeLabel = 'Not verified') {
     return verified
-      ? `<span style="display:inline-block;padding:0.18rem 0.55rem;border-radius:999px;background:#d1fae5;color:#065f46;font-size:0.78rem;font-weight:700;">${AdminShared.escapeHtml(positiveLabel)}</span>`
-      : `<span style="display:inline-block;padding:0.18rem 0.55rem;border-radius:999px;background:#f1f5f9;color:#475569;font-size:0.78rem;font-weight:700;">${AdminShared.escapeHtml(negativeLabel)}</span>`;
+      ? `<span class="trade-detail-status-pill" style="display:inline-block;padding:0.18rem 0.55rem;border-radius:999px;background:#d1fae5;color:#065f46;font-size:0.78rem;font-weight:700;">${AdminShared.escapeHtml(positiveLabel)}</span>`
+      : `<span class="trade-detail-status-pill" style="display:inline-block;padding:0.18rem 0.55rem;border-radius:999px;background:#f1f5f9;color:#475569;font-size:0.78rem;font-weight:700;">${AdminShared.escapeHtml(negativeLabel)}</span>`;
   }
 
   function bannerPill(state) {
@@ -175,7 +82,7 @@
       amber: ['#fef3c7', '#92400e'],
       red: ['#fee2e2', '#991b1b'],
     }[state.tone] || ['#f1f5f9', '#475569'];
-    return `<span style="display:inline-block;padding:0.18rem 0.55rem;border-radius:999px;background:${palette[0]};color:${palette[1]};font-size:0.78rem;font-weight:700;">${AdminShared.escapeHtml(state.label)}</span>`;
+    return `<span class="trade-detail-status-pill" style="display:inline-block;padding:0.18rem 0.55rem;border-radius:999px;background:${palette[0]};color:${palette[1]};font-size:0.78rem;font-weight:700;">${AdminShared.escapeHtml(state.label)}</span>`;
   }
 
   function getOrCreateTrustCard() {
@@ -207,15 +114,14 @@
     }
 
     const banner = bannerState(supplier);
-    // Public directory visibility is controlled by approved === true. Keep this
-    // diagnostic fail-closed instead of upgrading stale verified/status aliases.
-    const profileApproved = supplier.approved === true;
-    const conflictingApprovalSignal =
-      !profileApproved &&
-      (supplier.verificationStatus === 'approved' || supplier.verified === true);
+    // Listing approval is necessary but not sufficient for public visibility.
+    // Report the recorded flag, not a claim about directory eligibility.
+    const listing = currentStatus.listing;
+    const profileApproved = listing === 'approved';
+    const conflictingApprovalSignal = currentStatus.mismatch;
     const trustState = TRUST_BADGES.map(item => [item.id, isTrustedBadge(item)]);
     const signature = JSON.stringify({
-      profileApproved,
+      listing,
       conflictingApprovalSignal,
       bannerTone: banner.tone,
       bannerLabel: banner.label,
@@ -223,9 +129,7 @@
       trustState,
     });
 
-    // The overview is observed because the primary admin script renders after us.
-    // Do not rebuild this card unless its underlying state actually changed, or
-    // our own DOM writes would recursively trigger the MutationObserver.
+    // Avoid rebuilding an unchanged card on a current snapshot.
     if (card.dataset.renderSignature === signature) {
       return;
     }
@@ -261,20 +165,18 @@
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
         <div>
           <h3 style="margin:0;">Trust &amp; Safety</h3>
-          <p class="small" style="margin:0.4rem 0 0;color:#566176;max-width:820px;">
-            These are trust signals confirmed by NowTrades, separate from normal profile approval. Do not confirm PLI, DBS or licence badges from supplier-entered text alone. No DBS contents or sensitive certificate details are stored in these badges.
-          </p>
+          <p class="small" style="margin:0.4rem 0 0;color:#566176;max-width:820px;">Separate from listing approval. Confirm reviewed evidence only; never store or expose DBS contents here.</p>
         </div>
         ${publicProfileUrl ? `<a class="ef-cta btn btn-secondary btn-small" href="${publicProfileUrl}" target="_blank" rel="noopener noreferrer">Open public profile</a>` : ''}
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.75rem;margin-top:1rem;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:0.75rem;margin-top:1rem;">
         <div style="padding:0.8rem;border:1px solid #e8e5de;border-radius:10px;">
           <div class="small" style="color:#566176;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;">Profile approval</div>
-          <div style="margin-top:0.35rem;">${statusPill(profileApproved, 'Approved', 'Not approved')}</div>
+          <div style="margin-top:0.35rem;">${statusPill(profileApproved, 'Approved', listing === 'unknown' ? 'Unknown' : 'Not approved')}</div>
           ${
             conflictingApprovalSignal
-              ? '<div class="small" style="color:#b45309;margin-top:0.4rem;">Data mismatch: a legacy verification signal says approved, but the authoritative listing flag is not approved.</div>'
+              ? '<div class="small" style="color:#b45309;margin-top:0.4rem;">Record mismatch: listing approval and verification do not agree. Listing approval is required for public visibility; other eligibility checks still apply.</div>'
               : ''
           }
         </div>
@@ -301,6 +203,7 @@
       return;
     }
 
+    const actionSnapshot = supplier;
     const awarding = action === 'award';
     const confirmed = await AdminShared.showConfirmModal({
       title: awarding ? `Confirm ${config.label}` : `Remove ${config.label}`,
@@ -310,7 +213,7 @@
       confirmText: awarding ? 'Confirm verified' : 'Remove',
       cancelText: 'Cancel',
     });
-    if (!confirmed) {
+    if (!confirmed || supplier !== actionSnapshot) {
       return;
     }
 
@@ -321,6 +224,9 @@
         awarding ? 'POST' : 'DELETE',
         awarding ? {} : undefined
       );
+      if (supplier !== actionSnapshot) {
+        return;
+      }
       const updated = response?.supplier || {};
       if (Array.isArray(updated.badges)) {
         supplier.badges = updated.badges;
@@ -342,39 +248,24 @@
     }
   }
 
-  function applyConsistency() {
-    if (applying || !supplier) {
+  function renderSnapshot(event) {
+    const { state, supplier: snapshot, status } = event.detail || {};
+    supplier = state === 'available' && snapshot?.id === supplierId ? snapshot : null;
+    currentStatus = supplier ? status : null;
+    if (supplier && currentStatus) {
+      renderTrustCard();
       return;
     }
-    applying = true;
-    try {
-      updateExistingAdminFields();
-      renderTrustCard();
-    } finally {
-      applying = false;
+    const card = getOrCreateTrustCard();
+    if (card) {
+      delete card.dataset.renderSignature;
+      card.innerHTML = '<h3>Trust &amp; Safety</h3>';
+      const message = document.createElement('p');
+      message.textContent =
+        state === 'loading' ? 'Loading trust and safety…' : 'Trust and safety unavailable.';
+      card.appendChild(message);
     }
   }
 
-  async function load() {
-    try {
-      const response = await AdminShared.api(`/api/admin/suppliers/${supplierId}`);
-      supplier = response.supplier || response;
-      applyConsistency();
-
-      // The primary supplier-detail script renders asynchronously. Re-apply the
-      // consistency layer when those areas are populated without polling forever.
-      const target = document.getElementById('overview') || document.body;
-      const observer = new MutationObserver(() => applyConsistency());
-      observer.observe(target, { childList: true, subtree: true });
-      window.setTimeout(() => observer.disconnect(), 15000);
-    } catch (error) {
-      console.warn('[AdminSupplierTrust] Unable to load supplier consistency data:', error);
-    }
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', load, { once: true });
-  } else {
-    load();
-  }
+  document.addEventListener('admin-trade-detail-snapshot', renderSnapshot);
 })();

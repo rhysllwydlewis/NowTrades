@@ -68,6 +68,7 @@ test('records a valid appeal and notifies administrators without exposing the em
   expect(mockNotifyAdmins).toHaveBeenCalledWith(
     expect.objectContaining({
       title: 'Partner anti-abuse appeal received',
+      actionUrl: '/admin-partners?tab=review&appeal=appeal_1',
       metadata: { appealId: 'appeal_1' },
     })
   );

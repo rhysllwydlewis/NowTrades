@@ -40,6 +40,8 @@ function existingIndent(html, position) {
 }
 
 function rewriteNav(html, file) {
+  const tradePage = ['index.html', 'home-v2.html', 'home-v3.html', 'suppliers.html']
+    .some(name => file === join(publicDir, name));
   const hasDesktop = DESKTOP_NAV_PATTERN.test(html);
   const hasMobile = MOBILE_NAV_PATTERN.test(html);
   if (!hasDesktop && !hasMobile) {
@@ -54,10 +56,10 @@ function rewriteNav(html, file) {
   const active = currentLink(desktop) || currentLink(html.match(MOBILE_NAV_PATTERN)[0]);
   return html
     .replace(DESKTOP_NAV_PATTERN, (_nav, position) =>
-      renderDesktopNav(existingIndent(html, position), active)
+      renderDesktopNav(existingIndent(html, position), active, tradePage)
     )
     .replace(MOBILE_NAV_PATTERN, (_nav, position, source) =>
-      renderMobileNav(existingIndent(source, position), active)
+      renderMobileNav(existingIndent(source, position), active, tradePage)
     );
 }
 

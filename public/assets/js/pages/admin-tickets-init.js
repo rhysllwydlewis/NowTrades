@@ -72,10 +72,16 @@
     return Number.isFinite(since) && (Date.now() - since) / MS_PER_HOUR > STALE_HOURS;
   }
 
+  function ticketTierKey(tier) {
+    return typeof tier === 'string' && Object.hasOwn(TIER_LABELS, tier) ? tier : 'unknown';
+  }
+
   function getTierBadgeHtml(tier) {
-    const label = TIER_LABELS[tier] || 'Free';
-    const safeKey = ['pro_plus', 'pro', 'free'].includes(tier) ? tier : 'free';
-    return `<span class="tier-badge tier-badge--${safeKey}">${escapeHtml(label)}</span>`;
+    const key = ticketTierKey(tier);
+    if (key === 'unknown') {
+      return '<span class="small">Unknown tier</span>';
+    }
+    return `<span class="tier-badge tier-badge--${key}">${escapeHtml(TIER_LABELS[key])}</span>`;
   }
 
   async function loadTickets() {
@@ -261,7 +267,7 @@
         return false;
       }
 
-      return !tierFilter || (ticket.accountTier || 'free') === tierFilter;
+      return !tierFilter || ticketTierKey(ticket.accountTier) === tierFilter;
     });
 
     const status = document.getElementById('ticketQueueStatus');
@@ -317,7 +323,7 @@
       const senderName = ticket.senderName || ticket.userName || 'Unknown User';
       const senderEmail = ticket.senderEmail || ticket.userEmail || '';
       const replyCount = getTicketResponses(ticket).length;
-      const tierBadge = getTierBadgeHtml(ticket.accountTier || 'free');
+      const tierBadge = getTierBadgeHtml(ticket.accountTier);
       const staleIndicator = isStale(ticket)
         ? ' <span class="stale-indicator" title="Customer waiting more than 48 hours for a staff reply">⚠ waiting &gt;48h</span>'
         : isWaitingUnknown(ticket)
@@ -447,8 +453,8 @@
       .join('');
 
     // Triage metadata display
-    const tier = ticket.accountTier || 'free';
-    const tierLabel = TIER_LABELS[tier] || 'Free';
+    const tier = ticketTierKey(ticket.accountTier);
+    const tierLabel = tier === 'unknown' ? 'Unknown' : TIER_LABELS[tier];
     const prioritySourceLabel =
       ticket.prioritySource === 'admin' ? 'Admin override' : 'Auto (account tier)';
 
@@ -465,7 +471,7 @@
           <h4 class="ticket-modal__subject">${escapeHtml(ticket.subject || 'No subject')}</h4>
 
           <div class="ticket-modal__meta">
-            ${getTierBadgeHtml(tier)}
+            ${tier === 'unknown' ? '' : getTierBadgeHtml(tier)}
             <span class="small">Account tier: <strong>${escapeHtml(tierLabel)}</strong></span>
             <span class="small">• Priority source: <strong>${escapeHtml(prioritySourceLabel)}</strong></span>
           </div>

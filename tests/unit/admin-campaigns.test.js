@@ -62,17 +62,20 @@ describe('admin-campaigns-init.js — uses AdminShared.api()', () => {
 // ── Debounced preview ─────────────────────────────────────────────────────────
 
 describe('admin-campaigns-init.js — debounced live preview', () => {
-  it('defines a debounce utility function', () => {
-    expect(initContent).toContain('function debounce(');
+  it('invalidates in-flight preview receipts before scheduling the next refresh', () => {
+    expect(initContent).toMatch(
+      /function queuePreview\(\)\s*\{[\s\S]*previewSequence\+\+;[\s\S]*setPreviewState\('pending'\);[\s\S]*setTimeout\(refreshPreview, 400\)/
+    );
   });
 
   it('debounces the preview refresh', () => {
-    expect(initContent).toContain('debouncedRefreshPreview');
-    expect(initContent).toContain('debounce(refreshPreview');
+    expect(initContent).toContain('clearTimeout(previewTimer)');
+    expect(initContent).toContain('setTimeout(refreshPreview, 400)');
+    expect(initContent).toContain('if (sequence !== previewSequence)');
   });
 
   it('wires preview refresh to editor input events', () => {
-    expect(initContent).toContain("addEventListener('input', debouncedRefreshPreview)");
+    expect(initContent).toContain("addEventListener('input', queuePreview)");
   });
 });
 

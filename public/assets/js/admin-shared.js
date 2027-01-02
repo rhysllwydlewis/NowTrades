@@ -453,7 +453,7 @@ const AdminShared = (function () {
     modalStack.push(modal);
 
     function handleKey(event) {
-      if (modalStack.at(-1) !== modal) {
+      if (modalStack.at(-1) !== modal || event.isComposing || event.defaultPrevented) {
         return;
       }
       if (event.key === 'Escape') {
@@ -1131,145 +1131,242 @@ const AdminShared = (function () {
     ['s', '/admin-settings'],
   ]);
 
+  // These are navigation commands, not a search of customer or trade records.
+  const commandGroups = [
+    {
+      label: 'Navigation',
+      commands: [
+        { label: 'Dashboard', key: 'H', target: 'h' },
+        { label: 'Users', key: 'U', target: 'u' },
+        { label: 'Services', key: 'P', target: 'p', aliases: 'packages' },
+        { label: 'Settings', key: 'S', target: 's' },
+        { label: 'Search admin', target: 'search' },
+      ],
+    },
+    {
+      label: 'Actions',
+      commands: [{ label: 'Refresh page', key: 'R', target: 'r', aliases: 'reload' }],
+    },
+  ];
+  let activeShortcutClose = null;
+
   function runNavigationShortcut(key) {
     if (key === 'r') {
       window.location.reload();
-    } else {
+    } else if (key === 'search') {
+      window.location.href = '/admin-search';
+    } else if (navigationShortcuts.has(key)) {
       window.location.href = navigationShortcuts.get(key);
     }
   }
 
-  function handleAdminShortcut(event) {
-    if (modalStack.length > 0) {
-      return;
-    }
-    if (event.key === 'Escape') {
-      closeModals();
-      return;
-    }
+  function controlOwnsShortcut(element) {
+    return Boolean(
+      element?.closest?.(
+        'input, textarea, select, button, a[href], summary, [contenteditable="true"], [role="textbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])'
+      ) || element?.isContentEditable
+    );
+  }
+
+  function anotherDialogIsOpen() {
+    return Array.from(
+      document.querySelectorAll('dialog[open], [role="dialog"], .modal-overlay.active')
+    ).some(
+      dialog =>
+        !dialog.inert &&
+        !dialog.closest('[aria-hidden="true"]') &&
+        dialog.getClientRects().length &&
+        getComputedStyle(dialog).visibility !== 'hidden'
+    );
+  }
+
+  function shortcutForEvent(event) {
     if (event.ctrlKey || event.metaKey) {
-      const action = modifierShortcuts.get(event.key);
-      if (action) {
-        event.preventDefault();
-        action();
-      }
+      return modifierShortcuts.get(event.key.toLowerCase());
+    }
+    if (event.key !== 'r' && !navigationShortcuts.has(event.key)) {
+      return null;
+    }
+    if (controlOwnsShortcut(event.target) || controlOwnsShortcut(document.activeElement)) {
+      return null;
+    }
+    return () => runNavigationShortcut(event.key);
+  }
+
+  function handleAdminShortcut(event) {
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.repeat ||
+      event.altKey ||
+      event.shiftKey
+    ) {
       return;
     }
-    if ((event.key === 'r' || navigationShortcuts.has(event.key)) && !isInputFocused()) {
-      event.preventDefault();
-      runNavigationShortcut(event.key);
+    const action = shortcutForEvent(event);
+    // Avoid inspecting modal layout on unrelated keystrokes. Escape belongs to its dialog/control.
+    if (!action || modalStack.length || anotherDialogIsOpen()) {
+      return;
     }
+    event.preventDefault();
+    action();
   }
 
   function initKeyboardShortcuts() {
     document.addEventListener('keydown', handleAdminShortcut);
   }
 
-  function isInputFocused() {
-    const activeElement = document.activeElement;
-    return (
-      activeElement &&
-      (activeElement.tagName === 'INPUT' ||
-        activeElement.tagName === 'TEXTAREA' ||
-        activeElement.isContentEditable)
-    );
+  function mountShortcutDialog(overlay, dialog, initialFocus, onTextEnter) {
+    document.body.appendChild(overlay);
+    let release = null;
+    let closeRequestedDuringActivation = false;
+    const close = () => {
+      // Initial focus can synchronously invoke a listener that requests Escape.
+      // Defer it until the modal activation has returned its release function.
+      if (!release) {
+        closeRequestedDuringActivation = true;
+        return false;
+      }
+      if (activeShortcutClose === close) {
+        activeShortcutClose = null;
+      }
+      // Clicking the backdrop can move focus to body before release.
+      if (document.activeElement === document.body) {
+        initialFocus.focus();
+      }
+      return release();
+    };
+    release = activateAdminModal(overlay, dialog, initialFocus, close, onTextEnter);
+    activeShortcutClose = close;
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay) {
+        close();
+      }
+    });
+    overlay.querySelector('[data-shortcut-close]').addEventListener('click', close);
+    if (closeRequestedDuringActivation) {
+      close();
+    }
+    return close;
+  }
+
+  function visibleCommands(palette) {
+    return Array.from(palette.querySelectorAll('.command-item:not([hidden])'));
+  }
+
+  function markCurrentCommand(palette, item) {
+    palette
+      .querySelectorAll('.command-item[aria-current]')
+      .forEach(button => button.removeAttribute('aria-current'));
+    item?.setAttribute('aria-current', 'true');
+  }
+
+  function filterCommands(palette, query) {
+    const search = query.trim().toLowerCase();
+    palette.querySelectorAll('.command-item').forEach(item => {
+      item.hidden = !item.dataset.keywords.includes(search);
+    });
+    palette.querySelectorAll('.command-group').forEach(group => {
+      group.hidden = !visibleCommands(group).length;
+    });
+    const items = visibleCommands(palette);
+    markCurrentCommand(palette, items[0]);
+    palette.querySelector('.command-status').textContent = items.length
+      ? ''
+      : 'No matching commands.';
+  }
+
+  function handleCommandArrows(event, palette, searchInput) {
+    if (
+      event.isComposing ||
+      event.defaultPrevented ||
+      (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')
+    ) {
+      return;
+    }
+    const items = visibleCommands(palette);
+    const current = items.indexOf(document.activeElement);
+    if (!items.length || (event.target !== searchInput && current === -1)) {
+      return;
+    }
+    event.preventDefault();
+    if (event.key === 'ArrowUp' && current === 0) {
+      searchInput.focus();
+      return;
+    }
+    const next =
+      current === -1
+        ? event.key === 'ArrowDown'
+          ? 0
+          : items.length - 1
+        : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items[next].focus();
+  }
+
+  function commandGroupHtml(group) {
+    return `<div class="command-group">
+      <div class="command-group-title">${group.label}</div>
+      ${group.commands
+        .map(
+          command => `<button type="button" class="ef-cta command-item" data-action="${command.target}" data-keywords="${[command.label, command.key, command.aliases].filter(Boolean).join(' ').toLowerCase()}">
+        <span class="command-label">${command.label}</span>
+        ${command.key ? `<span class="command-shortcut" aria-hidden="true">${command.key}</span>` : ''}
+      </button>`
+        )
+        .join('')}
+    </div>`;
   }
 
   function openCommandPalette() {
-    // Check if command palette exists, if not create it
-    let palette = document.getElementById('commandPalette');
-    if (!palette) {
-      palette = createCommandPalette();
+    if (modalStack.length || anotherDialogIsOpen()) {
+      return;
     }
-    palette.style.display = 'flex';
-    const searchInput = palette.querySelector('.command-search');
-    if (searchInput) {
-      searchInput.focus();
-    }
-  }
-
-  function createCommandPalette() {
     const palette = document.createElement('div');
-    palette.id = 'commandPalette';
+    const titleId = `adminCommandPaletteTitle-${++modalSequence}`;
     palette.className = 'command-palette';
+    palette.style.display = 'flex';
     palette.innerHTML = `
-      <div class="command-palette-dialog">
-        <input type="text" class="command-search" placeholder="Type a command or search..." />
-        <div class="command-results">
-          <div class="command-group">
-            <div class="command-group-title">Navigation</div>
-            <button class="ef-cta command-item" data-action="dashboard">
-              <span class="command-label">Dashboard</span>
-              <span class="command-shortcut">H</span>
-            </button>
-            <button class="ef-cta command-item" data-action="users">
-              <span class="command-label">Users</span>
-              <span class="command-shortcut">U</span>
-            </button>
-            <button class="ef-cta command-item" data-action="packages">
-              <span class="command-label">Packages</span>
-              <span class="command-shortcut">P</span>
-            </button>
-            <button class="ef-cta command-item" data-action="settings">
-              <span class="command-label">Settings</span>
-              <span class="command-shortcut">S</span>
-            </button>
-          </div>
-          <div class="command-group">
-            <div class="command-group-title">Actions</div>
-            <button class="ef-cta command-item" data-action="refresh">
-              <span class="command-label">Refresh Page</span>
-              <span class="command-shortcut">R</span>
-            </button>
-          </div>
+      <div class="command-palette-dialog" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
+        <div class="command-palette-header">
+          <h2 id="${titleId}">Commands</h2>
+          <button type="button" class="ef-cta command-close" data-shortcut-close aria-label="Close commands">&times;</button>
         </div>
-      </div>
-    `;
-
-    document.body.appendChild(palette);
-
-    // Handle clicks
-    palette.addEventListener('click', e => {
-      if (e.target === palette) {
-        palette.style.display = 'none';
-      }
-    });
-
-    // Handle command selection
+        <input type="search" class="command-search" aria-label="Search commands" placeholder="Search commands" autocomplete="off">
+        <div class="command-results">
+          ${commandGroups.map(commandGroupHtml).join('')}
+          <p class="command-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>`;
+    const searchInput = palette.querySelector('.command-search');
+    const dialog = palette.querySelector('.command-palette-dialog');
+    const chooseCurrent = () =>
+      palette.querySelector('.command-item[aria-current="true"]:not([hidden])')?.click();
+    const close = mountShortcutDialog(palette, dialog, searchInput, chooseCurrent);
+    searchInput.addEventListener('input', () => filterCommands(palette, searchInput.value));
+    palette.addEventListener('keydown', event => handleCommandArrows(event, palette, searchInput));
     palette.querySelectorAll('.command-item').forEach(item => {
+      item.addEventListener('focus', () => markCurrentCommand(palette, item));
       item.addEventListener('click', () => {
-        const action = item.getAttribute('data-action');
-        executeCommand(action);
-        palette.style.display = 'none';
+        if (close()) {
+          runNavigationShortcut(item.dataset.action);
+        }
       });
     });
-
-    return palette;
-  }
-
-  function executeCommand(action) {
-    const actions = {
-      dashboard: () => (window.location.href = '/admin'),
-      users: () => (window.location.href = '/admin-users'),
-      packages: () => (window.location.href = '/admin-packages'),
-      settings: () => (window.location.href = '/admin-settings'),
-      refresh: () => window.location.reload(),
-    };
-
-    if (actions[action]) {
-      actions[action]();
-    }
+    filterCommands(palette, '');
   }
 
   function showShortcutsHelp() {
+    if (modalStack.length || anotherDialogIsOpen()) {
+      return;
+    }
     const helpModal = document.createElement('div');
     helpModal.className = 'modal-overlay active';
-    const previouslyFocused = document.activeElement;
+    const titleId = `adminShortcutsHelpTitle-${++modalSequence}`;
     helpModal.innerHTML = `
-      <div class="modal-dialog" style="max-width: 500px;" role="dialog" aria-modal="true" aria-labelledby="shortcutsHelpTitle" tabindex="-1">
+      <div class="modal-dialog admin-shortcuts-help" role="dialog" aria-modal="true" aria-labelledby="${titleId}" tabindex="-1">
         <div class="modal-header">
-          <h3 class="modal-title" id="shortcutsHelpTitle">Keyboard Shortcuts</h3>
-          <button type="button" class="modal-close" aria-label="Close keyboard shortcuts">&times;</button>
+          <h3 class="modal-title" id="${titleId}">Keyboard Shortcuts</h3>
+          <button type="button" class="modal-close" data-shortcut-close aria-label="Close keyboard shortcuts">&times;</button>
         </div>
         <div class="modal-body">
           <div class="shortcuts-list">
@@ -1295,7 +1392,7 @@ const AdminShared = (function () {
             </div>
             <div class="shortcut-item">
               <span class="shortcut-keys"><kbd>P</kbd></span>
-              <span class="shortcut-desc">Go to packages</span>
+              <span class="shortcut-desc">Go to services</span>
             </div>
             <div class="shortcut-item">
               <span class="shortcut-keys"><kbd>S</kbd></span>
@@ -1303,52 +1400,25 @@ const AdminShared = (function () {
             </div>
             <div class="shortcut-item">
               <span class="shortcut-keys"><kbd>Esc</kbd></span>
-              <span class="shortcut-desc">Close modals</span>
+              <span class="shortcut-desc">Close this dialog</span>
             </div>
           </div>
         </div>
-      </div>
-    `;
-    document.body.appendChild(helpModal);
-
+      </div>`;
     const closeBtn = helpModal.querySelector('.modal-close');
-    const closeHelp = () => {
-      helpModal.remove();
-      if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-        previouslyFocused.focus();
-      }
-    };
-    closeBtn.addEventListener('click', closeHelp);
-    // Only one focusable control in the dialog, so keep Tab on it.
-    helpModal.addEventListener('keydown', e => {
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        closeBtn.focus();
-      }
-    });
-    closeBtn.focus();
-
-    helpModal.addEventListener('click', e => {
-      if (e.target === helpModal) {
-        closeHelp();
-      }
-    });
+    mountShortcutDialog(helpModal, helpModal.querySelector('.modal-dialog'), closeBtn);
   }
 
   function closeModals() {
-    // Close all modals with class 'modal-overlay'.
-    // Also remove the .active class so that components.css opacity/visibility transitions
-    // are properly reset (modals using the active-class pattern become invisible again).
+    if (activeShortcutClose) {
+      activeShortcutClose();
+      return;
+    }
+    // Preserve explicit legacy callers; Escape no longer indiscriminately hides dialogs.
     document.querySelectorAll('.modal-overlay').forEach(modal => {
       modal.style.display = 'none';
       modal.classList.remove('active');
     });
-
-    // Close command palette
-    const palette = document.getElementById('commandPalette');
-    if (palette) {
-      palette.style.display = 'none';
-    }
   }
 
   /**

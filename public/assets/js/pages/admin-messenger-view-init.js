@@ -10,17 +10,23 @@
   let hasMore = false;
   let loadedCount = 0;
   let isLoading = false;
+  let olderLoadFailed = false;
+  const loadedMessageIds = new Set();
 
   function escapeHtml(s) {
     return AdminShared.escapeHtml(String(s || ''));
   }
 
   function formatDate(ts) {
-    if (!ts) {
+    // JSON dates from the service include a date, time and timezone. Do not
+    // let Date coerce booleans, arrays, or bare numbers into timestamps.
+    if (typeof ts !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(ts)) {
       return '—';
     }
     const d = new Date(ts);
-    return d.toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
+    return Number.isFinite(d.getTime())
+      ? d.toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })
+      : '—';
   }
 
   /**
@@ -79,6 +85,10 @@
         </div>
         <div class="amv-meta-item">
           <span class="amv-meta-label">Last message</span>
+          <span class="amv-meta-value">${formatDate(conv.lastMessage?.sentAt)}</span>
+        </div>
+        <div class="amv-meta-item">
+          <span class="amv-meta-label">Updated</span>
           <span class="amv-meta-value">${formatDate(conv.updatedAt)}</span>
         </div>
         ${
@@ -155,7 +165,51 @@
     }
     row.style.display = hasMore ? '' : 'none';
     btn.disabled = isLoading;
-    info.textContent = hasMore ? 'More messages available' : '';
+    btn.textContent = olderLoadFailed ? 'Retry loading earlier messages' : 'Load earlier messages';
+    info.textContent = paginationStatus();
+  }
+
+  function paginationStatus() {
+    if (!hasMore) {
+      return '';
+    }
+    if (isLoading) {
+      return 'Loading earlier messages…';
+    }
+    if (olderLoadFailed) {
+      return 'Earlier messages unavailable. Loaded messages are unchanged.';
+    }
+    return 'More messages available';
+  }
+
+  function validateMessagePage(result) {
+    if (
+      result?.success !== true ||
+      !Array.isArray(result.messages) ||
+      typeof result.hasMore !== 'boolean'
+    ) {
+      throw new Error('Incomplete message page');
+    }
+    const ids = result.messages.map(message => message?._id);
+    if (
+      ids.some(id => typeof id !== 'string' || !id || loadedMessageIds.has(id)) ||
+      new Set(ids).size !== ids.length
+    ) {
+      throw new Error('Overlapping or incomplete message page');
+    }
+    if (!result.hasMore && result.nextCursor !== null) {
+      throw new Error('Inconsistent final message page');
+    }
+    if (
+      result.hasMore &&
+      (!ids.length ||
+        result.nextCursor !== ids[0] ||
+        result.nextCursor === oldestCursor ||
+        !/^[0-9a-f]{24}$/i.test(result.nextCursor))
+    ) {
+      throw new Error('Incomplete message cursor');
+    }
+    return result.messages;
   }
 
   function updateMsgCount() {
@@ -219,7 +273,7 @@
         '<p class="amv-state">Loading messages…</p>';
 
       const result = await fetchMessages(convId, null);
-      const messages = result.messages || [];
+      const messages = validateMessagePage(result);
 
       if (messages.length === 0) {
         document.getElementById('messagesList').innerHTML =
@@ -228,6 +282,7 @@
         document.getElementById('messagesList').innerHTML = '';
         appendMessages(messages);
         loadedCount = messages.length;
+        messages.forEach(message => loadedMessageIds.add(message._id));
 
         // The API returns messages oldest-first. The first element is the oldest,
         // and its _id is used as the cursor for "load earlier" pagination.
@@ -253,20 +308,22 @@
     if (loadMoreBtn) {
       loadMoreBtn.addEventListener('click', async () => {
         const convId = getConversationId();
-        if (!convId || isLoading) {
+        if (!convId || isLoading || !hasMore || !oldestCursor) {
           return;
         }
 
         isLoading = true;
-        loadMoreBtn.disabled = true;
+        olderLoadFailed = false;
+        updatePaginationRow();
 
         try {
           const result = await fetchMessages(convId, oldestCursor);
-          const messages = result.messages || [];
+          const messages = validateMessagePage(result);
 
           if (messages.length > 0) {
             prependMessages(messages);
             loadedCount += messages.length;
+            messages.forEach(message => loadedMessageIds.add(message._id));
 
             if (result.hasMore && result.nextCursor) {
               oldestCursor = result.nextCursor;
@@ -278,6 +335,7 @@
             hasMore = false;
           }
         } catch (err) {
+          olderLoadFailed = true;
           AdminShared.debugError('Admin viewer: failed to load earlier messages', err);
         } finally {
           isLoading = false;

@@ -17,6 +17,7 @@ jest.mock('../../services/googleAdsClient', () => ({
 jest.mock('../../services/seoDataStore', () => ({
   upsertById: jest.fn(),
   recordIngestionStatus: jest.fn(),
+  persistIngestionBatch: jest.fn(),
 }));
 
 const googleAdsClient = require('../../services/googleAdsClient');
@@ -40,6 +41,18 @@ describe('keywordPlannerIngestion.service.buildSeedKeywords', () => {
 });
 
 describe('keywordPlannerIngestion.service.runIngestion', () => {
+  beforeEach(() => {
+    seoDataStore.persistIngestionBatch.mockImplementation(
+      async (source, _collection, metadata, work) => {
+        const written = await work();
+        await seoDataStore.recordIngestionStatus(source, INGESTION_STATUS.success, {
+          ...metadata,
+          rowsWritten: written,
+        });
+        return written;
+      }
+    );
+  });
   afterEach(() => jest.clearAllMocks());
 
   it('records an error and throws without calling the API when Google Ads is not configured', async () => {

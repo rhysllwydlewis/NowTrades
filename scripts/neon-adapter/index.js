@@ -14,6 +14,7 @@ const {
   types: { isProxy },
 } = require('node:util');
 const { AsyncLocalStorage } = require('node:async_hooks');
+const { reportSpec, projectReportRows } = require('../../utils/adminReportFields');
 
 const { url, localAcceptance, localPreview } = require('./config')();
 function createPool() {
@@ -423,6 +424,40 @@ async function load(name, client = txContext.getStore() || pool) {
   const indexes = decode(result.rows[0].indexes);
   return { documents: retain(decode(result.rows[0].documents), indexes), indexes };
 }
+// Read reporting fields at the database boundary, rather than transferring
+// every account/profile/service document to the compatibility interpreter.
+// This retains JSON/BSON dates, missing keys and row order. Collections with
+// expiry policies use the existing TTL-aware path instead.
+async function readAdminReportFields(report) {
+  const { collection, fields, nested: nestedFields = {} } = reportSpec(report);
+  const result = await (txContext.getStore() || pool).query(
+    `SELECT indexes, (
+      SELECT COALESCE(jsonb_agg(
+        CASE WHEN jsonb_typeof(doc.value) = 'object' THEN
+          COALESCE((SELECT jsonb_object_agg(field.key, doc.value -> field.key)
+            FROM unnest($2::text[]) field(key) WHERE doc.value ? field.key), '{}'::jsonb)
+          || COALESCE((SELECT jsonb_object_agg(child.key,
+            CASE WHEN jsonb_typeof(doc.value -> child.key) = 'object' THEN
+              COALESCE((SELECT jsonb_object_agg(field.key, (doc.value -> child.key) -> field.key)
+                FROM jsonb_array_elements_text(child.value) field(key)
+                WHERE (doc.value -> child.key) ? field.key), '{}'::jsonb)
+            ELSE 'null'::jsonb END)
+            FROM jsonb_each($3::jsonb) child WHERE doc.value ? child.key), '{}'::jsonb)
+        ELSE 'null'::jsonb END ORDER BY doc.ordinality), '[]'::jsonb)
+      FROM jsonb_array_elements(documents) WITH ORDINALITY doc(value, ordinality)
+    ) AS projected FROM nowtrades_collections WHERE name=$1`,
+    [collection, fields, JSON.stringify(nestedFields)]
+  );
+  if (!result.rows.length) {
+    return [];
+  }
+  const { indexes, projected } = result.rows[0];
+  if (decode(indexes).some(index => Number.isInteger(index.expireAfterSeconds) && index.expireAfterSeconds >= 0)) {
+    return projectReportRows(report, (await load(collection)).documents);
+  }
+  return decode(projected);
+}
+
 function mutate(name, fn) {
   return transaction(async client => {
     await client.query(
@@ -845,6 +880,7 @@ class Collection {
 const collections = new Map();
 const db = {
   supportsTransactions: true,
+  readAdminReportFields,
   databaseName: url.pathname.slice(1),
   collection(name) {
     if (!collections.has(name)) {

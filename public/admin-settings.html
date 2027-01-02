@@ -12,7 +12,7 @@
 <link rel='stylesheet' href='/assets/css/styles.css?v=04f19d0f630c'>
 <link rel='stylesheet' href='/assets/css/eventflow-17.0.0.css?v=18.3.0'>
   <link rel="stylesheet" href="/assets/css/admin.css?v=2cc59e526653">
-  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=64a662c65c12">
+  <link rel="stylesheet" href="/assets/css/admin-enhanced.css?v=c246fdd67909">
   <link rel="stylesheet" href="/assets/css/admin-navbar.css?v=ed6e7ed2c0fb">
   <link rel="stylesheet" href="/assets/css/admin-cards.css?v=ce7f951fbc3c">
 <link rel='stylesheet' href='/assets/css/utilities.css?v=18.3.0'>
@@ -94,7 +94,7 @@
     <!-- Sign-up Popup -->
     <div class="card">
       <h3 style="margin:0 0 0.25rem;">Sign-up Popup</h3>
-      <p class="small" style="margin-bottom:1rem;">Show a one-time sign-up prompt to signed-out visitors on the homepage.</p>
+      <p class="small" style="margin-bottom:1rem;">Show a homepage sign-up prompt to confirmed signed-out visitors. Dismissal or opening sign-up is remembered in their browser when functional storage is allowed.</p>
 
       <div class="form-row">
         <label id="signupPopupModeLabel">Mode</label>
@@ -527,10 +527,11 @@
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
         <h3 style="margin:0;">Maintenance Mode</h3>
-        <button class="ef-cta btn" id="quickToggleMaintenance" style="min-width:120px;">
+        <button class="ef-cta btn" id="quickToggleMaintenance" style="min-width:120px;" aria-describedby="maintenanceQuickHint" disabled>
           <span id="maintenanceStatusText">Loading...</span>
         </button>
       </div>
+      <p class="small" id="maintenanceQuickHint" role="status" hidden></p>
       <div class="warning-banner">
         <strong>⚠︎ Warning:</strong> Enabling maintenance mode will make the site inaccessible to all users except admins.
       </div>
@@ -559,7 +560,7 @@
           <option value="1440">24 hours</option>
         </select>
         <div class="small" style="margin-top:0.5rem;color:#667;">
-          When set, maintenance mode will automatically disable after the selected duration. Leave blank to disable manually.
+          Saving the notice keeps the current end time. Change the duration to set a new timer from save time, or choose manual disable.
         </div>
         <div id="maintenanceCountdown" style="display:none;margin-top:0.5rem;padding:0.5rem;background:#f0f7ff;border-radius:6px;color:#4f46e5;font-weight:500;">
         </div>
@@ -570,14 +571,15 @@
         <textarea id="maintenanceMessage" rows="3" placeholder="We're performing scheduled maintenance. We'll be back soon!"></textarea>
       </div>
 
-      <button class="ef-cta btn btn-danger" id="saveMaintenanceMode">Update Maintenance Mode</button>
+      <button class="ef-cta btn btn-danger" id="saveMaintenanceMode" disabled>Update Maintenance Mode</button>
     </div>
         </section>
         <section id="settings-backups" class="settings-task-panel" data-settings-panel="backups" aria-labelledby="settings-heading-backups">
           <h2 class="settings-task-heading" id="settings-heading-backups" tabindex="-1">Backups &amp; snapshots</h2>
     <!-- Settings Export/Import -->
     <div class="card">
-      <h3>Settings Backup</h3>
+      <h3>Settings file</h3>
+      <p class="small">JSON covers site configuration, feature flags and maintenance settings only. Other settings, records and files are excluded. This is not a full backup.</p>
       
       <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
         <button class="ef-cta btn btn-secondary" id="exportSettings">
@@ -591,7 +593,7 @@
       <input type="file" id="importFileInput" accept=".json" style="display: none;">
       
       <div class="warning-banner" style="margin-top: 1rem;">
-        <strong>⚠︎ Warning:</strong> Importing settings will overwrite current configuration. Make sure to export a backup first.
+        <strong>⚠︎ Warning:</strong> Importing settings will overwrite current configuration. Export the current settings file first.
       </div>
     </div>
     <!-- Local snapshots -->
@@ -600,7 +602,7 @@
       <p class="small">Saves 21 selected collections on this server. Site content, files on disk and other collections are excluded. A redeploy can remove these snapshots.</p>
       
       <details><summary>Included collections</summary>
-        <p class="small">Users, suppliers, services, categories, plans, notes, messages, threads, events, reviews, reports, audit logs, search history, photos, payments, settings, badges, marketplace listings, tickets, newsletter subscribers and saved items.</p>
+        <p class="small">Users, trade businesses, services, categories, plans, notes, messages, threads, events, reviews, reports, audit logs, search history, photos, payments, settings, badges, marketplace listings, tickets, newsletter subscribers and saved items.</p>
       </details>
       <div style="margin: 1.5rem 0;">
         <button class="ef-cta btn btn-primary" id="createBackupBtn">Create snapshot</button>
@@ -760,9 +762,9 @@
   </div>
   </footer>
 
-<script src="/assets/js/admin-shared.js?v=1c856f8706c9"></script>
+<script src="/assets/js/admin-shared.js?v=a9944ee3023c"></script>
 <script src="/assets/js/pages/admin-settings-workspace.js?v=e82e48680418" defer></script>
-<script src="/assets/js/pages/admin-settings-init.js?v=c62c75dfb6a6" defer></script>
+<script src="/assets/js/pages/admin-settings-init.js?v=c463cab655ca" defer></script>
 <script src="/assets/js/pages/admin-signup-popup-init.js?v=1.0.0" defer></script>
 <script src="/assets/js/pages/admin-seasonal-theme-init.js?v=1.0.0" defer></script>
 <script src="/assets/js/pages/admin-ops-assistant-init.js?v=ba9919e698d7" defer></script>
