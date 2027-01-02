@@ -80,6 +80,7 @@
     const batchCount = document.getElementById('batchCount');
     const batchApproveBtn = document.getElementById('batchApproveBtn');
     const batchRejectBtn = document.getElementById('batchRejectBtn');
+    const batchReceipt = document.getElementById('reviewBatchReceipt');
 
     // ── Helpers ───────────────────────────────────────────────────────────────
     function escapeHtml(unsafe) {
@@ -242,13 +243,97 @@
       return `<p class="small review-report-warning">${count} report${count !== 1 ? 's' : ''} received — review this content and take action below.</p>`;
     }
 
+    function legacyReviewState(review) {
+      if (review.approved === true) {
+        return 'approved';
+      }
+      if (review.approvedBy) {
+        return 'rejected';
+      }
+      return review.approved === false ? 'pending' : null;
+    }
+
+    function reviewState(review) {
+      const nested = review.moderation?.state;
+      if (nested && review.status && nested !== review.status) {
+        return null;
+      }
+      const state = nested || review.status || legacyReviewState(review);
+      return reviewStateConsistent(review, state) ? state : null;
+    }
+
+    function reviewStateConsistent(review, state) {
+      if (state === 'approved') {
+        return review.approved !== false;
+      }
+      if (state === 'pending') {
+        return review.approved !== true && !review.approvedBy;
+      }
+      return state === 'rejected' && review.approved !== true;
+    }
+
+    // Classification is only for copy and reasons. Existing buttons and
+    // batch selection remain available for every previously selectable row.
+    function batchKind(review) {
+      const state = reviewState(review);
+      if (
+        review.flagged === true &&
+        state === 'approved' &&
+        (review.moderation?.state === 'approved' || review.approved === true)
+      ) {
+        return 'reported';
+      }
+      if (
+        state === 'pending' &&
+        !review.approvedBy &&
+        review.approved !== true &&
+        (review.flagged === false || review.flagged === undefined)
+      ) {
+        return 'held';
+      }
+      return 'unknown';
+    }
+
+    function changedReviewReceiptMatches(row, decision, reason) {
+      return (
+        row.status === decision &&
+        row.approved === (decision === 'approved') &&
+        row.flagged === false &&
+        (!row.moderation || row.moderation.state === decision) &&
+        (decision !== 'rejected' || row.rejectionReason === reason)
+      );
+    }
+
+    function reviewReceiptState(receipt, id, decision, reason) {
+      const row = receipt?.data;
+      if (
+        receipt?.success !== true ||
+        !row ||
+        (row.id || row._id) !== id ||
+        reviewState(row) !== decision
+      ) {
+        return 'unconfirmed';
+      }
+      if (receipt.unchanged === true) {
+        return row.flagged === false || row.flagged === undefined ? 'unchanged' : 'unconfirmed';
+      }
+      return changedReceiptState(receipt, row, decision, reason);
+    }
+
+    function changedReceiptState(receipt, row, decision, reason) {
+      if (receipt.unchanged !== undefined && receipt.unchanged !== false) {
+        return 'unconfirmed';
+      }
+      return changedReviewReceiptMatches(row, decision, reason) ? 'confirmed' : 'unconfirmed';
+    }
+
     // A reported review is a report to settle; one that is only waiting is an ordinary approval
     function reviewActionButtons(review, id) {
       const safeId = escapeHtml(id);
       if (review.flagged) {
         return (
-          `<button class="ef-cta btn btn-sm btn-danger" data-action="approve" data-id="${safeId}" title="The report is valid — remove this review from the platform">Remove Review</button>` +
-          `<button class="ef-cta btn btn-sm btn-success" data-action="reject" data-id="${safeId}" title="The report is not valid — keep the review published">✓ Dismiss Report</button>`
+          `<button class="ef-cta btn btn-sm btn-danger" data-action="approve" data-id="${safeId}" title="Withdraw this reported review from public view">Remove Review</button>` +
+          `<button class="ef-cta btn btn-sm btn-success" data-action="reject" data-id="${safeId}" title="Dismiss the report and approve the review">✓ Dismiss Report</button>`
         );
       }
       return (
@@ -283,14 +368,14 @@
         const text = review.text || review.comment || '';
         const { supplierId, authorId } = reviewParties(review);
         const createdAt = review.createdAt ? formatDate(review.createdAt) : '—';
-        const moderationState = review.moderation?.state || review.status || 'pending';
+        const moderationState = reviewState(review) || 'Unknown';
         const moderationReason = review.moderation?.reason || '';
         const flagged = review.flagged ? ' <span class="badge badge-warning">Reported</span>' : '';
         const reportInfo = reviewReportInfo(review);
 
         card.innerHTML =
           '<div class="review-queue-card__layout">' +
-          `<input type="checkbox" class="review-checkbox table-checkbox" data-id="${escapeHtml(id)}" aria-label="Select review ${escapeHtml(id)}">` +
+          `<input type="checkbox" class="review-checkbox table-checkbox" data-id="${escapeHtml(id)}" aria-label="Select review ${escapeHtml(id)}"${selectedIds.has(id) ? ' checked' : ''}>` +
           '<div class="review-queue-card__body">' +
           '<div class="review-queue-card__header">' +
           `<span class="rating-stars" aria-label="${escapeHtml(String(rating))} out of 5 stars">${escapeHtml(stars)}</span>${
@@ -357,48 +442,56 @@
     }
 
     // ── Remove Review / Dismiss Report ────────────────────────────────────────
+    function finishReviewDecision(reviewId, state, done) {
+      if (state === 'unconfirmed') {
+        showToast('Decision not confirmed. Check the current review before retrying.', 'error');
+        return state;
+      }
+      showToast(state === 'unchanged' ? 'Already in requested state' : done, 'success');
+      reviews = reviews.filter(r => (r.id || r._id) !== reviewId);
+      selectedIds.delete(reviewId);
+      updateBatchBar();
+      renderReviews();
+      return state;
+    }
+
     async function removeReview(reviewId, options = {}) {
       const {
         reason = 'Review removed following valid report',
-        done = 'Review removed from the platform',
+        done = 'Review rejected and withdrawn from public view',
       } = options;
       try {
         await ensureCSRFToken();
-        await AdminShared.adminFetch(
+        const receipt = await AdminShared.adminFetch(
           `/api/v2/admin/reviews/${encodeURIComponent(reviewId)}/reject`,
-          {
-            method: 'POST',
-            body: { reason },
-          }
+          { method: 'POST', body: { reason } }
         );
-        showToast(done, 'success');
-        reviews = reviews.filter(r => (r.id || r._id) !== reviewId);
-        selectedIds.delete(reviewId);
-        updateBatchBar();
-        renderReviews();
+        return finishReviewDecision(
+          reviewId,
+          reviewReceiptState(receipt, reviewId, 'rejected', reason),
+          done
+        );
       } catch (err) {
         console.error('Failed to remove review:', err);
-        showToast('Failed to remove review', 'error');
+        return finishReviewDecision(reviewId, 'unconfirmed', done);
       }
     }
 
-    async function dismissReport(reviewId, done = 'Report dismissed — review remains published') {
+    async function dismissReport(reviewId, done = 'Report dismissed — review approved') {
       try {
         await ensureCSRFToken();
-        await AdminShared.adminFetch(
+        const receipt = await AdminShared.adminFetch(
           `/api/v2/admin/reviews/${encodeURIComponent(reviewId)}/approve`,
-          {
-            method: 'POST',
-          }
+          { method: 'POST' }
         );
-        showToast(done, 'success');
-        reviews = reviews.filter(r => (r.id || r._id) !== reviewId);
-        selectedIds.delete(reviewId);
-        updateBatchBar();
-        renderReviews();
+        return finishReviewDecision(
+          reviewId,
+          reviewReceiptState(receipt, reviewId, 'approved'),
+          done
+        );
       } catch (err) {
         console.error('Failed to dismiss report:', err);
-        showToast('Failed to dismiss report', 'error');
+        return finishReviewDecision(reviewId, 'unconfirmed', done);
       }
     }
 
@@ -432,7 +525,7 @@
       const result = await AdminShared.showConfirmModal({
         title: 'Remove Review',
         message:
-          'The report is valid — this review will be permanently removed from the platform. Continue?',
+          'Withdraw this reported review from public view? This records a rejection; it does not delete the review.',
       });
       if (!result) {
         return;
@@ -447,7 +540,7 @@
       }
       const result = await AdminShared.showConfirmModal({
         title: 'Dismiss Report',
-        message: 'The report is not valid — the review will remain published. Continue?',
+        message: 'Dismiss the report and approve this review?',
       });
       if (!result) {
         return;
@@ -456,55 +549,107 @@
     }
 
     // ── Batch actions ─────────────────────────────────────────────────────────
-    if (batchApproveBtn) {
-      batchApproveBtn.addEventListener('click', async () => {
-        const ids = Array.from(selectedIds);
-        if (ids.length === 0) {
-          return;
-        }
-        if (typeof AdminShared.showConfirmModal !== 'function') {
-          showToast('Admin utilities not available. Please reload the page.', 'error');
-          return;
-        }
-        const result = await AdminShared.showConfirmModal({
-          title: 'Remove / Reject Selected Reviews',
-          message: `Remove or reject ${ids.length} selected review(s)? Reported reviews are removed; waiting reviews are not published.`,
-        });
-        if (!result) {
-          return;
-        }
-        batchApproveBtn.disabled = true;
-        for (const id of ids) {
-          await removeReview(id);
-        }
-        batchApproveBtn.disabled = false;
-      });
+    function batchReviewRows(ids) {
+      return ids.map(id => ({ id, review: reviews.find(row => (row.id || row._id) === id) }));
     }
 
-    if (batchRejectBtn) {
-      batchRejectBtn.addEventListener('click', async () => {
-        const ids = Array.from(selectedIds);
-        if (ids.length === 0) {
-          return;
-        }
-        if (typeof AdminShared.showConfirmModal !== 'function') {
-          showToast('Admin utilities not available. Please reload the page.', 'error');
-          return;
-        }
-        const result = await AdminShared.showConfirmModal({
-          title: 'Approve / Dismiss Selected',
-          message: `Publish ${ids.length} selected review(s)? Reports on reported reviews are dismissed.`,
-        });
-        if (!result) {
-          return;
-        }
-        batchRejectBtn.disabled = true;
-        for (const id of ids) {
-          await dismissReport(id);
-        }
-        batchRejectBtn.disabled = false;
-      });
+    function batchDecisionLabel(review, decision) {
+      const kind = batchKind(review || {});
+      if (kind === 'reported') {
+        return decision === 'approved'
+          ? 'Report dismissed; review retained'
+          : 'Reported review withdrawn';
+      }
+      if (kind === 'held') {
+        return decision === 'approved' ? 'Held review approved' : 'Held review rejected';
+      }
+      return decision === 'approved' ? 'Review approved' : 'Review rejected';
     }
+
+    function batchConfirmation(rows, decision) {
+      const reported = rows.filter(({ review }) => batchKind(review || {}) === 'reported').length;
+      const held = rows.filter(({ review }) => batchKind(review || {}) === 'held').length;
+      const unknown = rows.length - reported - held;
+      const description = `${held} held · ${reported} published and reported · ${unknown} status unknown`;
+      return decision === 'approved'
+        ? {
+            title: 'Approve / dismiss selected',
+            message: `${description}. Approve the ${rows.length} selected reviews and clear report flags?`,
+          }
+        : {
+            title: 'Remove / reject selected',
+            message: `${description}. Reject the ${rows.length} selected reviews and withdraw them from public view? This does not delete them.`,
+          };
+    }
+
+    function showBatchReceipt(outcomes, decision) {
+      const counts = { confirmed: 0, unchanged: 0, unconfirmed: 0 };
+      for (const row of outcomes) {
+        counts[row.state]++;
+      }
+      const message = `${counts.confirmed} confirmed by server · ${counts.unchanged} already in state · ${counts.unconfirmed} not confirmed`;
+      if (batchReceipt) {
+        batchReceipt.hidden = false;
+        const summary = document.createElement('p');
+        summary.textContent = message;
+        const list = document.createElement('ul');
+        for (const { id, review, state } of outcomes) {
+          const entry = document.createElement('li');
+          const label =
+            state === 'confirmed'
+              ? batchDecisionLabel(review, decision)
+              : state === 'unchanged'
+                ? 'Already in requested state'
+                : 'Decision not confirmed';
+          entry.textContent = `${review?.title || id || 'Review'}: ${label}`;
+          list.appendChild(entry);
+        }
+        batchReceipt.replaceChildren(summary, list);
+      }
+      showToast(message, counts.unconfirmed ? 'error' : 'success');
+    }
+
+    // Same selected IDs, order and routes as the existing batch loop. A
+    // doubtful response is still shown and kept selected, rather than hidden.
+    async function executeReviewBatch(rows, decision) {
+      const outcomes = [];
+      for (const { id, review } of rows) {
+        const label = batchDecisionLabel(review, decision);
+        const reason =
+          batchKind(review || {}) === 'reported'
+            ? 'Review removed following valid report'
+            : 'Review rejected by moderator';
+        const state =
+          decision === 'approved'
+            ? await dismissReport(id, label)
+            : await removeReview(id, { reason, done: label });
+        outcomes.push({ id, review, state });
+      }
+      showBatchReceipt(outcomes, decision);
+    }
+
+    async function runReviewBatch(decision, button) {
+      const ids = Array.from(selectedIds);
+      if (ids.length === 0) {
+        return;
+      }
+      if (typeof AdminShared.showConfirmModal !== 'function') {
+        showToast('Admin utilities not available. Please reload the page.', 'error');
+        return;
+      }
+      const rows = batchReviewRows(ids);
+      if (await AdminShared.showConfirmModal(batchConfirmation(rows, decision))) {
+        button.disabled = true;
+        try {
+          await executeReviewBatch(rows, decision);
+        } finally {
+          button.disabled = false;
+        }
+      }
+    }
+
+    batchApproveBtn?.addEventListener('click', () => runReviewBatch('rejected', batchApproveBtn));
+    batchRejectBtn?.addEventListener('click', () => runReviewBatch('approved', batchRejectBtn));
 
     // ── Initialise ────────────────────────────────────────────────────────────
     await loadAutoApproveFlag();

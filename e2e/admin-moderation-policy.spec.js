@@ -246,3 +246,151 @@ for (const width of [320, 1440]) {
     await expect(page.getByRole('link', { name: 'Back to Messenger Moderation' })).toBeVisible();
   });
 }
+
+for (const decision of ['reject', 'approve']) {
+  test(`bulk review ${decision} presents exact server outcomes and keeps existing selections eligible`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: decision === 'reject' ? 320 : 1440, height: 850 });
+    const records = [
+      { id: 'pending-a', status: 'pending', flagged: false, rating: 3, title: 'Held A' },
+      {
+        id: 'reported-a',
+        status: 'approved',
+        approved: true,
+        flagged: true,
+        rating: 3,
+        title: 'Reported A',
+      },
+      { id: 'pending-b', status: 'pending', flagged: false, rating: 3, title: 'Held B' },
+      { id: 'pending-c', status: 'pending', flagged: false, rating: 3, title: 'Held C' },
+      {
+        id: 'ambiguous',
+        status: 'approved',
+        approved: false,
+        flagged: true,
+        rating: 3,
+        title: 'Unclear review',
+      },
+    ];
+    const intercepted = [];
+    await page.route('**/*', async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin !== origin) return route.abort();
+      if (url.pathname === '/admin-moderation')
+        return route.fulfill({ path: 'public/admin-moderation.html' });
+      if (
+        scripts.includes(url.pathname) ||
+        url.pathname.endsWith('/modal-a11y.js') ||
+        url.pathname.startsWith('/assets/css/')
+      )
+        return route.fulfill({ path: `public${url.pathname}` });
+      if (url.pathname.endsWith('.js'))
+        return route.fulfill({ body: '', contentType: 'application/javascript' });
+      if (url.pathname.endsWith('/auth/me'))
+        return route.fulfill({ json: { user: { id: 'fixture-admin', role: 'admin' } } });
+      if (url.pathname.endsWith('/csrf-token'))
+        return route.fulfill({ json: { csrfToken: 'fixture-csrf' } });
+      if (request.method() === 'POST') {
+        const match = /^\/api\/v2\/admin\/reviews\/([^/]+)\/(approve|reject)$/.exec(url.pathname);
+        if (!match || match[2] !== decision) return route.abort();
+        const id = match[1];
+        const reason = decision === 'reject' ? request.postDataJSON()?.reason : undefined;
+        intercepted.push({ id, reason });
+        if (id === 'pending-b') {
+          return route.fulfill({
+            json: {
+              success: true,
+              data: {
+                id: 'different-fixture',
+                status: decision === 'approve' ? 'approved' : 'rejected',
+              },
+            },
+          });
+        }
+        const data = {
+          ...records.find(row => row.id === id),
+          status: decision === 'approve' ? 'approved' : 'rejected',
+          approved: decision === 'approve',
+          flagged: false,
+          ...(reason ? { rejectionReason: reason } : {}),
+        };
+        return route.fulfill({
+          json: {
+            success: true,
+            data,
+            ...(decision === 'approve' && id === 'reported-a' ? { unchanged: true } : {}),
+          },
+        });
+      }
+      if (request.method() !== 'GET') return route.abort();
+      if (url.pathname === '/api/admin/settings/features')
+        return route.fulfill({ json: { autoApproveReviews: false } });
+      if (url.pathname === '/api/v2/admin/reviews/pending')
+        return route.fulfill({ json: { success: true, data: records, count: records.length } });
+      return route.fulfill({ json: {} });
+    });
+    await page.goto(`${origin}/admin-moderation?tab=reviews`);
+    const queue = page.locator('#reviewQueue');
+    const ambiguous = queue.locator('[data-review-id="ambiguous"]');
+    await expect(ambiguous).toContainText('Unknown');
+    await expect(ambiguous.getByRole('checkbox')).toBeEnabled();
+    await expect(ambiguous.locator('button[data-action]')).toHaveCount(2);
+    for (const id of ['pending-a', 'reported-a', 'pending-b', 'pending-c', 'ambiguous']) {
+      await queue.locator(`[data-review-id="${id}"]`).getByRole('checkbox').check();
+    }
+    const remove = page.locator('#batchApproveBtn');
+    const approve = page.locator('#batchRejectBtn');
+    const action = decision === 'reject' ? remove : approve;
+    await action.click();
+    const modal = page.getByRole('dialog', {
+      name: decision === 'reject' ? 'Remove / reject selected' : 'Approve / dismiss selected',
+    });
+    await expect(modal).toContainText('3 held · 1 published and reported · 1 status unknown');
+    await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+    expect(intercepted).toEqual([]);
+    await expect(page.locator('#batchCount')).toHaveText('5 selected');
+    await action.click();
+    await modal.getByRole('button', { name: 'Confirm', exact: true }).click();
+    const receipt = page.locator('#reviewBatchReceipt');
+    await expect(receipt).toContainText(
+      decision === 'reject'
+        ? '4 confirmed by server · 0 already in state · 1 not confirmed'
+        : '3 confirmed by server · 1 already in state · 1 not confirmed'
+    );
+    await expect(receipt).toContainText(
+      decision === 'reject' ? 'Held A: Held review rejected' : 'Held A: Held review approved'
+    );
+    await expect(receipt).toContainText(
+      decision === 'reject'
+        ? 'Reported A: Reported review withdrawn'
+        : 'Reported A: Already in requested state'
+    );
+    await expect(receipt).toContainText('Held B: Decision not confirmed');
+    await expect(receipt).toContainText(
+      decision === 'reject' ? 'Unclear review: Review rejected' : 'Unclear review: Review approved'
+    );
+    await expect(queue.locator('[data-review-id="pending-b"]').getByRole('checkbox')).toBeChecked();
+    await expect(queue.locator('[data-review-id="pending-b"] button[data-action]')).toHaveCount(2);
+    await expect(
+      queue.locator('[data-review-id="pending-b"] button[data-action]').first()
+    ).toBeEnabled();
+    await expect(page.locator('#batchCount')).toHaveText('1 selected');
+    await expect(action).toBeEnabled();
+    expect(intercepted).toEqual(
+      records.map(({ id }) => ({
+        id,
+        reason:
+          decision === 'approve'
+            ? undefined
+            : id === 'reported-a'
+              ? 'Review removed following valid report'
+              : 'Review rejected by moderator',
+      }))
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(
+      true
+    );
+  });
+}
