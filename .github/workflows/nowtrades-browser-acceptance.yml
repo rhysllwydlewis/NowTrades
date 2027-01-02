@@ -369,6 +369,10 @@ jobs:
         run: npx --no-install playwright test e2e/closure-billing-owner.spec.js --project=chromium
       - name: Verify staff conversation message time and history recovery
         run: npx --no-install playwright test e2e/admin-messenger-conversation-facts.spec.js e2e/admin-messenger-history-retry.spec.js --project=chromium
+      - name: Verify staff conversation paging and list contracts
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/admin-messenger-history-cursor.test.js tests/unit/admin-messenger.test.js
+      - name: Verify current staff conversation list and retry state
+        run: npx --no-install playwright test e2e/admin-messenger-list-freshness.spec.js --project=chromium
       - name: Verify one-time guest signup prompt and delayed session receipt
         run: npx --no-install playwright test e2e/signup-popup-guest-preference.spec.js --project=chromium
       - name: Verify local receipt periods and currency evidence

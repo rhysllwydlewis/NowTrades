@@ -654,7 +654,7 @@ class MessengerV4Service {
 
   /**
    * Get messages for a conversation without participant check (admin use only).
-   * Supports cursor-based pagination identical to getMessages().
+   * Uses message-ID cursors and stable timestamp/ID ordering for staff history.
    * @param {string} conversationId - Conversation ID
    * @param {Object} options - Pagination options
    * @param {string} options.cursor - Cursor for pagination (message ID)
@@ -679,13 +679,19 @@ class MessengerV4Service {
       });
 
       if (cursorMessage) {
-        query.createdAt = { $lt: cursorMessage.createdAt };
+        // A timestamp alone is not unique. Continue strictly before the exact
+        // (timestamp, id) boundary so other messages at that instant remain
+        // in the selected conversation's next page.
+        query.$or = [
+          { createdAt: { $lt: cursorMessage.createdAt } },
+          { createdAt: cursorMessage.createdAt, _id: { $lt: cursorMessage._id } },
+        ];
       }
     }
 
     const messages = await this.messagesCollection
       .find(query)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(limit + 1)
       .toArray();
 
