@@ -28,7 +28,7 @@
     if (counter) {
       counter.firstElementChild.textContent = String(index + 1).padStart(2, '0');
       counter.lastElementChild.textContent = String(scenes.length).padStart(2, '0');
-      counter.style.setProperty('--position', ((index + 1) / scenes.length) * 100 + '%');
+      counter.style.setProperty('--position', `${((index + 1) / scenes.length) * 100}%`);
     }
   }
   updateCounter(0);
