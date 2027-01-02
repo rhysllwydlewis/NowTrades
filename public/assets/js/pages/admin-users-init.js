@@ -137,18 +137,64 @@
     return map[status] || badge(humanize(status), 'secondary');
   }
 
-  function subscriptionBadge(subscription, role) {
+  function tierLabel(tier) {
+    return (
+      { free: 'Starter', pro: 'Pro', pro_plus: 'Pro Plus', enterprise: 'Enterprise' }[tier] ||
+      'Unknown plan'
+    );
+  }
+
+  function subscriptionBadge(view, role) {
     if (role === 'admin' || role === 'owner') {
       return '—';
     }
-    const tier = subscription?.tier || 'free';
-    if (tier === 'pro_plus') {
-      return badge('Pro Plus', 'pro-plus');
+    if (!view?.account) {
+      return badge('Plan unavailable', 'warning');
     }
-    if (tier === 'pro') {
-      return badge('Pro', 'pro');
+    const tier = view.account.tier;
+    const type = { pro_plus: 'pro-plus', pro: 'pro', free: 'starter' }[tier] || 'secondary';
+    return badge(tierLabel(tier), type);
+  }
+
+  function accountPlanNote(view) {
+    const account = view?.account;
+    if (!account) {
+      return 'Current plan is unconfirmed.';
     }
-    return badge('Starter', 'starter');
+    if (account.state === 'unsupported') {
+      return 'Unsupported recorded plan; Starter features apply.';
+    }
+    const source = {
+      billing: 'Billing',
+      trial: 'Trial',
+      local: 'Local plan',
+      legacy: 'Legacy access',
+    }[account.source];
+    if (!source) {
+      return '';
+    }
+    const date = account.expiresAt ? fmtDate(account.expiresAt) : '';
+    if (account.state === 'expired' || account.state === 'inactive') {
+      return `${tierLabel(account.recordedTier)} ${account.state}${date ? ` · ${date}` : ''}`;
+    }
+    return `${source}${date ? ` · until ${date}` : ''}`;
+  }
+
+  function recordedGrantNote(grant) {
+    if (!grant) {
+      return '';
+    }
+    const date = grant.expiresAt ? fmtDate(grant.expiresAt) : '';
+    return `${tierLabel(grant.tier)} · ${grant.state}${date ? ` · ${date}` : ''}`;
+  }
+
+  function subscriptionStatus(view, role) {
+    const note = accountPlanNote(view);
+    const manual = recordedGrantNote(view?.manual);
+    const trade = recordedGrantNote(view?.tradeGrant);
+    return `<p>Effective account plan: ${subscriptionBadge(view, role)} ${esc(note)}</p>
+      ${manual ? `<p class="small">Stored manual grant: ${esc(manual)}. Separate from any billing plan.</p>` : ''}
+      ${view?.tradeGrantStatus === 'unavailable' ? '<p class="small">Trade profile grant unavailable.</p>' : trade ? `<p class="small">Trade profile grant: ${esc(trade)}${view.tradeGrant.currentForTrade === true ? ' · current for trade profile' : ''}</p>` : ''}`;
   }
 
   function issueBadges(issues) {
@@ -249,7 +295,7 @@
         const displayName = String(user.name || '').trim() || '(no name)';
         const supplierLink = hasProfile
           ? `<a href="${safeHref(user.supplierProfile.profileUrl)}" class="btn btn-ghost btn-xs" style="white-space:nowrap;">Supplier</a>`
-          : user.role === 'supplier'
+          : user.role === 'supplier' && user.subscriptionView?.tradeGrantStatus === 'confirmed'
             ? `<button type="button" class="btn btn-warning btn-xs" style="white-space:nowrap;" data-provision-profile="${userId}" title="Create missing supplier profile">Provision</button>`
             : '';
         return `<tr class="${user.suspended ? 'uc-row--suspended' : ''} ${(user.accountIssues || []).length ? 'uc-row--issues' : ''}">
@@ -257,7 +303,7 @@
           <td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:155px;"><a href="/admin-user-detail?id=${userId}" class="uc-user-link" title="${esc(displayName)}">${esc(displayName)}</a>${issueBadges(user.accountIssues)}</td>
           <td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:195px;"><a href="/admin-user-detail?id=${userId}" class="uc-user-link" title="${esc(user.email || '')}">${esc(user.email || '')}</a></td>
           <td style="white-space:nowrap;">${roleBadge(user.role)}</td>
-          <td style="white-space:nowrap;">${subscriptionBadge(user.subscription, user.role)}</td>
+          <td style="white-space:nowrap;">${subscriptionBadge(user.subscriptionView, user.role)}<div class="small">${esc(user.role === 'admin' || user.role === 'owner' ? '' : accountPlanNote(user.subscriptionView))}</div></td>
           <td>${user.verified ? '✓ Yes' : '✗ No'}<div style="margin-top:2px;">${verificationBadge(user.verificationMethod)}</div></td>
           <td style="white-space:nowrap;">${signupBadge(user.signupMethod)}</td>
           <td style="white-space:nowrap;">${emailStatusBadge(user.emailDeliveryStatus)}</td>
@@ -678,28 +724,44 @@
       .join('');
   }
 
-  async function loadSubscriptionHistory(context) {
+  async function loadSubscriptionHistory(context, refresh) {
     const target = byId('subscriptionHistory');
     target.textContent = 'Loading subscription history…';
     try {
       const data = await AdminShared.api(
         `/api/admin/users/${encodeURIComponent(context.id)}/subscription-history`
       );
-      if (subscriptionContext === context) {
-        renderSubscriptionHistory(data.history || []);
+      if (subscriptionContext === context && context.refresh === refresh) {
+        if (data?.success !== true || !Array.isArray(data.history)) {
+          throw new Error('History unconfirmed');
+        }
+        renderSubscriptionHistory(data.history);
       }
     } catch {
-      if (subscriptionContext === context) {
+      if (subscriptionContext === context && context.refresh === refresh) {
         target.textContent = 'Could not load subscription history.';
       }
     }
   }
 
+  function hasManualGrant(context) {
+    return Boolean(context?.view?.manual && context.view.manual.tier !== 'free');
+  }
+
   function updateSubscriptionButtons() {
-    const disabled =
-      !subscriptionContext?.ready || pendingSubscriptionUsers.has(subscriptionContext.id);
-    byId('subscriptionForm').querySelector('[type="submit"]').disabled = disabled;
-    byId('removeSubscriptionBtn').disabled = disabled;
+    const context = subscriptionContext;
+    const pending = Boolean(context && pendingSubscriptionUsers.has(context.id));
+    const disabled = !context?.ready || pending;
+    const removing = byId('subscriptionTier').value === 'free';
+    const duration = byId('subscriptionDuration');
+    const submit = byId('subscriptionForm').querySelector('[type="submit"]');
+    duration.disabled = removing;
+    duration.required = !removing;
+    byId('subscriptionDurationGroup').hidden = removing;
+    submit.textContent = removing ? 'Remove Manual Grant' : 'Save Manual Grant';
+    submit.disabled = disabled || (removing && !hasManualGrant(context));
+    byId('removeSubscriptionBtn').disabled = disabled || !hasManualGrant(context);
+    byId('subscriptionRefreshBtn').disabled = !context || pending;
   }
 
   function clearSubscriptionFields() {
@@ -726,28 +788,51 @@
     modal.classList.add('active');
     byId('closeSubscriptionModal').focus();
     byId('subscriptionModalSubtitle').textContent = 'Loading account…';
+    await refreshSubscriptionContext(context);
+  }
+
+  async function readSubscriptionAccount(context) {
+    const data = await AdminShared.api(`/api/admin/users/${encodeURIComponent(context.id)}/detail`);
+    const user = data?.user;
+    if (data?.ok !== true || String(user?.id || '') !== context.id || isProtectedAccount(user)) {
+      throw new Error('Account status could not be confirmed.');
+    }
+    return user;
+  }
+
+  async function refreshSubscriptionContext(context) {
+    if (subscriptionContext !== context) {
+      return null;
+    }
+    context.ready = false;
+    const refresh = (context.refresh || 0) + 1;
+    context.refresh = refresh;
+    byId('currentSubscriptionStatus').textContent = 'Loading account status…';
+    byId('subscriptionHistory').textContent = 'Loading subscription history…';
+    updateSubscriptionButtons();
     try {
-      const user =
-        currentUsers.find(item => item.id === userId) ||
-        (await AdminShared.api(`/api/admin/users/${encodeURIComponent(userId)}`));
-      if (subscriptionContext !== context) {
-        return;
-      }
-      if (String(user?.id || '') !== context.id || isProtectedAccount(user)) {
-        throw new Error('This account cannot be managed here.');
+      const user = await readSubscriptionAccount(context);
+      if (subscriptionContext !== context || context.refresh !== refresh) {
+        return null;
       }
       context.label = [user.name, user.email].filter(Boolean).join(' · ') || context.id;
-      context.ready = true;
+      context.view = user.subscriptionView;
+      context.ready = Boolean(context.view?.account);
       byId('subscriptionUserId').value = context.id;
       byId('subscriptionModalSubtitle').textContent = context.label;
-      byId('currentSubscriptionStatus').innerHTML =
-        `<p>${subscriptionBadge(user.subscription, user.role)} ${esc(user.subscription?.status || 'active')}</p>`;
+      byId('currentSubscriptionStatus').innerHTML = subscriptionStatus(context.view, user.role);
       updateSubscriptionButtons();
-      await loadSubscriptionHistory(context);
+      await loadSubscriptionHistory(context, refresh);
+      return context.refresh === refresh ? user : null;
     } catch (err) {
-      if (subscriptionContext === context) {
-        byId('subscriptionModalSubtitle').textContent = `Could not load account: ${err.message}`;
+      if (subscriptionContext === context && context.refresh === refresh) {
+        byId('subscriptionHistory').textContent = 'Could not confirm subscription history.';
+        byId('subscriptionModalSubtitle').textContent = context.label || 'Account unavailable';
+        byId('currentSubscriptionStatus').textContent =
+          `Could not confirm account status: ${err.message}`;
+        updateSubscriptionButtons();
       }
+      return null;
     }
   }
 
@@ -768,64 +853,138 @@
     }
   }
 
+  function matchesManualSubscription(record, receipt) {
+    return Boolean(
+      record &&
+      record.receiptId === receipt.id &&
+      record.tier === receipt.tier &&
+      record.reason === receipt.reason &&
+      record.status === (receipt.action === 'cancelled' ? 'cancelled' : 'active') &&
+      record.grantedAt === receipt.date &&
+      record.endDate === receipt.endDate
+    );
+  }
+
+  function confirmedManualReceipt(data, context, tier, reason) {
+    const receipt = data?.receipt;
+    const validAction =
+      tier === 'free'
+        ? receipt?.action === 'cancelled'
+        : ['granted', 'upgraded', 'downgraded', 'renewed', 'updated'].includes(receipt?.action);
+    return (
+      data?.success === true &&
+      String(data.userId) === context.id &&
+      typeof receipt?.id === 'string' &&
+      Boolean(receipt.id) &&
+      receipt.tier === tier &&
+      receipt.reason === reason &&
+      validAction &&
+      Number.isFinite(Date.parse(receipt.date)) &&
+      (receipt.endDate === null || Number.isFinite(Date.parse(receipt.endDate))) &&
+      matchesManualSubscription(data.subscription, receipt)
+    );
+  }
+
+  function reflectsManualReceipt(user, receipt) {
+    return (
+      Boolean(user?.subscriptionView?.account) &&
+      matchesManualSubscription(user.subscription, receipt) &&
+      Array.isArray(user.subscriptionHistory) &&
+      user.subscriptionHistory.some(
+        item =>
+          item.receiptId === receipt.id &&
+          item.reason === receipt.reason &&
+          item.tier === receipt.tier &&
+          item.action === receipt.action &&
+          item.date === receipt.date &&
+          item.endDate === receipt.endDate
+      )
+    );
+  }
+
+  async function saveManualGrant(context, removing, tier, duration, reason) {
+    try {
+      const data = await AdminShared.adminFetch(
+        `/api/admin/users/${encodeURIComponent(context.id)}/subscription`,
+        {
+          method: removing ? 'DELETE' : 'POST',
+          body: JSON.stringify(removing ? { reason } : { tier, duration, reason }),
+        }
+      );
+      if (!confirmedManualReceipt(data, context, removing ? 'free' : tier, reason)) {
+        throw new Error('Manual grant receipt was not confirmed.');
+      }
+      return data;
+    } catch (err) {
+      AdminShared.showToast(
+        `Manual grant change for ${context.label} not confirmed: ${err.message}. Review current status before retrying.`,
+        'error'
+      );
+      await refreshSubscriptionContext(context);
+      await loadData();
+      return null;
+    }
+  }
+
+  async function completeManualGrant(context, removing, receipt) {
+    // Never reuse the pre-change row if the refresh fails.
+    currentUsers = currentUsers.filter(user => user.id !== context.id);
+    const user =
+      subscriptionContext === context
+        ? await refreshSubscriptionContext(context)
+        : await readSubscriptionAccount(context).catch(() => null);
+    await loadData();
+    if (!reflectsManualReceipt(user, receipt)) {
+      AdminShared.showToast(
+        `Manual grant receipt saved for ${context.label}; current plan or record could not be confirmed. Refresh status before another change.`,
+        'warning'
+      );
+      return;
+    }
+    AdminShared.showToast(
+      `Manual grant ${removing ? 'removed' : 'record saved'} for ${context.label}. Effective account plan: ${tierLabel(user.subscriptionView.account.tier)}.`,
+      'success'
+    );
+    if (subscriptionContext === context) {
+      closeSubscriptionModal();
+    }
+  }
+
   async function changeSubscription(remove) {
     const context = subscriptionContext;
     const tier = byId('subscriptionTier').value;
     const duration = byId('subscriptionDuration').value;
-    const reason = byId('subscriptionReason').value;
+    const removing = remove || tier === 'free';
+    const reason =
+      byId('subscriptionReason').value.trim() ||
+      (removing ? 'Manual admin removal' : 'Manual admin grant');
     if (
       !context?.ready ||
       byId('subscriptionUserId').value !== context.id ||
       pendingSubscriptionUsers.has(context.id) ||
-      (!remove && !tier)
+      (removing ? !hasManualGrant(context) : !tier || !duration)
     ) {
       return;
     }
-    const removing = remove || tier === 'free';
     pendingSubscriptionUsers.add(context.id);
     updateSubscriptionButtons();
     try {
       const confirmed = await AdminShared.showConfirmModal({
-        title: removing ? 'Remove subscription?' : 'Grant subscription?',
-        message: removing
-          ? `Remove the subscription for ${context.label}?`
-          : `Grant ${humanize(tier)} (${duration}) to ${context.label}?`,
-        confirmText: removing ? 'Remove subscription' : 'Grant subscription',
+        title: removing ? 'Remove manual grant?' : 'Save manual grant?',
+        message: `${removing ? 'Remove the stored manual grant' : `Save ${humanize(tier)} (${duration}) as a manual grant`} for ${context.label}? Reason: ${reason}. Billing plans are unchanged.`,
+        confirmText: removing ? 'Remove manual grant' : 'Save manual grant',
         type: removing ? 'danger' : 'warning',
       });
       if (!confirmed || subscriptionContext !== context) {
         return;
       }
-      await AdminShared.adminFetch(
-        `/api/admin/users/${encodeURIComponent(context.id)}/subscription`,
-        {
-          method: removing ? 'DELETE' : 'POST',
-          body: JSON.stringify(
-            removing
-              ? { reason: reason || 'Removed from Users Centre' }
-              : { tier, duration, reason }
-          ),
-        }
-      );
-      // Never reuse the pre-change row if the refresh fails.
-      currentUsers = currentUsers.filter(user => user.id !== context.id);
-      AdminShared.showToast(
-        `Subscription ${removing ? 'removed' : 'updated'} for ${context.label}.`,
-        'success'
-      );
-      await loadData();
-      if (subscriptionContext === context) {
-        closeSubscriptionModal();
+      const data = await saveManualGrant(context, removing, tier, duration, reason);
+      if (data) {
+        await completeManualGrant(context, removing, data.receipt);
       }
-    } catch (err) {
-      AdminShared.showToast(
-        `Subscription change for ${context.label} failed: ${err.message}`,
-        'error'
-      );
     } finally {
       pendingSubscriptionUsers.delete(context.id);
       updateSubscriptionButtons();
-      // The action button was disabled while the confirmation held focus.
       if (
         subscriptionContext === context &&
         !byId('subscriptionModal').contains(document.activeElement)
@@ -1052,6 +1211,12 @@
       });
     }
     byId('removeSubscriptionBtn')?.addEventListener('click', () => changeSubscription(true));
+    byId('subscriptionTier')?.addEventListener('change', updateSubscriptionButtons);
+    byId('subscriptionRefreshBtn')?.addEventListener('click', () => {
+      if (subscriptionContext) {
+        refreshSubscriptionContext(subscriptionContext);
+      }
+    });
 
     loadData();
   });

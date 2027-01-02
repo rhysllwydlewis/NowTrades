@@ -4,6 +4,8 @@
  */
 
 'use strict';
+const { isDeepStrictEqual } = require('node:util');
+const { TIER_LEVELS } = require('../models/Subscription');
 const { bulkVerificationDecision } = require('./supplier-admin');
 const { writeLimiter } = require('../middleware/rateLimits');
 const { deleteTrade, bulkDeleteTrades } = require('../services/adminTradeDeletion.service');
@@ -27,7 +29,10 @@ const { auditLog, auditMiddleware, AUDIT_ACTIONS } = require('../middleware/audi
 const { csrfProtection } = require('../middleware/csrf');
 const postmark = require('../utils/postmark');
 const dbUnified = require('../db-unified');
-const { marketingAudience, hasAccountConsent } = require('../services/marketingEligibility.service');
+const {
+  marketingAudience,
+  hasAccountConsent,
+} = require('../services/marketingEligibility.service');
 const validator = require('validator');
 const { VALID_CATEGORIES } = require('../models/Supplier');
 const bcrypt = require('bcryptjs');
@@ -190,12 +195,17 @@ function generateSlug(title) {
  * @param {string} id - User id string (explicit `id` field or _id.toString())
  * @returns {Promise<Object|null>} The matched user document or null
  */
-async function findUserByIdOrObjectId(id) {
+async function findUserByIdOrObjectId(id, options) {
   // Primary lookup: explicit `id` field (all freshly created users)
-  let user = await dbUnified.findOne('users', { id });
+  let user = await dbUnified.findOne('users', { id }, ...(options ? [options] : []));
   // Fallback: match against the stringified MongoDB _id for older records
   if (!user) {
-    user = await dbUnified.findOne('users', u => u._id && u._id.toString() === id);
+    if (options?.requireCurrent) {
+      const users = await dbUnified.read('users', options);
+      user = users.find(u => u._id && u._id.toString() === id);
+    } else {
+      user = await dbUnified.findOne('users', u => u._id && u._id.toString() === id);
+    }
   }
   return user || null;
 }
@@ -859,26 +869,31 @@ const { issueAdminPasswordReset } = require('../services/adminPasswordResetRecei
 async function applyPasswordResetReceipt(req, res, forced) {
   const { requestId } = req.body || {};
   if (typeof requestId !== 'string' || !validator.isUUID(requestId, 4)) {
-    return res.status(400).json({ error: 'A valid reset request ID is required. Reload and try again.' });
+    return res
+      .status(400)
+      .json({ error: 'A valid reset request ID is required. Reload and try again.' });
   }
 
-  const audit = (action, receipt, issuanceCurrent) => auditLog({
-    adminId: req.user.id,
-    adminEmail: req.user.email,
-    action,
-    targetType: 'user',
-    targetId: receipt.userId,
-    details: {
-      forced,
-      requestId,
-      issuanceRecorded: true,
-      issuanceCurrent,
-      emailStatus: receipt.deliveryStatus,
-      emailAccepted: receipt.deliveryStatus === 'accepted',
-      receiptRecorded: receipt.deliveryStatus !== 'dispatching',
-      ...(receipt.previousIssuanceDisposition ? { previousIssuanceDisposition: receipt.previousIssuanceDisposition } : {}),
-    },
-  });
+  const audit = (action, receipt, issuanceCurrent) =>
+    auditLog({
+      adminId: req.user.id,
+      adminEmail: req.user.email,
+      action,
+      targetType: 'user',
+      targetId: receipt.userId,
+      details: {
+        forced,
+        requestId,
+        issuanceRecorded: true,
+        issuanceCurrent,
+        emailStatus: receipt.deliveryStatus,
+        emailAccepted: receipt.deliveryStatus === 'accepted',
+        receiptRecorded: receipt.deliveryStatus !== 'dispatching',
+        ...(receipt.previousIssuanceDisposition
+          ? { previousIssuanceDisposition: receipt.previousIssuanceDisposition }
+          : {}),
+      },
+    });
 
   try {
     const result = await issueAdminPasswordReset({
@@ -886,16 +901,24 @@ async function applyPasswordResetReceipt(req, res, forced) {
       actorId: req.user.id,
       requestId,
       forced,
-      generateToken: () => forced ? require('crypto').randomBytes(32).toString('hex') : uid('reset'),
-      send: (user, token) => postmark.sendPasswordResetEmail(user, token, { retryOnFailure: false }),
+      generateToken: () =>
+        forced ? require('crypto').randomBytes(32).toString('hex') : uid('reset'),
+      send: (user, token) =>
+        postmark.sendPasswordResetEmail(user, token, { retryOnFailure: false }),
       auditIssued: receipt => audit(AUDIT_ACTIONS.USER_PASSWORD_RESET, receipt, true),
-      auditDelivery: (receipt, issuanceCurrent) => audit('USER_PASSWORD_RESET_DELIVERY_RECEIPT', receipt, issuanceCurrent),
+      auditDelivery: (receipt, issuanceCurrent) =>
+        audit('USER_PASSWORD_RESET_DELIVERY_RECEIPT', receipt, issuanceCurrent),
     });
-    if (result.error) {return res.status(result.status).json({ error: result.error });}
+    if (result.error) {
+      return res.status(result.status).json({ error: result.error });
+    }
     return res.json(result.response);
   } catch (error) {
     logger.warn('Admin password reset issuance unavailable', { userId: req.params.id });
-    return res.status(error.status === 503 ? 503 : 500).json({ error: 'Password reset issuance could not be confirmed. Retry the same request. No confirmed email receipt.' });
+    return res.status(error.status === 503 ? 503 : 500).json({
+      error:
+        'Password reset issuance could not be confirmed. Retry the same request. No confirmed email receipt.',
+    });
   }
 }
 
@@ -1413,7 +1436,9 @@ router.put(
           if (image !== undefined) {
             if (image !== pkg.image) {
               const checked = validatePackageImageUrl(image);
-              if (!checked.ok) {throw packageError(400, 'Invalid image', 'INVALID_IMAGE');}
+              if (!checked.ok) {
+                throw packageError(400, 'Invalid image', 'INVALID_IMAGE');
+              }
               setFields.image = checked.value;
             }
           }
@@ -1720,7 +1745,9 @@ async function saveUserChanges(user, setFields, unsetFields) {
         'resetToken',
         'verificationToken',
         ...(Object.hasOwn(setFields, 'name') ? ['name'] : []),
-        ...(Object.hasOwn(setFields, 'marketingOptIn') ? ['marketingOptIn', 'notify_marketing'] : []),
+        ...(Object.hasOwn(setFields, 'marketingOptIn')
+          ? ['marketingOptIn', 'notify_marketing']
+          : []),
       ]),
       { $set: setFields, ...(Object.keys(unsetFields).length ? { $unset: unsetFields } : {}) },
       { throwOnError: true }
@@ -2031,12 +2058,10 @@ router.post(
       });
     } catch (error) {
       if (error.code === 'BILLING_RECONCILIATION_UNAVAILABLE') {
-        return res
-          .status(503)
-          .json({
-            error: 'Billing could not be checked. The account type was not changed.',
-            code: error.code,
-          });
+        return res.status(503).json({
+          error: 'Billing could not be checked. The account type was not changed.',
+          code: error.code,
+        });
       }
       if (error instanceof accountTypeConversion.AccountTypeConversionError) {
         const statusByCode = {
@@ -2581,31 +2606,30 @@ router.get('/users/segments', authRequired, roleRequired('admin'), async (req, r
  * Get detailed information about a specific user
  */
 router.get('/users/:id', authRequired, roleRequired('admin'), async (req, res) => {
-  const user = await dbUnified.findOne('users', { id: req.params.id });
-
-  if (!user) {
-    return res.status(404).json({ error: 'User not found' });
-  }
-
-  const verificationLogs = await verificationProvenance.readVerificationLogs();
-  const sanitized = sanitizeAdminUser(user, verificationLogs);
-
-  // Single-user fetch, so an extra lookup here is cheap (unlike the bulk list
-  // endpoints above, which intentionally don't do this per row). Without it,
-  // the User Detail page can't tell whether a supplier-role user already has a
-  // linked profile and always shows "Provision Profile", even when one exists.
-  if (user.role === 'supplier') {
-    const supplier = await dbUnified.findOne('suppliers', { ownerUserId: user.id });
-    sanitized.supplierProfile = supplier ? stripSecretFields(supplier) : null;
-    if (sanitized.supplierProfile) {
-      const supplierId = supplier.id || supplier._id;
-      sanitized.supplierProfile.profileUrl = supplierId
-        ? `/admin-supplier-detail?id=${encodeURIComponent(String(supplierId))}`
-        : null;
+  try {
+    const user = await dbUnified.findOne(
+      'users',
+      { id: req.params.id },
+      { throwOnError: true, requireCurrent: true }
+    );
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
     }
+    const [verificationLogs, projection] = await Promise.all([
+      verificationProvenance.readVerificationLogs(),
+      adminUserSummary.projectUserDetail(user),
+    ]);
+    const sanitized = sanitizeAdminUser(user, verificationLogs);
+    sanitized.subscriptionView = projection.subscriptionView;
+    sanitized.accountIssues = projection.accountIssues;
+    if (user.role === 'supplier') {
+      sanitized.supplierProfile = projection.supplierProfile;
+    }
+    return res.json(sanitized);
+  } catch {
+    logger.warn('[admin users/:id] Current account detail unavailable', { userId: req.params.id });
+    return res.status(503).json({ error: 'Current user details unavailable' });
   }
-
-  return res.json(sanitized);
 });
 
 /**
@@ -2806,10 +2830,129 @@ router.post(
   }
 );
 
+const MANUAL_SUBSCRIPTION_STORAGE = { throwOnError: true, requireCurrent: true };
+
+function manualSubscriptionAction(previousTier, tier) {
+  if (previousTier === 'free') {
+    return 'granted';
+  }
+  if (previousTier === tier) {
+    return 'renewed';
+  }
+  if (!Object.hasOwn(TIER_LEVELS, previousTier)) {
+    return 'updated';
+  }
+  return TIER_LEVELS[tier] < TIER_LEVELS[previousTier] ? 'downgraded' : 'upgraded';
+}
+
+function manualSubscriptionReason(value, fallback) {
+  if (value !== undefined && value !== null && typeof value !== 'string') {
+    throw Object.assign(new Error('Enter a text reason.'), { status: 400 });
+  }
+  const reason = String(value || '').trim() || fallback;
+  if (reason.length > 500) {
+    throw Object.assign(new Error('Reason must be 500 characters or fewer.'), { status: 400 });
+  }
+  return reason;
+}
+
+// This records a local manual grant only. It never modifies a billing
+// subscription, provider contract, payer consent or canonical entitlement.
+async function commitManualSubscription(user, updateFilter, subscription, entry, actor, action) {
+  const target = user.id ? { id: user.id } : { _id: user._id };
+  const targetId = getUserIdentifier(user);
+  const saved = await commitAuditedChange(
+    async () => {
+      const set = { subscription, updatedAt: entry.date };
+      const update = { $set: set };
+      if (Array.isArray(user.subscriptionHistory)) {
+        update.$push = { subscriptionHistory: entry };
+      } else if (user.subscriptionHistory === null || user.subscriptionHistory === undefined) {
+        set.subscriptionHistory = [entry];
+      } else {
+        throw Object.assign(new Error('Subscription history needs reconciliation.'), {
+          status: 409,
+        });
+      }
+      const changed = await dbUnified.updateOne(
+        'users',
+        updateFilter,
+        update,
+        MANUAL_SUBSCRIPTION_STORAGE
+      );
+      if (changed !== true) {
+        return false;
+      }
+      const confirmed = await dbUnified.findOne('users', target, MANUAL_SUBSCRIPTION_STORAGE);
+      const history = confirmed?.subscriptionHistory;
+      const receipt = Array.isArray(history)
+        ? history.find(record => record.receiptId === entry.receiptId)
+        : null;
+      if (
+        !confirmed?.subscription ||
+        !Object.entries(subscription).every(([key, value]) =>
+          isDeepStrictEqual(confirmed.subscription[key], value)
+        ) ||
+        !receipt ||
+        !Object.entries(entry).every(([key, value]) => isDeepStrictEqual(receipt[key], value))
+      ) {
+        throw Object.assign(new Error('Manual subscription change could not be confirmed.'), {
+          status: 503,
+        });
+      }
+      return { subscription: confirmed.subscription, receipt };
+    },
+    () =>
+      auditLog({
+        adminId: actor.id,
+        adminEmail: actor.email,
+        action,
+        targetType: 'user',
+        targetId,
+        details: {
+          tier: entry.tier,
+          previousTier: entry.previousTier,
+          duration: entry.duration,
+          endDate: entry.endDate,
+          reason: entry.reason,
+          receiptId: entry.receiptId,
+        },
+      })
+  );
+  if (saved === false) {
+    throw Object.assign(
+      new Error('Account changed or the manual grant was not saved. Refresh before retrying.'),
+      { status: 409 }
+    );
+  }
+  return {
+    success: true,
+    userId: targetId,
+    subscription: saved.subscription,
+    receipt: {
+      id: saved.receipt.receiptId,
+      action: saved.receipt.action,
+      tier: saved.receipt.tier,
+      reason: saved.receipt.reason,
+      date: saved.receipt.date,
+      endDate: saved.receipt.endDate,
+    },
+  };
+}
+
+function manualUpdateFilter(user) {
+  return accountWriteProof(user, [
+    'updatedAt',
+    'subscription.tier',
+    'subscription.status',
+    'subscription.grantedAt',
+    'subscription.endDate',
+    'subscription.receiptId',
+  ]);
+}
+
 /**
- * POST /api/admin/users/:id/subscription
- * Grant or update subscription for a user
- * Body: { tier: 'pro' | 'pro_plus', duration: '7d' | '30d' | '90d' | '1y' | 'lifetime', reason: string }
+ * POST /api/admin/users/:id/subscription — record a local manual grant.
  */
 router.post(
   '/users/:id/subscription',
@@ -2819,127 +2962,75 @@ router.post(
   async (req, res) => {
     try {
       const { id } = req.params;
-      const { tier, duration, reason } = req.body;
-
-      // Validate tier
-      const validTiers = ['pro', 'pro_plus'];
-      if (!validTiers.includes(tier)) {
+      const { tier, duration, reason } = req.body || {};
+      if (!['pro', 'pro_plus'].includes(tier)) {
         return res.status(400).json({ error: 'Invalid tier. Must be "pro" or "pro_plus"' });
       }
-
-      // Validate duration
-      const validDurations = ['7d', '30d', '90d', '1y', 'lifetime'];
-      if (!validDurations.includes(duration)) {
+      const durationMap = { '7d': 7, '30d': 30, '90d': 90, '1y': 365 };
+      if (duration !== 'lifetime' && !Object.hasOwn(durationMap, duration)) {
         return res
           .status(400)
           .json({ error: 'Invalid duration. Must be 7d, 30d, 90d, 1y, or lifetime' });
       }
-
-      // Use robust lookup so admin accounts without an explicit `id` field are found too
-      const user = await findUserByIdOrObjectId(id);
-
+      const recordedReason = manualSubscriptionReason(reason, 'Manual admin grant');
+      const user = await findUserByIdOrObjectId(id, MANUAL_SUBSCRIPTION_STORAGE);
       if (!user) {
         return res.status(404).json({ error: 'User not found' });
       }
-
-      // Resolve the DB filter that will match this document in updateOne.
-      // Users created via the normal signup flow have an explicit `id` field.
-      // Older admin-created accounts may only have a MongoDB `_id`.
-      // Using the wrong filter key results in a silent no-op update.
-      const updateFilter = user.id ? { id: user.id } : { _id: user._id };
-
+      const updateFilter = manualUpdateFilter(user);
       const now = new Date();
       const startDate = now.toISOString();
-      let endDate = null;
-
-      // Calculate end date based on duration
-      if (duration !== 'lifetime') {
-        const durationMap = {
-          '7d': 7,
-          '30d': 30,
-          '90d': 90,
-          '1y': 365,
-        };
-        const days = durationMap[duration];
-        const end = new Date(now);
-        end.setDate(end.getDate() + days);
-        endDate = end.toISOString();
-      }
-
-      // Store previous subscription info for history
+      const end = new Date(now);
+      const endDate =
+        duration === 'lifetime'
+          ? null
+          : new Date(end.setDate(end.getDate() + durationMap[duration])).toISOString();
       const previousTier = user.subscription?.tier || 'free';
-      const action =
-        !user.subscription || user.subscription.tier === 'free'
-          ? 'granted'
-          : tier !== previousTier
-            ? 'upgraded'
-            : 'renewed';
-
-      // Update user subscription
-      user.subscription = {
+      const action = manualSubscriptionAction(previousTier, tier);
+      const receiptId = uid();
+      const subscription = {
         tier,
         status: 'active',
         startDate,
         endDate,
+        receiptId,
         grantedBy: req.user.id,
         grantedAt: startDate,
-        reason: reason || 'Manual admin grant',
+        reason: recordedReason,
         autoRenew: false,
       };
-
-      // Initialize subscription history if it doesn't exist
-      const subscriptionHistory = [
-        ...(user.subscriptionHistory || []),
-        {
-          tier,
-          action,
-          date: startDate,
-          adminId: req.user.id,
-          adminEmail: req.user.email,
-          reason: reason || 'Manual admin grant',
-          previousTier,
-          duration,
-          endDate,
-        },
-      ];
-
-      // Save updated user – updateFilter correctly targets the record whether it
-      // was found via its explicit `id` field or its MongoDB _id.
-      await dbUnified.updateOne('users', updateFilter, {
-        $set: {
-          subscription: user.subscription,
-          subscriptionHistory,
-          updatedAt: new Date().toISOString(),
-        },
-      });
-
-      // Log to audit
-      const auditTargetId = user.id || (user._id ? user._id.toString() : id);
-      auditLog({
+      const entry = {
+        tier,
+        action,
+        date: startDate,
+        receiptId,
         adminId: req.user.id,
         adminEmail: req.user.email,
-        action: 'USER_SUBSCRIPTION_GRANTED',
-        targetType: 'user',
-        targetId: auditTargetId,
-        details: { tier, duration, reason, endDate },
-      });
-
-      return res.json({
-        success: true,
-        message: 'Subscription granted successfully',
-        subscription: user.subscription,
-      });
+        reason: recordedReason,
+        previousTier,
+        duration,
+        endDate,
+      };
+      const receipt = await commitManualSubscription(
+        user,
+        updateFilter,
+        subscription,
+        entry,
+        req.user,
+        'USER_SUBSCRIPTION_GRANTED'
+      );
+      return res.json({ ...receipt, message: 'Manual grant record saved.' });
     } catch (error) {
-      logger.error('Error granting subscription:', error);
-      return res.status(500).json({ error: 'Failed to grant subscription' });
+      logger.error('Error recording manual subscription grant:', error);
+      return res
+        .status(error.status || 500)
+        .json({ error: error.status ? error.message : 'Failed to confirm manual grant' });
     }
   }
 );
 
 /**
- * DELETE /api/admin/users/:id/subscription
- * Remove subscription from a user
- * Body: { reason: string }
+ * DELETE /api/admin/users/:id/subscription — remove only the local manual grant record.
  */
 router.delete(
   '/users/:id/subscription',
@@ -2949,77 +3040,60 @@ router.delete(
   async (req, res) => {
     try {
       const { id } = req.params;
-      const { reason } = req.body;
-
-      // Use robust lookup so admin accounts without an explicit `id` field are found too
-      const user = await findUserByIdOrObjectId(id);
-
+      const recordedReason = manualSubscriptionReason(req.body?.reason, 'Manual admin removal');
+      const user = await findUserByIdOrObjectId(id, MANUAL_SUBSCRIPTION_STORAGE);
       if (!user) {
         return res.status(404).json({ error: 'User not found' });
       }
-
       if (!user.subscription || user.subscription.tier === 'free') {
-        return res.status(400).json({ error: 'User has no active subscription to remove' });
+        return res
+          .status(400)
+          .json({ error: 'No manual grant record to remove. Any billing plan is separate.' });
       }
-
-      // Resolve the DB filter that will match this document in updateOne.
-      // Users created via the normal signup flow have an explicit `id` field.
-      // Older admin-created accounts may only have a MongoDB `_id`.
-      const updateFilter = user.id ? { id: user.id } : { _id: user._id };
+      const updateFilter = manualUpdateFilter(user);
       const previousTier = user.subscription.tier;
       const now = new Date().toISOString();
-
-      // Update subscription to cancelled/free
-      const newSubscription = {
+      const receiptId = uid();
+      const subscription = {
         tier: 'free',
         status: 'cancelled',
         startDate: now,
         endDate: null,
+        receiptId,
         grantedBy: req.user.id,
         grantedAt: now,
-        reason: reason || 'Manual admin removal',
+        reason: recordedReason,
         autoRenew: false,
       };
-
-      const subscriptionHistory = [
-        ...(user.subscriptionHistory || []),
-        {
-          tier: 'free',
-          action: 'cancelled',
-          date: now,
-          adminId: req.user.id,
-          adminEmail: req.user.email,
-          reason: reason || 'Manual admin removal',
-          previousTier,
-          duration: null,
-          endDate: null,
-        },
-      ];
-
-      // Save updated user – updateFilter correctly targets the record whether it
-      // was found via its explicit `id` field or its MongoDB _id.
-      await dbUnified.updateOne('users', updateFilter, {
-        $set: { subscription: newSubscription, subscriptionHistory, updatedAt: now },
-      });
-
-      // Log to audit
-      const auditTargetId = user.id || (user._id ? user._id.toString() : id);
-      auditLog({
+      const entry = {
+        tier: 'free',
+        action: 'cancelled',
+        date: now,
+        receiptId,
         adminId: req.user.id,
         adminEmail: req.user.email,
-        action: 'USER_SUBSCRIPTION_REMOVED',
-        targetType: 'user',
-        targetId: auditTargetId,
-        details: { previousTier, reason },
-      });
-
+        reason: recordedReason,
+        previousTier,
+        duration: null,
+        endDate: null,
+      };
+      const receipt = await commitManualSubscription(
+        user,
+        updateFilter,
+        subscription,
+        entry,
+        req.user,
+        'USER_SUBSCRIPTION_REMOVED'
+      );
       return res.json({
-        success: true,
-        message: 'Subscription removed successfully',
+        ...receipt,
+        message: 'Manual grant record removed. Billing plans are unchanged.',
       });
     } catch (error) {
-      logger.error('Error removing subscription:', error);
-      return res.status(500).json({ error: 'Failed to remove subscription' });
+      logger.error('Error recording manual subscription removal:', error);
+      return res
+        .status(error.status || 500)
+        .json({ error: error.status ? error.message : 'Failed to confirm manual grant removal' });
     }
   }
 );
@@ -3037,13 +3111,19 @@ router.get(
       const { id } = req.params;
 
       // Use robust lookup so admin accounts without an explicit `id` field are found too
-      const user = await findUserByIdOrObjectId(id);
+      const user = await findUserByIdOrObjectId(id, MANUAL_SUBSCRIPTION_STORAGE);
 
       if (!user) {
         return res.status(404).json({ error: 'User not found' });
       }
 
-      const history = user.subscriptionHistory || [];
+      const history =
+        user.subscriptionHistory === null || user.subscriptionHistory === undefined
+          ? []
+          : user.subscriptionHistory;
+      if (!Array.isArray(history)) {
+        return res.status(503).json({ error: 'Subscription history unavailable.' });
+      }
 
       // Return history newest-first so the UI can render without reversing.
       // Parse dates once (Schwartzian transform) to avoid redundant Date construction.
@@ -3127,12 +3207,7 @@ router.post(
         }
 
         const previousTier = user.subscription?.tier || 'free';
-        const action =
-          !user.subscription || user.subscription.tier === 'free'
-            ? 'granted'
-            : tier !== previousTier
-              ? 'upgraded'
-              : 'renewed';
+        const action = manualSubscriptionAction(previousTier, tier);
 
         const newSubscription = {
           tier,

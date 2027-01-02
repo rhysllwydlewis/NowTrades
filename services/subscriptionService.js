@@ -672,12 +672,16 @@ function cancelSubscriptionForAccountDeletion(userId, handoff) {
   return require('./accountClosureBilling').runtime().finish(handoff);
 }
 
-async function getFallbackUserTier(userId, options) {
-  const user = await dbUnified.findOne('users', { id: userId }, ...(options ? [options] : []));
+function fallbackTierFromUser(user) {
   if (user?.subscriptionTier && user.subscriptionTier !== 'free' && isFuture(user.proExpiresAt)) {
     return user.subscriptionTier;
   }
   return 'free';
+}
+
+async function getFallbackUserTier(userId, options) {
+  const user = await dbUnified.findOne('users', { id: userId }, ...(options ? [options] : []));
+  return fallbackTierFromUser(user);
 }
 
 /**
@@ -981,6 +985,8 @@ module.exports = {
   cancelSubscriptionForAccountDeletion,
   checkFeatureAccess,
   getFallbackUserTier,
+  fallbackTierFromUser,
+  entitlementEnd,
   refreshUserEntitlements,
   getUserFeatures,
   getNumericAllowance,

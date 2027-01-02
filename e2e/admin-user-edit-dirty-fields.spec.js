@@ -85,6 +85,16 @@ test('account detail keeps one identity heading and compact history at all width
     verifiedBy: { type: 'provider', provider: 'google' },
     lastVerificationEmailLogId: 'verification-fixture',
     lastVerificationEmailPostmarkMessageId: 'receipt-fixture',
+    subscriptionView: {
+      account: {
+        tier: 'pro_plus',
+        source: 'billing',
+        state: 'active',
+        expiresAt: '2099-01-01T00:00:00Z',
+      },
+      manual: { tier: 'pro', state: 'active', expiresAt: null },
+      tradeGrantStatus: 'confirmed',
+    },
   };
   let fail = false;
   await page.route('**/*', route => {
@@ -112,6 +122,11 @@ test('account detail keeps one identity heading and compact history at all width
   await page.goto(origin + '/admin-user-detail?id=fixture');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
   await expect(page.getByText('Support', { exact: true })).toBeVisible();
+  const plan = page
+    .locator('.ud-info-item')
+    .filter({ has: page.getByText('Subscription', { exact: true }) });
+  await expect(plan).toContainText('Pro Plus');
+  await expect(plan).toContainText('Stored manual grant: Pro');
   await expect(page.getByRole('heading', { name: 'Account history' })).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Protected account' })).toBeVisible();
   await expect(page.locator('#editUserForm')).toHaveCount(0);
