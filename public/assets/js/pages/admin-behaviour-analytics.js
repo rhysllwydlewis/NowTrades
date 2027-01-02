@@ -1,8 +1,9 @@
 'use strict';
 (function () {
   const SUMMARY_ENDPOINT = '/api/v1/analytics/behaviour/admin/summary';
+  const DAY_MS = 86400000;
   const STATUS_ENDPOINT = '/api/v1/analytics/behaviour/admin/status';
-  const STYLE_PATH = '/assets/css/admin-behaviour-analytics.css?v=db7cdf7b1a02';
+  const STYLE_PATH = '/assets/css/admin-behaviour-analytics.css?v=85ef9ca0c24e';
 
   const EVENT_LABELS = {
     page_view: 'Page views',
@@ -45,12 +46,23 @@
       .replace(/'/g, '&#039;');
   }
 
+  function knownMetric(value) {
+    return Number.isFinite(value) && value >= 0;
+  }
+
   function formatNumber(value) {
-    return new Intl.NumberFormat('en-GB').format(Number(value) || 0);
+    return knownMetric(value) ? new Intl.NumberFormat('en-GB').format(value) : '—';
+  }
+
+  function formatPercent(value) {
+    return knownMetric(value) ? `${value.toFixed(1)}%` : '—';
   }
 
   function formatDuration(seconds) {
-    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    if (!knownMetric(seconds)) {
+      return '—';
+    }
+    const total = Math.round(seconds);
     if (total < 60) {
       return `${total}s`;
     }
@@ -86,6 +98,7 @@
     return new Intl.DateTimeFormat('en-GB', {
       day: 'numeric',
       month: 'short',
+      timeZone: 'UTC',
     }).format(date);
   }
 
@@ -180,6 +193,7 @@
         </div>
       </div>
 
+      <p id="baCoverageStatus" class="behaviour-period-coverage" aria-live="polite">Checking retained coverage…</p>
       <div class="behaviour-kpi-grid" aria-label="Behaviour analytics headline metrics">
         ${buildKpi('↗', 'teal', 'Page views', 'baPageViews', 'Consented page views')}
         ${buildKpi('◎', 'blue', 'Sessions', 'baSessions', 'Unique browser sessions')}
@@ -205,7 +219,7 @@
             </div>
             <strong id="baTrendSummary" class="behaviour-card-metric">—</strong>
           </div>
-          <div id="baTrend" class="behaviour-trend" aria-label="Daily active engagement chart">
+          <div id="baTrend" class="behaviour-trend" tabindex="0" role="region" aria-label="Daily active engagement chart">
             <div class="behaviour-empty">Loading engagement trend…</div>
           </div>
         </article>
@@ -322,6 +336,13 @@
   }
 
   function pageHealth(page) {
+    if (
+      ![page.views, page.avgActiveSeconds, page.exitRate, page.bounceRate, page.engagedRate].every(
+        knownMetric
+      )
+    ) {
+      return { label: 'Unavailable', tone: 'neutral' };
+    }
     if (Number(page.views) < 5) {
       return { label: 'Low data', tone: 'neutral' };
     }
@@ -342,7 +363,12 @@
     if (!pagesBody) {
       return;
     }
-    const rows = Array.isArray(pages) ? pages : [];
+    if (!Array.isArray(pages)) {
+      pagesBody.innerHTML =
+        '<tr><td colspan="8" class="behaviour-empty">Page data unavailable for this period.</td></tr>';
+      return;
+    }
+    const rows = pages;
     pagesBody.innerHTML = rows.length
       ? rows
           .slice(0, 50)
@@ -354,49 +380,200 @@
               <td>${formatNumber(page.views)}</td>
               <td>${formatNumber(page.sessions)}</td>
               <td>${formatDuration(page.avgActiveSeconds)}</td>
-              <td>${Number(page.engagedRate || 0).toFixed(1)}%</td>
-              <td>${Number(page.exitRate || 0).toFixed(1)}%</td>
-              <td>${Number(page.bounceRate || 0).toFixed(1)}%</td>
+              <td>${formatPercent(page.engagedRate)}</td>
+              <td>${formatPercent(page.exitRate)}</td>
+              <td>${formatPercent(page.bounceRate)}</td>
             </tr>`;
           })
           .join('')
       : '<tr><td colspan="8" class="behaviour-empty">No consented page data for this period.</td></tr>';
   }
 
-  function renderTrend(rows) {
+  function confirmedTimestamp(value) {
+    if (
+      typeof value !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)
+    ) {
+      return NaN;
+    }
+    const calendarDay = new Date(value.slice(0, 10));
+    if (
+      !Number.isFinite(calendarDay.getTime()) ||
+      calendarDay.toISOString().slice(0, 10) !== value.slice(0, 10)
+    ) {
+      return NaN;
+    }
+    if (
+      value.length > 10 &&
+      (Number(value.slice(11, 13)) > 23 ||
+        Number(value.slice(14, 16)) > 59 ||
+        Number(value.slice(17, 19)) > 59)
+    ) {
+      return NaN;
+    }
+    return Date.parse(value);
+  }
+
+  // Retained history bounds coverage; they cannot establish collection uptime.
+  function retainedCoverage(window, status, currentEnd) {
+    const start = confirmedTimestamp(window?.start);
+    const end = confirmedTimestamp(window?.end);
+    const asOf = confirmedTimestamp(currentEnd);
+    const earliest = confirmedTimestamp(status?.earliestEventAt);
+    const retention = status?.retentionDays;
+    if (
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      !Number.isFinite(asOf) ||
+      !Number.isFinite(earliest) ||
+      !Number.isSafeInteger(retention) ||
+      retention <= 0 ||
+      !Number.isSafeInteger(status?.eventCount) ||
+      status.eventCount <= 0 ||
+      status.enabled !== true
+    ) {
+      return { state: 'unknown', start: null, end: null };
+    }
+    const availableStart = Math.max(start, earliest, asOf - retention * DAY_MS);
+    if (availableStart >= end) {
+      return { state: 'none', start: null, end: null };
+    }
+    return {
+      state: availableStart === start ? 'full' : 'partial',
+      start: availableStart,
+      end,
+    };
+  }
+
+  function coverageDate(timestamp) {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'UTC',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(timestamp));
+  }
+
+  function coverageMessage(summary, coverage) {
+    const requested = `Requested ${coverageDate(summary.window.start)} to ${coverageDate(summary.window.end)} UTC.`;
+    if (coverage.state === 'unknown') {
+      return `${requested} Retained coverage unknown; summary figures unavailable.`;
+    }
+    if (coverage.state === 'none') {
+      return `${requested} No confirmed retained coverage; summary figures unavailable.`;
+    }
+    const available = `${coverageDate(coverage.start)} to ${coverageDate(coverage.end)} UTC.`;
+    return coverage.state === 'partial'
+      ? `${requested} Partial retained coverage: ${available} Figures reflect observed records only.`
+      : `${requested} Retained coverage: ${available} Collection continuity is not verified.`;
+  }
+
+  // Index only valid daily receipts; unknown evidence cannot fabricate an observation.
+  function indexTrendRows(daily, firstDay, end) {
+    const rows = new Map();
+    for (const row of daily) {
+      const day = Date.parse(row?.date);
+      if (
+        !Number.isFinite(day) ||
+        new Date(day).toISOString().slice(0, 10) !== row.date ||
+        day < firstDay ||
+        day >= end ||
+        rows.has(row.date) ||
+        !Number.isSafeInteger(row.sessions) ||
+        row.sessions < 0 ||
+        !Number.isFinite(row.activeSeconds) ||
+        row.activeSeconds < 0 ||
+        (row.sessions === 0 && row.activeSeconds !== 0)
+      ) {
+        return null;
+      }
+      rows.set(row.date, row);
+    }
+    return rows;
+  }
+
+  function trendDates(summary, coverage) {
+    if (!Array.isArray(summary.daily)) {
+      return null;
+    }
+    const start = Date.parse(summary.window.start);
+    const end = Date.parse(summary.window.end);
+    const firstDay = Math.floor(start / DAY_MS) * DAY_MS;
+    const rows = indexTrendRows(summary.daily, firstDay, end);
+    if (!rows) {
+      return null;
+    }
+    const result = [];
+    for (let day = firstDay; day < end; day += DAY_MS) {
+      const date = new Date(day).toISOString().slice(0, 10);
+      const row = rows.get(date);
+      const from = Math.max(day, start);
+      const to = Math.min(day + DAY_MS, end);
+      const covered =
+        coverage.start !== null &&
+        coverage.end !== null &&
+        from >= coverage.start &&
+        to <= coverage.end;
+      const measured = row && row.sessions > 0;
+      result.push({
+        date,
+        partialDate: to - from !== DAY_MS,
+        state: measured ? (covered ? 'recorded' : 'observed') : covered ? 'empty' : 'unavailable',
+        average: measured ? row.activeSeconds / row.sessions : null,
+      });
+    }
+    return result;
+  }
+
+  function renderTrend(summary, coverage) {
     const container = document.getElementById('baTrend');
     if (!container) {
       return;
     }
-    const data = (Array.isArray(rows) ? rows : []).slice(-14);
-    if (data.length === 0) {
+    const data = trendDates(summary, coverage);
+    if (!data?.length) {
       container.innerHTML =
-        '<div class="behaviour-empty">No daily engagement data for this period.</div>';
-      setText('baTrendSummary', 'No data yet');
+        '<div class="behaviour-empty">Daily engagement data unavailable for this period.</div>';
+      setText('baTrendSummary', 'Unavailable');
       return;
     }
 
-    const enriched = data.map(row => ({
-      ...row,
-      average: Number(row.sessions) > 0 ? Number(row.activeSeconds || 0) / Number(row.sessions) : 0,
-    }));
-    const maximum = Math.max(...enriched.map(row => row.average), 1);
-    const periodAverage =
-      enriched.reduce((sum, row) => sum + row.average, 0) / Math.max(enriched.length, 1);
-    setText('baTrendSummary', `${formatDuration(periodAverage)} daily average`);
+    const measured = data.filter(row => row.average !== null);
+    const maximum = Math.max(...measured.map(row => row.average), 1);
+    const periodAverage = measured.reduce((sum, row) => sum + row.average, 0) / measured.length;
+    setText(
+      'baTrendSummary',
+      measured.length
+        ? `${formatDuration(periodAverage)} mean · ${measured.length} dates with sessions`
+        : 'No measured session averages'
+    );
 
     container.innerHTML = `
-      <div class="behaviour-trend__plot">
-        ${enriched
-          .map((row, index) => {
-            const height = Math.max(4, (row.average / maximum) * 100);
-            const showLabel =
-              enriched.length <= 7 || index % 2 === 0 || index === enriched.length - 1;
-            return `<div class="behaviour-trend__column" title="${escapeHtml(formatShortDate(row.date))}: ${escapeHtml(formatDuration(row.average))} average active time">
-              <span class="behaviour-trend__value">${escapeHtml(formatDuration(row.average))}</span>
-              <span class="behaviour-trend__track"><span class="behaviour-trend__bar" style="height:${height.toFixed(1)}%"></span></span>
-              <span class="behaviour-trend__label">${showLabel ? escapeHtml(formatShortDate(row.date)) : ''}</span>
-            </div>`;
+      <p class="behaviour-trend__legend">${summary.periodDays}-day window · UTC dates (edge dates marked *). — unavailable; no sessions = none recorded; † observed only.</p>
+      <div class="behaviour-trend__plot" style="--trend-days:${data.length}">
+        ${data
+          .map(row => {
+            const value =
+              row.average === null
+                ? row.state === 'empty'
+                  ? 'No sessions'
+                  : '—'
+                : formatDuration(row.average);
+            const note =
+              row.state === 'observed'
+                ? ' · observed only'
+                : row.state === 'unavailable'
+                  ? ' · unavailable'
+                  : '';
+            const description = `${formatShortDate(row.date)}${row.partialDate ? ' (partial date)' : ''}: ${value}${note}`;
+            const bar =
+              row.average > 0
+                ? `<span class="behaviour-trend__bar" style="height:${((row.average / maximum) * 100).toFixed(1)}%"></span>`
+                : '';
+            return `<div class="behaviour-trend__column" data-date="${row.date}" data-state="${row.state}" role="img" title="${escapeHtml(description)}" aria-label="${escapeHtml(description)}">
+            <span class="behaviour-trend__value">${escapeHtml(value)}${row.state === 'observed' ? '†' : ''}</span>
+            <span class="behaviour-trend__track">${bar}</span>
+            <span class="behaviour-trend__label">${escapeHtml(formatShortDate(row.date))}${row.partialDate ? '*' : ''}</span>
+          </div>`;
           })
           .join('')}
       </div>`;
@@ -407,21 +584,28 @@
     if (!container) {
       return;
     }
-    const funnelRows = Array.isArray(rows) ? rows : [];
-    const maximum = Math.max(...funnelRows.map(row => Number(row.sessions) || 0), 1);
+    if (!Array.isArray(rows)) {
+      container.textContent = 'Funnel data unavailable for this period.';
+      return;
+    }
+    const funnelRows = rows;
+    const maximum = Math.max(...funnelRows.map(row => row.sessions).filter(knownMetric), 1);
     container.innerHTML = funnelRows.length
       ? funnelRows
           .map((row, index) => {
-            const previous = index > 0 ? Number(funnelRows[index - 1].sessions) || 0 : 0;
-            const current = Number(row.sessions) || 0;
-            const drop = previous > 0 ? Math.max(0, 100 - (current / previous) * 100) : 0;
-            const width = Math.max(2, (current / maximum) * 100);
+            const previous = index > 0 ? funnelRows[index - 1].sessions : null;
+            const current = row.sessions;
+            const drop =
+              knownMetric(previous) && previous > 0 && knownMetric(current)
+                ? Math.max(0, 100 - (current / previous) * 100)
+                : null;
+            const width = knownMetric(current) && current > 0 ? (current / maximum) * 100 : 0;
             return `<div class="behaviour-funnel__row">
               <span class="behaviour-funnel__step">${index + 1}</span>
               <span class="behaviour-funnel__content">
                 <span class="behaviour-funnel__heading"><strong>${escapeHtml(row.label)}</strong><span>${formatNumber(current)} sessions</span></span>
                 <span class="behaviour-funnel__bar"><span class="behaviour-funnel__fill" style="width:${width.toFixed(1)}%"></span></span>
-                <span class="behaviour-funnel__meta">${Number(row.rateFromSearch || 0).toFixed(1)}% of search sessions${index > 0 ? ` · ${drop.toFixed(1)}% drop from prior step` : ''}</span>
+                <span class="behaviour-funnel__meta">${formatPercent(row.rateFromSearch)} of search sessions${index > 0 && drop !== null ? ` · ${formatPercent(drop)} drop from prior step` : ''}</span>
               </span>
             </div>`;
           })
@@ -434,15 +618,19 @@
     if (!container) {
       return;
     }
-    const data = Array.isArray(rows) ? rows.slice(0, 8) : [];
+    if (!Array.isArray(rows)) {
+      container.textContent = 'Data unavailable for this period.';
+      return;
+    }
+    const data = rows.slice(0, 8);
     if (data.length === 0) {
       container.innerHTML = `<div class="behaviour-empty">${escapeHtml(emptyText)}</div>`;
       return;
     }
-    const maximum = Math.max(...data.map(row => Number(row.count) || 0), 1);
+    const maximum = Math.max(...data.map(row => row.count).filter(knownMetric), 1);
     container.innerHTML = data
       .map(row => {
-        const width = Math.max(2, ((Number(row.count) || 0) / maximum) * 100);
+        const width = knownMetric(row.count) && row.count > 0 ? (row.count / maximum) * 100 : 0;
         return `<div class="behaviour-breakdown-row">
           <div class="behaviour-breakdown-row__heading"><span>${escapeHtml(labelFormatter(row.key))}</span><strong>${formatNumber(row.count)}</strong></div>
           <span class="behaviour-breakdown-row__track"><span style="width:${width.toFixed(1)}%"></span></span>
@@ -456,7 +644,11 @@
     if (!container) {
       return;
     }
-    const recommendations = Array.isArray(rows) ? rows : [];
+    if (!Array.isArray(rows)) {
+      container.textContent = 'Recommendation data unavailable.';
+      return;
+    }
+    const recommendations = rows;
     const severityLabels = {
       high: 'Priority',
       medium: 'Review',
@@ -500,16 +692,16 @@
     );
   }
 
-  function renderSummary(summary) {
+  function renderSummary(summary, coverage) {
     const totals = summary.totals || {};
     setText('baPageViews', formatNumber(totals.pageViews));
     setText('baSessions', formatNumber(totals.sessions));
     setText('baActiveTime', formatDuration(totals.avgActiveSecondsPerSession));
-    setText('baEngaged', `${Number(totals.engagedSessionRate || 0).toFixed(1)}%`);
+    setText('baEngaged', formatPercent(totals.engagedSessionRate));
     setText('baConversions', formatNumber(totals.conversions));
     setText('baErrors', formatNumber(totals.clientErrors));
 
-    renderTrend(summary.daily);
+    renderTrend(summary, coverage);
     renderPages(summary.pages);
     renderFunnel(summary.funnel);
     renderRegistrationSources(summary.registrations);
@@ -539,6 +731,9 @@
       if (!status.enabled) {
         badge.dataset.state = 'warning';
         badge.lastElementChild.textContent = 'First-party analytics disabled';
+      } else if (!Number.isSafeInteger(status.eventCount) || status.eventCount < 0) {
+        badge.dataset.state = 'warning';
+        badge.lastElementChild.textContent = 'Analytics event count unavailable';
       } else if (status.eventCount > 0) {
         badge.dataset.state = 'active';
         badge.lastElementChild.textContent = `${formatNumber(status.eventCount)} events collected`;
@@ -549,8 +744,18 @@
     }
 
     setText('baLatestEvent', formatDateTime(status.latestEventAt));
-    setText('baRetention', `${formatNumber(status.retentionDays)} days`);
-    setText('baHeartbeat', `Every ${formatNumber(status.heartbeatSeconds)} seconds while active`);
+    setText(
+      'baRetention',
+      Number.isSafeInteger(status.retentionDays) && status.retentionDays > 0
+        ? `${formatNumber(status.retentionDays)} days`
+        : '—'
+    );
+    setText(
+      'baHeartbeat',
+      Number.isSafeInteger(status.heartbeatSeconds) && status.heartbeatSeconds > 0
+        ? `Every ${formatNumber(status.heartbeatSeconds)} seconds while active`
+        : '—'
+    );
 
     if (posthogLink && status.posthogConfigured && status.posthogDashboardUrl) {
       posthogLink.href = status.posthogDashboardUrl;
@@ -578,6 +783,7 @@
       'baHeartbeat',
       'baLastRefreshed',
     ].forEach(id => setText(id, '—'));
+    setText('baCoverageStatus', message);
     const link = document.getElementById('behaviourPosthogLink');
     if (link) {
       link.hidden = true;
@@ -615,7 +821,7 @@
     if (
       summary?.periodDays !== days ||
       window?.offsetDays !== offset ||
-      Date.parse(window.end) - Date.parse(window.start) !== days * 86400000 ||
+      confirmedTimestamp(window.end) - confirmedTimestamp(window.start) !== days * 86400000 ||
       !summary.totals ||
       typeof summary.totals !== 'object'
     ) {
@@ -649,6 +855,8 @@
         return { status: statusPayload, summary };
       }),
       confirmedSummary,
+      retainedCoverage,
+      coverageDate,
       fetchJson,
     };
     window.AdminBehaviourReport = report;
@@ -658,9 +866,20 @@
       if (report !== window.AdminBehaviourReport) {
         return;
       }
+      const coverage = retainedCoverage(summary.window, status.status, summary.window.end);
+      if (coverage.state === 'full' || coverage.state === 'partial') {
+        renderSummary(summary, coverage);
+      } else {
+        showReportState('Retained coverage unavailable for this period.');
+        renderTrend(summary, coverage);
+      }
       renderStatus(status.status);
-      renderSummary(summary);
-      section.dataset.freshness = status.status.enabled ? 'available' : 'disabled';
+      setText('baCoverageStatus', coverageMessage(summary, coverage));
+      section.dataset.freshness = status.status.enabled
+        ? coverage.state === 'full'
+          ? 'available'
+          : 'partial'
+        : 'disabled';
       setText('baLastRefreshed', formatDateTime(summary.window.end));
       document.getElementById('behaviourAnalyticsStatus')?.removeAttribute('title');
     } catch (error) {

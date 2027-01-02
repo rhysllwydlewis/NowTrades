@@ -291,6 +291,38 @@ describe('GET /api/admin/metrics counts new accounts, so Analytics does not down
     delete mockStore.failRead;
   });
 
+  it('keeps valid 14-day growth buckets with bad historical signup and plan dates', async () => {
+    Object.keys(mockStore).forEach(key => delete mockStore[key]);
+    const validDate = daysAgo(2);
+    const bucket = validDate.slice(0, 10);
+    mockStore.users = [
+      { id: 'fixture-good', createdAt: validDate },
+      { id: 'fixture-old', createdAt: daysAgo(90) },
+      { id: 'fixture-bad-old', createdAt: '1999-not-a-date' },
+      { id: 'fixture-missing' },
+    ];
+    mockStore.plans = [
+      { id: 'fixture-plan-good-a', createdAt: validDate },
+      { id: 'fixture-plan-good-b', createdAt: validDate },
+      { id: 'fixture-plan-bad-old', createdAt: '2001-02-29' },
+    ];
+    const server = express();
+    server.use('/api/admin', adminRoutes);
+    const result = await request(server).get('/api/admin/metrics/timeseries').expect(200);
+    expect(result.body.series).toHaveLength(14);
+    expect(result.body.series.find(row => row.date === bucket)).toEqual({
+      date: bucket,
+      signups: 1,
+      plans: 2,
+    });
+    expect(result.body.coverage).toEqual({
+      timeZone: 'UTC',
+      unknownSignupDates: 2,
+      unknownPlanDates: 1,
+    });
+    expect(JSON.stringify(result.body)).not.toContain('fixture-');
+  });
+
   it.each(['/metrics', '/metrics/timeseries'])(
     'fails an unavailable source on %s without manufacturing a healthy count',
     async route => {
@@ -335,6 +367,12 @@ describe('GET /api/admin/metrics counts new accounts, so Analytics does not down
     ).toHaveLength(1);
     const standalone = await request(server).get('/api/admin/metrics/timeseries').expect(200);
     expect(standalone.body.series).toEqual(result.body.series);
+    expect(result.body.coverage).toEqual({
+      timeZone: 'UTC',
+      unknownSignupDates: 1,
+      unknownPlanDates: 0,
+    });
+    expect(standalone.body.coverage).toEqual(result.body.coverage);
   });
 
   it('returns only current Overview queue counts with exact existing predicates and independent failures', async () => {
