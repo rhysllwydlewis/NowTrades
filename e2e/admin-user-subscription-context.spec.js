@@ -28,7 +28,7 @@ async function fixture(page, respond, listUsers = () => users) {
       return route.fulfill({ path: `public${path}` });
     }
     if (path === '/api/admin/users/list') {
-      return route.fulfill({ json: { items: listUsers(), total: 2, pages: 1, page: 1 } });
+      return route.fulfill({ json: { items: listUsers(), total: 2, pages: 1, page: 1, limit: 50 } });
     }
     if (path.startsWith('/api/admin/users/') && path !== '/api/admin/users/summary') {
       return respond(route, path);

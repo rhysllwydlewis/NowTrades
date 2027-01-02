@@ -117,68 +117,54 @@
     }
   }
 
-  // Calculate supplier health score
+  function asText(value) {
+    return String(value ?? '').trim();
+  }
+
+  function finiteNumber(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : 0;
+  }
+
+  function canonicalPhotoCount(supplier) {
+    return Math.max(
+      Array.isArray(supplier.photosGallery) ? supplier.photosGallery.length : 0,
+      Array.isArray(supplier.images) ? supplier.images.length : 0,
+      finiteNumber(supplier.photoCount),
+      0
+    );
+  }
+
+  // One canonical score for the table, tooltip, summary, and CSV. Current and
+  // historical aliases use the same rules as the previous display correction.
   function calculateSupplierHealth(supplier) {
-    let score = 0;
-    const breakdown = {};
-
-    // Profile completeness (0-30)
-    const profileFields = ['name', 'description', 'location', 'category', 'priceRange'];
-    const completedFields = profileFields.filter(
-      f => supplier[f] && supplier[f].toString().trim()
-    ).length;
-    const profileScore = (completedFields / profileFields.length) * 30;
-    score += profileScore;
-    breakdown.profileCompleteness = {
-      score: Math.round(profileScore),
-      weight: 30,
-      completedFields,
-      totalFields: profileFields.length,
-    };
-
-    // Response rate (0-25) - default to 0 if not available
-    const responseRate = supplier.responseRate || 0;
+    const profileValues = [
+      asText(supplier.name),
+      asText(supplier.description_long) || asText(supplier.description_short) ||
+        asText(supplier.description) || asText(supplier.blurb),
+      asText(supplier.location),
+      asText(supplier.category),
+      asText(supplier.priceRange) || asText(supplier.price_display) || asText(supplier.priceDisplay),
+    ];
+    const completedFields = profileValues.filter(Boolean).length;
+    const profileScore = (completedFields / profileValues.length) * 30;
+    const responseRate = Math.max(0, Math.min(1, finiteNumber(supplier.responseRate)));
     const responseScore = responseRate * 25;
-    score += responseScore;
-    breakdown.responseRate = {
-      score: Math.round(responseScore),
-      weight: 25,
-      rate: Math.round(responseRate * 100),
-    };
-
-    // Review rating (0-20)
-    const averageRating = supplier.averageRating || supplier.rating || 0;
+    const averageRating = Math.max(0, Math.min(5, finiteNumber(supplier.averageRating ?? supplier.rating)));
     const ratingScore = (averageRating / 5) * 20;
-    score += ratingScore;
-    breakdown.reviewRating = {
-      score: Math.round(ratingScore),
-      weight: 20,
-      rating: averageRating.toFixed(1),
-    };
-
-    // Booking count (0-15)
-    const bookingCount = supplier.bookingCount || supplier.bookings?.length || 0;
+    const bookingCount = Math.max(0, finiteNumber(supplier.bookingCount ?? supplier.bookings?.length));
     const bookingScore = Math.min(bookingCount / 10, 1) * 15;
-    score += bookingScore;
-    breakdown.bookingCount = {
-      score: Math.round(bookingScore),
-      weight: 15,
-      count: bookingCount,
-    };
-
-    // Photo count (0-10)
-    const photoCount = supplier.photoCount || supplier.photosGallery?.length || 0;
+    const photoCount = canonicalPhotoCount(supplier);
     const photoScore = Math.min(photoCount / 10, 1) * 10;
-    score += photoScore;
-    breakdown.photoCount = {
-      score: Math.round(photoScore),
-      weight: 10,
-      count: photoCount,
-    };
-
     return {
-      score: Math.round(score),
-      breakdown,
+      score: Math.round(profileScore + responseScore + ratingScore + bookingScore + photoScore),
+      breakdown: {
+        profileCompleteness: { score: Math.round(profileScore), weight: 30, completedFields, totalFields: profileValues.length },
+        responseRate: { score: Math.round(responseScore), weight: 25, rate: Math.round(responseRate * 100) },
+        reviewRating: { score: Math.round(ratingScore), weight: 20, rating: averageRating.toFixed(1) },
+        bookingCount: { score: Math.round(bookingScore), weight: 15, count: bookingCount },
+        photoCount: { score: Math.round(photoScore), weight: 10, count: photoCount },
+      },
     };
   }
 
@@ -890,18 +876,26 @@
     }
   }
 
-  // Export suppliers
+  // Export the same filtered model used by the list, not a second score source.
   function exportSuppliers() {
-    const csv = convertToCSV(filteredSuppliers);
-    downloadCSV(csv, 'suppliers-export.csv');
-    showToast('Suppliers exported successfully', 'success');
+    if (!filteredSuppliers.length) {
+      showToast('No trades match the current filters.', 'warning');
+      return;
+    }
+    try {
+      const csv = convertToCSV(filteredSuppliers);
+      window.AdminCsvExport.saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'suppliers-export.csv');
+      showToast('Trade business CSV download started.', 'success');
+    } catch {
+      showToast('Could not export trade businesses. Please try again.', 'error');
+    }
   }
 
   // Helper: Escape HTML
   function escapeHtml(str) {
     const div = document.createElement('div');
     div.textContent = str || '';
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, '&quot;');
   }
 
   // Helper: Convert to CSV
@@ -927,18 +921,7 @@
       s.tags?.join(';') || '',
     ]);
 
-    return [headers, ...rows].map(row => row.map(cell => `"${cell}"`).join(',')).join('\n');
-  }
-
-  // Helper: Download CSV
-  function downloadCSV(csv, filename) {
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(url);
+    return window.AdminCsvExport.serialize(headers, rows);
   }
 
   // Helper: Show toast
