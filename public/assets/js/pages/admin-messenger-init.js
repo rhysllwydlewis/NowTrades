@@ -46,11 +46,11 @@
   }
 
   function formatStatus(rawStatus) {
-    const s = ['active', 'closed', 'archived', 'deleted'].includes(rawStatus)
+    const status = ['active', 'closed', 'archived', 'deleted'].includes(rawStatus)
       ? rawStatus
       : 'Unknown';
-    const modClass = STATUS_BADGE_CLASS[s] || '';
-    return `<span class="admin-messenger-status-badge ${modClass}">${escapeHtml(s)}</span>`;
+    const modClass = STATUS_BADGE_CLASS[status] || '';
+    return `<span class="admin-messenger-status-badge ${modClass}">${escapeHtml(status)}</span>`;
   }
 
   function conversationId(conversation) {
@@ -65,9 +65,7 @@
         const type = formatType(conv.type || '—');
         const lastMsg =
           (conv.lastMessage && (conv.lastMessage.content || conv.lastMessage.text)) || '—';
-        const preview = escapeHtml(
-          lastMsg.length > 80 ? `${lastMsg.substring(0, 80)}…` : lastMsg
-        );
+        const preview = escapeHtml(lastMsg.length > 80 ? `${lastMsg.substring(0, 80)}…` : lastMsg);
         const updated = formatDate(conv.updatedAt);
         const statusHtml = formatStatus(conv.displayStatus || conv.status);
         const id = escapeHtml(encodeURIComponent(conversationId(conv)));
@@ -108,18 +106,15 @@
     updatePagination(error ? 'Unavailable' : 'Loading…');
   }
 
-  function validatePage(data, page) {
+  function validatePage(data) {
     if (
       data?.success !== true ||
       !Array.isArray(data.conversations) ||
+      data.conversations.length > PAGE_SIZE ||
       !Number.isSafeInteger(data.total) ||
       data.total < 0
     ) {
       throw new Error('Incomplete conversation page');
-    }
-    const expected = Math.min(PAGE_SIZE, Math.max(0, data.total - page * PAGE_SIZE));
-    if (data.conversations.length !== expected) {
-      throw new Error('Conversation count does not match page');
     }
     const ids = data.conversations.map(conversationId);
     if (ids.some(id => !id) || new Set(ids).size !== ids.length) {
@@ -128,7 +123,7 @@
     return data;
   }
 
-  async function fetchConversations(allowClamp = true) {
+  async function fetchConversations(allowReconcile = true) {
     const generation = ++requestGeneration;
     const page = currentPage;
     const search = currentSearch;
@@ -149,14 +144,26 @@
       if (generation !== requestGeneration) {
         return;
       }
-      const { total, conversations } = validatePage(response, page);
+      const { total, conversations } = validatePage(response);
+      const expected = Math.min(PAGE_SIZE, Math.max(0, total - page * PAGE_SIZE));
+      if (conversations.length !== expected) {
+        // The API's list and count are independent reads. Re-read an otherwise
+        // valid disagreement once, without publishing either set of stale rows.
+        // Share the same budget with clamping a now-absent final page.
+        if (!allowReconcile) {
+          throw new Error('Conversation count does not match page');
+        }
+        await fetchConversations(false);
+        return;
+      }
       const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
       if (page >= totalPages && total > 0) {
-        if (!allowClamp) {
+        if (!allowReconcile) {
           throw new Error('Conversation page changed while loading');
         }
         currentPage = totalPages - 1;
-        return fetchConversations(false);
+        await fetchConversations(false);
+        return;
       }
       if (total === 0) {
         currentPage = 0;
@@ -164,12 +171,14 @@
       const tbody = document.getElementById('conversationsBody');
       const summary = document.getElementById('resultsSummary');
       const first = currentPage * PAGE_SIZE + 1;
-      tbody.innerHTML = total === 0
-        ? '<tr><td colspan="6" class="admin-messenger-state admin-messenger-state--empty">No conversations found.</td></tr>'
-        : renderRows(conversations);
-      summary.textContent = total === 0
-        ? 'No conversations found.'
-        : `Showing ${first}–${first + conversations.length - 1} of ${total} conversations`;
+      tbody.innerHTML =
+        total === 0
+          ? '<tr><td colspan="6" class="admin-messenger-state admin-messenger-state--empty">No conversations found.</td></tr>'
+          : renderRows(conversations);
+      summary.textContent =
+        total === 0
+          ? 'No conversations found.'
+          : `Showing ${first}–${first + conversations.length - 1} of ${total} conversations`;
       document.getElementById('conversationsTable').setAttribute('aria-busy', 'false');
       confirmedPage = { page: currentPage, totalPages };
       updatePagination();
