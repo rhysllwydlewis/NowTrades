@@ -243,6 +243,8 @@ jobs:
           tests/unit/notifications-route-category-filter.test.js
       - name: Verify explicit policy review check receipts
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/content-review-run-receipt.test.js tests/unit/content-review-tasks.test.js
+      - name: Verify confirmed SEO provider source and report evidence
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/seo-source-status.test.js tests/unit/seoInsights.service.test.js tests/unit/seoDataStore.test.js tests/unit/gscIngestion.service.test.js tests/unit/keywordPlannerIngestion.service.test.js tests/integration/admin-seo-routes.test.js
       - name: Verify staff reset issuance and provider receipts
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/admin-password-reset-receipt.test.js
       - name: Verify independent moderation policy and held queue
@@ -392,6 +394,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js e2e/admin-quick-notify-labels.spec.js --project=chromium
       - name: Verify ordered public FAQ topics and structured content
         run: npx --no-install playwright test e2e/public-faq-cms.spec.js --project=chromium
+      - name: Verify SEO source status and confirmed zero reporting
+        run: npx --no-install playwright test e2e/admin-seo-source-status.spec.js --project=chromium
       - name: Verify FAQ and announcement receipts, conflicts and recovery
         run: npx --no-install playwright test e2e/admin-content-edit-receipts.spec.js --project=chromium
       - name: Verify email history paging, isolated filters and responsive records
@@ -483,6 +487,12 @@ jobs:
         env:
           MEDIA_REGISTRY_CI_SERVICE: '1'
         run: node --test scripts/homepage-media/registry-proof.test.cjs
+      - name: Verify SEO batch receipts and failed replacement rollback on isolated PostgreSQL
+        env:
+          ADMIN_SEO_INGESTION_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-seo-ingestion-postgres.test.js
       - name: Verify homepage publishing readback and rollback on isolated PostgreSQL
         env:
           ADMIN_HOMEPAGE_TEST_POSTGRES: '1'

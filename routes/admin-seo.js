@@ -22,6 +22,7 @@ const keywordPlannerIngestion = require('../services/keywordPlannerIngestion.ser
 const keywordCsvImport = require('../services/keywordCsvImport.service');
 const seoInsights = require('../services/seoInsights.service');
 const seoDataStore = require('../services/seoDataStore');
+const { describeSources } = require('../services/seoSourceStatus.service');
 
 const router = express.Router();
 
@@ -67,14 +68,26 @@ router.get(
   requirePermission(PERMISSIONS.SEO_DASHBOARD_VIEW),
   async (req, res) => {
     try {
-      const ingestionStatus = await seoDataStore.getAllIngestionStatus();
+      const ingestionStatus = await seoDataStore.getAllIngestionStatus({ requireCurrent: true });
+      if (!Array.isArray(ingestionStatus)) {
+        throw new Error('SEO source status unavailable');
+      }
+      const property = getProperty();
+      const gscConfigured = googleSearchConsole.isConfigured();
+      const googleAdsConfigured = googleAdsClient.isConfigured();
       res.json({
         success: true,
         data: {
-          property: getProperty(),
-          gscConfigured: googleSearchConsole.isConfigured(),
-          googleAdsConfigured: googleAdsClient.isConfigured(),
+          property,
+          gscConfigured,
+          googleAdsConfigured,
           ingestionStatus,
+          sources: describeSources({
+            property,
+            gscConfigured,
+            googleAdsConfigured,
+            ingestionStatus,
+          }),
         },
         timestamp: new Date().toISOString(),
       });

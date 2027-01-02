@@ -9,7 +9,9 @@
 
 const dbUnified = require('../db-unified');
 const seoDataStore = require('./seoDataStore');
-const { COLLECTIONS, isBrandedQuery } = require('../models/SeoInsights');
+const { COLLECTIONS, INGESTION_SOURCES, isBrandedQuery } = require('../models/SeoInsights');
+const { successfulReceipt } = require('./seoSourceStatus.service');
+const STRICT = { requireCurrent: true, throwOnError: true };
 
 // Rough organic CTR-by-position benchmark, blended desktop+mobile, used only
 // to prioritise which pages are underperforming for their rank — not a
@@ -99,14 +101,35 @@ function computeFinancialEstimate(rows, valuePerClick) {
 // ---------------------------------------------------------------------------
 
 async function getLatestPeriod(property) {
-  const rows = await dbUnified.find(COLLECTIONS.seoQuerySnapshots, { property });
-  if (!rows.length) {
+  if (!property) {
     return null;
   }
-  return rows.reduce(
-    (latest, row) => (!latest || row.pulledAt > latest.pulledAt ? row : latest),
+  const [rows, receipt] = await Promise.all([
+    dbUnified.find(COLLECTIONS.seoQuerySnapshots, { property }, STRICT),
+    seoDataStore.getIngestionStatus(INGESTION_SOURCES.gsc, STRICT),
+  ]);
+  if (!Array.isArray(rows)) {
+    throw new Error('Search Console snapshot unavailable');
+  }
+  const latest = rows.reduce(
+    (recent, row) => (!recent || row.pulledAt > recent.pulledAt ? row : recent),
     null
   );
+  const success = successfulReceipt(receipt);
+  // A successful empty batch creates no snapshot documents. The scoped saved
+  // receipt is the evidence that distinguishes it from no successful read.
+  if (
+    success?.verified &&
+    property &&
+    success.property === property &&
+    success.rowsWritten === 0 &&
+    success.periodStart &&
+    success.periodEnd &&
+    (!latest || success.lastSuccessAt >= latest.pulledAt)
+  ) {
+    return { periodStart: success.periodStart, periodEnd: success.periodEnd, confirmedEmpty: true };
+  }
+  return latest;
 }
 
 function getSnapshotRows(property, { periodStart, periodEnd } = {}) {
@@ -117,7 +140,7 @@ function getSnapshotRows(property, { periodStart, periodEnd } = {}) {
   if (periodEnd) {
     filter.periodEnd = periodEnd;
   }
-  return dbUnified.find(COLLECTIONS.seoQuerySnapshots, filter);
+  return dbUnified.find(COLLECTIONS.seoQuerySnapshots, filter, STRICT);
 }
 
 async function annotateNoise(rows) {
@@ -136,6 +159,9 @@ async function getQueryTable({ property, includeNoise = false, includeBranded = 
     periodStart: latest.periodStart,
     periodEnd: latest.periodEnd,
   });
+  if (!Array.isArray(rows) || Boolean(latest.confirmedEmpty) !== (rows.length === 0)) {
+    throw new Error('Search Console period could not be confirmed');
+  }
   rows = await annotateNoise(rows);
 
   if (!includeNoise) {
@@ -182,7 +208,7 @@ async function getLowCtrReport({ property, positionMax, minImpressions, ctrRatio
  * for phase 1.
  */
 async function getContentGapReport({ property, minVolume = 50, maxMatchingImpressions = 5 } = {}) {
-  const allIdeas = await dbUnified.find(COLLECTIONS.seoKeywordIdeas, {});
+  const allIdeas = await dbUnified.find(COLLECTIONS.seoKeywordIdeas, {}, STRICT);
   const latestByKeyword = new Map();
   for (const idea of allIdeas) {
     const existing = latestByKeyword.get(idea.keyword);
@@ -191,11 +217,35 @@ async function getContentGapReport({ property, minVolume = 50, maxMatchingImpres
     }
   }
 
-  const { rows: queryRows } = await getQueryTable({
+  const {
+    rows: queryRows,
+    periodStart,
+    periodEnd,
+  } = await getQueryTable({
     property,
     includeBranded: true,
     includeNoise: false,
   });
+  if (!periodStart || !periodEnd) {
+    return { rows: [], dataAvailable: false };
+  }
+  if (!Array.isArray(allIdeas)) {
+    throw new Error('Keyword demand unavailable');
+  }
+  if (!allIdeas.length) {
+    const statuses = await seoDataStore.getAllIngestionStatus({ requireCurrent: true });
+    const emptyImport = statuses.some(status => {
+      const receipt = successfulReceipt(status);
+      return (
+        [INGESTION_SOURCES.keywordPlannerApi, INGESTION_SOURCES.keywordCsv].includes(status.id) &&
+        receipt?.verified &&
+        receipt.rowsWritten === 0
+      );
+    });
+    if (!emptyImport) {
+      return { rows: [], dataAvailable: false };
+    }
+  }
 
   const gaps = [];
   for (const idea of latestByKeyword.values()) {
@@ -211,12 +261,16 @@ async function getContentGapReport({ property, minVolume = 50, maxMatchingImpres
   }
 
   gaps.sort((a, b) => b.avgMonthlySearches - a.avgMonthlySearches);
-  return { rows: gaps };
+  return { rows: gaps, dataAvailable: true };
 }
 
 async function getFinancialEstimate({ property } = {}) {
   const settings = await seoDataStore.getSettings();
-  const { rows: strikingDistance } = await getStrikingDistanceReport({ property });
+  const {
+    rows: strikingDistance,
+    periodStart,
+    periodEnd,
+  } = await getStrikingDistanceReport({ property });
   const { rows: lowCtr } = await getLowCtrReport({ property });
 
   // A query at position 4-10 can satisfy both reports; dedupe by query
@@ -226,25 +280,39 @@ async function getFinancialEstimate({ property } = {}) {
     byQuery.set(row.query, row);
   }
 
-  return computeFinancialEstimate(Array.from(byQuery.values()), settings.valuePerClick);
+  const estimate = computeFinancialEstimate(Array.from(byQuery.values()), settings.valuePerClick);
+  if (!periodStart || !periodEnd) {
+    return {
+      ...estimate,
+      estimatedMonthlyValue: null,
+      totalUpliftClicks: null,
+      dataAvailable: false,
+    };
+  }
+  return { ...estimate, dataAvailable: true };
 }
 
 async function getOverview({ property } = {}) {
   const { rows, periodStart, periodEnd } = await getQueryTable({ property, includeBranded: false });
   const strikingDistance = rows.filter(row => isStrikingDistance(row, {}));
   const lowCtr = rows.filter(row => isLowCtrOpportunity(row, {}));
-  const { rows: contentGaps } = await getContentGapReport({ property });
-  const ingestionStatus = await seoDataStore.getAllIngestionStatus();
+  const { rows: contentGaps, dataAvailable: gapsAvailable } = await getContentGapReport({
+    property,
+  });
+  const ingestionStatus = await seoDataStore.getAllIngestionStatus({ requireCurrent: true });
+  const available = Boolean(periodStart && periodEnd);
 
   return {
     periodStart,
     periodEnd,
-    totalNonBrandedQueries: rows.length,
-    totalImpressions: rows.reduce((sum, r) => sum + (Number(r.impressions) || 0), 0),
-    totalClicks: rows.reduce((sum, r) => sum + (Number(r.clicks) || 0), 0),
-    strikingDistanceCount: strikingDistance.length,
-    lowCtrCount: lowCtr.length,
-    contentGapCount: contentGaps.length,
+    totalNonBrandedQueries: available ? rows.length : null,
+    totalImpressions: available
+      ? rows.reduce((sum, r) => sum + (Number(r.impressions) || 0), 0)
+      : null,
+    totalClicks: available ? rows.reduce((sum, r) => sum + (Number(r.clicks) || 0), 0) : null,
+    strikingDistanceCount: available ? strikingDistance.length : null,
+    lowCtrCount: available ? lowCtr.length : null,
+    contentGapCount: gapsAvailable ? contentGaps.length : null,
     ingestionStatus,
   };
 }
