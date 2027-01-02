@@ -381,8 +381,12 @@ describe('F5 Settings maintenance switch', () => {
     const action = handler.slice(handler.indexOf('safeAction('), handler.indexOf('loadingText'));
     expect(action).not.toMatch(/updateMaintenanceButton|loadMaintenanceMode/);
     const after = handler.slice(handler.indexOf('loadingText'));
-    expect(after).toMatch(/updateMaintenanceButton\(newState\)/);
+    expect(action).toMatch(/message:\s*reviewed\.message/);
+    expect(action).toMatch(/duration: reviewed\.duration/);
+    expect(handler).toMatch(/const newState = !reviewed\.enabled/);
+    expect(after).not.toMatch(/updateMaintenanceButton\(newState\)/);
     expect(after).toMatch(/await loadMaintenanceMode\(\)/);
+    expect(after).toMatch(/updateMaintenanceButton\(\)/);
   });
 
   it('disableButton restores the original markup, not just its text', () => {

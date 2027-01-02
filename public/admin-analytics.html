@@ -155,8 +155,9 @@
           </svg>
         </div>
         <div class="stat-content">
-          <div class="stat-label">MRR (Subscriptions)</div>
+          <div class="stat-label">Estimated monthly recurring revenue</div>
           <div class="stat-value" id="an-mrr">—</div>
+          <div class="stat-change">Local active/trialling plan prices · monthly equivalent, not receipts</div>
         </div>
       </div>
 
@@ -392,9 +393,8 @@
           <span id="stripeStatus" class="status-pill"></span>
         </div>
         <p>
-          Revenue is what paid invoices brought in, less refunds, and active subscriptions are the
-          subscriptions on record (the same count the Analytics page shows). When Stripe is connected,
-          the "This Month's Revenue" card also shows Stripe's own figure for the last 30 days, net of refunds.
+          Local net receipts are recorded paid invoices and other recorded payments, less recorded refunds.
+          The calendar-month figure uses UTC dates. Stripe's rolling 30-day net receipts are a separate measure.
         </p>
       </div>
 
@@ -411,7 +411,7 @@
       <!-- Stats Overview -->
       <div class="stats-grid payments-stats-grid">
         <div class="stat-card">
-          <h3>Total Revenue (All Time)</h3>
+          <h3>Local net receipts (all recorded)</h3>
           <p class="stat-value" id="totalRevenue">—</p>
           <p class="stat-change" id="revenueChange">—</p>
         </div>
@@ -429,16 +429,18 @@
         </div>
         
         <div class="stat-card">
-          <h3>This Month's Revenue</h3>
+          <h3>Local net receipts (calendar month)</h3>
           <p class="stat-value" id="monthRevenue">—</p>
           <p class="stat-change" id="monthChange">—</p>
+          <p class="stat-change" id="providerRollingReceipts">—</p>
         </div>
       </div>
 
       <!-- Charts -->
       <div class="payments-detail-grid">
         <div class="chart-container">
-          <h3>Revenue Over Time</h3>
+          <h3>Local net receipts · last 12 UTC months</h3>
+          <p class="small" id="revenueChartEvidence" role="status"></p>
           <canvas id="revenueChart"></canvas>
         </div>
         
@@ -533,7 +535,7 @@
 <script src="/assets/vendor/chart.umd.js?v=18.5.14" defer></script>
 <script src="/assets/js/pages/closure-billing-review.js?v=84d984532329" defer></script>
 <script src="/assets/js/utils/admin-stripe-reporting.js?v=7b368b8d1cf6" defer></script>
-<script src="/assets/js/pages/admin-payments-init.js?v=0236516a8c9a" defer></script>
+<script src="/assets/js/pages/admin-payments-init.js?v=16150b835790" defer></script>
 <script src="/assets/js/pages/admin-analytics-init.js?v=ff9dc3b2325f" defer></script>
 <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>
 </body>
