@@ -89,6 +89,8 @@ const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
 const { reportSummary } = require('../utils/reportEvidence');
 const { buildGrowthReport } = require('../services/adminGrowthReporting.service');
 const { getOverviewQueueCounts } = require('../services/adminOverviewCounts.service');
+const { maintenanceDeadline } = require('../utils/maintenanceDeadline');
+const { applyReviewedMaintenance } = require('../services/adminMaintenanceReview.service');
 
 const router = express.Router();
 
@@ -3719,11 +3721,14 @@ router.post(
  */
 router.get('/settings/maintenance', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    const settings = (await dbUnified.read('settings')) || {};
-    const maintenance = settings.maintenance || {
+    const settings = await dbUnified.read('settings', { requireCurrent: true, throwOnError: true });
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+      throw new Error('Current maintenance settings are unavailable.');
+    }
+    const maintenance = settings.maintenance === undefined ? {
       enabled: false,
       message: "We're performing scheduled maintenance. We'll be back soon!",
-    };
+    } : settings.maintenance;
     res.json(maintenance);
   } catch (error) {
     logger.error('Error reading maintenance settings:', error);
@@ -3740,14 +3745,32 @@ router.put('/settings/maintenance', authRequired, roleRequired('admin'), csrfPro
     try {
       const { enabled, message, duration } = req.body;
 
-      const settings = (await dbUnified.read('settings')) || {};
-
-      // Calculate expiration time if duration is provided and maintenance is being enabled
-      let expiresAt = null;
-      if (enabled && duration && Number(duration) > 0) {
-        const durationMs = Number(duration) * 60 * 1000; // duration is in minutes
-        expiresAt = new Date(Date.now() + durationMs).toISOString();
+      if (Object.hasOwn(req.body, 'reviewedMaintenance')) {
+        const result = await applyReviewedMaintenance(dbUnified, req.body, req.user);
+        if (result.conflict) {
+          return res.status(409).json({ error: 'Maintenance settings changed; reload before saving.' });
+        }
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: 'MAINTENANCE_UPDATED',
+          targetType: 'maintenance',
+          targetId: null,
+          details: { enabled, message, duration, expiresAt: result.maintenance.expiresAt },
+        });
+        return res.json({ success: true, maintenance: result.maintenance });
       }
+
+      const retainsDeadline = Object.prototype.hasOwnProperty.call(req.body, 'retainExpiresAt');
+      const settings = retainsDeadline
+        ? await dbUnified.read('settings', { requireCurrent: true })
+        : (await dbUnified.read('settings')) || {};
+
+      const deadline = maintenanceDeadline(settings.maintenance, req.body);
+      if (deadline.conflict) {
+        return res.status(409).json({ error: 'Maintenance settings changed; reload before saving.' });
+      }
+      const { expiresAt } = deadline;
 
       settings.maintenance = {
         enabled: enabled === true,
@@ -3771,10 +3794,10 @@ router.put('/settings/maintenance', authRequired, roleRequired('admin'), csrfPro
       });
 
       // Return verified data from database
-      res.json({ success: true, maintenance: result.data.maintenance });
+      return res.json({ success: true, maintenance: result.data.maintenance });
     } catch (error) {
       logger.error('Error updating maintenance settings:', error);
-      res.status(500).json({ error: 'Failed to update settings' });
+      return res.status(500).json({ error: 'Failed to update settings' });
     }
   }
 );

@@ -552,27 +552,103 @@
 
   // Load maintenance mode
   let maintenanceCountdownInterval = null;
+  let confirmedMaintenance = null;
+  let maintenanceBusy = false;
+  let maintenanceLoadGeneration = 0;
+
+  function validMaintenanceTimestamp(value) {
+    if (
+      typeof value !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+    ) {
+      return false;
+    }
+    const day = Date.parse(`${value.slice(0, 10)}T00:00:00Z`);
+    return (
+      Number.isFinite(day) &&
+      new Date(day).toISOString().slice(0, 10) === value.slice(0, 10) &&
+      Number.isFinite(Date.parse(value))
+    );
+  }
+
+  function validMaintenanceRecord(record) {
+    return !(
+      !record ||
+      typeof record !== 'object' ||
+      Array.isArray(record) ||
+      typeof record.enabled !== 'boolean' ||
+      (record.message !== null &&
+        record.message !== undefined &&
+        typeof record.message !== 'string')
+    );
+  }
+
+  function validMaintenanceTiming(record, duration, expiresAt, updatedAt) {
+    const options = [...document.getElementById('maintenanceDuration').options].map(option =>
+      option.value ? Number(option.value) : null
+    );
+    return !(
+      !options.includes(duration) ||
+      (expiresAt !== null && !validMaintenanceTimestamp(expiresAt)) ||
+      (updatedAt !== null && !validMaintenanceTimestamp(updatedAt)) ||
+      (record.enabled && (duration === null) !== (expiresAt === null))
+    );
+  }
+
+  function normalizeMaintenance(record) {
+    if (!validMaintenanceRecord(record)) {
+      return null;
+    }
+    const rawDuration = record.duration ?? null;
+    const duration =
+      typeof rawDuration === 'string' && /^\d+$/.test(rawDuration)
+        ? Number(rawDuration)
+        : rawDuration;
+    const expiresAt = record.expiresAt ?? null;
+    const updatedAt = record.updatedAt ?? null;
+    if (!validMaintenanceTiming(record, duration, expiresAt, updatedAt)) {
+      return null;
+    }
+    return {
+      enabled: record.enabled,
+      message: record.message ?? '',
+      duration,
+      expiresAt,
+      updatedAt,
+    };
+  }
 
   async function loadMaintenanceMode() {
+    const generation = ++maintenanceLoadGeneration;
     try {
       const maintenance = await AdminShared.adminFetch('/api/admin/settings/maintenance', {
         method: 'GET',
       });
-      const isEnabled = maintenance.enabled || false;
-      document.getElementById('maintenanceMode').checked = isEnabled;
-      document.getElementById('maintenanceMessage').value = maintenance.message || '';
-      document.getElementById('maintenanceDuration').value = maintenance.duration || '';
+      if (generation !== maintenanceLoadGeneration) {
+        return;
+      }
+      confirmedMaintenance = normalizeMaintenance(maintenance);
+      if (!confirmedMaintenance) {
+        stopMaintenanceCountdown();
+        updateMaintenanceButton();
+        return;
+      }
+      document.getElementById('maintenanceMode').checked = confirmedMaintenance.enabled;
+      document.getElementById('maintenanceMessage').value = confirmedMaintenance.message;
+      document.getElementById('maintenanceDuration').value = confirmedMaintenance.duration ?? '';
 
-      // Update quick toggle button
-      updateMaintenanceButton(isEnabled);
-
-      // Start countdown if maintenance is enabled and has expiration
-      if (isEnabled && maintenance.expiresAt) {
-        startMaintenanceCountdown(maintenance.expiresAt);
+      updateMaintenanceButton();
+      if (confirmedMaintenance.enabled && confirmedMaintenance.expiresAt) {
+        startMaintenanceCountdown(confirmedMaintenance.expiresAt);
       } else {
         stopMaintenanceCountdown();
       }
     } catch (err) {
+      if (generation === maintenanceLoadGeneration) {
+        confirmedMaintenance = null;
+        stopMaintenanceCountdown();
+        updateMaintenanceButton();
+      }
       AdminShared.debugError('Failed to load maintenance mode:', err);
     }
   }
@@ -614,6 +690,7 @@
         countdownEl.style.background = '#fff3cd';
         countdownEl.style.color = '#856404';
         stopMaintenanceCountdown();
+        updateMaintenanceButton();
         // Reload to reflect auto-disabled state
         setTimeout(() => loadMaintenanceMode(), 2000);
       } else {
@@ -638,120 +715,279 @@
     }
   }
 
-  // Update maintenance button appearance
-  function updateMaintenanceButton(enabled) {
-    const btn = document.getElementById('quickToggleMaintenance');
-    const text = document.getElementById('maintenanceStatusText');
-    if (enabled) {
-      btn.className = 'btn btn-danger';
-      text.textContent = 'ON - Disable';
-    } else {
-      btn.className = 'btn btn-success';
-      text.textContent = 'OFF - Enable';
-    }
-  }
-
-  // Quick toggle maintenance mode
-  document.getElementById('quickToggleMaintenance').addEventListener('click', async () => {
-    const currentState = document.getElementById('maintenanceMode').checked;
-    const newState = !currentState;
-
-    const confirmed = await AdminShared.showConfirmModal({
-      title: newState ? 'Enable Maintenance Mode?' : 'Disable Maintenance Mode?',
-      message: newState
-        ? 'The site will be inaccessible to non-admin users.'
-        : 'The site will become accessible to all users.',
-      confirmText: newState ? 'Enable' : 'Disable',
-      cancelText: 'Cancel',
-      type: newState ? 'warning' : 'info',
-    });
-
-    if (!confirmed) {
-      return;
-    }
-
-    const btn = document.getElementById('quickToggleMaintenance');
-    try {
-      await AdminShared.safeAction(
-        btn,
-        async () => {
-          const durationValue = document.getElementById('maintenanceDuration').value;
-          const data = {
-            enabled: newState,
-            message:
-              document.getElementById('maintenanceMessage').value ||
-              "We're performing scheduled maintenance. We'll be back soon!",
-            duration: durationValue ? Number(durationValue) : null,
-          };
-
-          const result = await AdminShared.adminFetch('/api/admin/settings/maintenance', {
-            method: 'PUT',
-            body: data,
-          });
-          return result;
-        },
-        {
-          loadingText: 'Updating...',
-          successMessage: `Maintenance mode ${newState ? 'enabled' : 'disabled'}`,
-          errorMessage: 'Failed to toggle maintenance mode',
-        }
-      );
-    } catch {
-      // safeAction has already shown the error and restored the button
-      return;
-    }
-
-    // Update the page only once the button is back, so its status text exists to write into
-    document.getElementById('maintenanceMode').checked = newState;
-    updateMaintenanceButton(newState);
-    await loadMaintenanceMode();
-  });
-
-  // Save maintenance mode
-  document.getElementById('saveMaintenanceMode').addEventListener('click', async () => {
+  function maintenanceDraft() {
     const durationValue = document.getElementById('maintenanceDuration').value;
-    const data = {
+    return {
       enabled: document.getElementById('maintenanceMode').checked,
       message: document.getElementById('maintenanceMessage').value,
       duration: durationValue ? Number(durationValue) : null,
     };
+  }
 
-    if (data.enabled) {
+  function maintenanceFormDirty(reviewed) {
+    if (!reviewed) {
+      return true;
+    }
+    const draft = maintenanceDraft();
+    return (
+      draft.enabled !== reviewed.enabled ||
+      draft.message !== reviewed.message ||
+      draft.duration !== reviewed.duration
+    );
+  }
+
+  function currentMaintenanceReview(reviewed) {
+    return (
+      reviewed &&
+      !(reviewed.enabled && reviewed.expiresAt && Date.parse(reviewed.expiresAt) <= Date.now())
+    );
+  }
+
+  function validMaintenanceReceiptFields(current, data, message, newTimer) {
+    return !(
+      current.updatedAt === null ||
+      current.enabled !== data.enabled ||
+      current.message !== message ||
+      current.duration !== data.duration ||
+      (Object.hasOwn(data, 'retainExpiresAt') && current.expiresAt !== data.retainExpiresAt) ||
+      (!data.enabled && current.expiresAt !== null) ||
+      (newTimer &&
+        Date.parse(current.expiresAt) - Date.parse(current.updatedAt) !== data.duration * 60000)
+    );
+  }
+
+  function confirmedMaintenanceWrite(result, data) {
+    const current = normalizeMaintenance(result?.maintenance);
+    const message = data.message || "We're performing scheduled maintenance. We'll be back soon!";
+    const newTimer =
+      data.enabled && data.duration !== null && !Object.hasOwn(data, 'retainExpiresAt');
+    if (
+      result?.success !== true ||
+      !current ||
+      !validMaintenanceReceiptFields(current, data, message, newTimer)
+    ) {
+      throw new Error('Maintenance change could not be confirmed.');
+    }
+    return result;
+  }
+
+  // The action label follows the last confirmed record, never the unsaved form.
+  function updateMaintenanceButton() {
+    const btn = document.getElementById('quickToggleMaintenance');
+    const text = document.getElementById('maintenanceStatusText');
+    const hint = document.getElementById('maintenanceQuickHint');
+    const reviewed = confirmedMaintenance;
+    const usable = currentMaintenanceReview(reviewed);
+    const dirty = maintenanceFormDirty(reviewed);
+    const disabled = maintenanceBusy || !usable || !window.__CSRF_TOKEN__;
+    document.getElementById('saveMaintenanceMode').disabled = disabled;
+    btn.disabled = disabled || dirty;
+    if (!text) {
+      // safeAction temporarily replaces the button markup while a request is pending.
+      return;
+    }
+    if (usable) {
+      btn.className = reviewed.enabled ? 'btn btn-danger' : 'btn btn-success';
+      text.textContent = reviewed.enabled ? 'ON - Disable' : 'OFF - Enable';
+    } else {
+      btn.className = 'btn btn-secondary';
+      text.textContent = 'Unavailable';
+    }
+    hint.textContent = usable
+      ? 'Save or revert form changes to use the quick action.'
+      : 'Current maintenance status is unavailable. Reload before saving.';
+    hint.hidden = Boolean(usable && !dirty);
+  }
+
+  ['maintenanceMode', 'maintenanceMessage', 'maintenanceDuration'].forEach(id => {
+    const control = document.getElementById(id);
+    control.addEventListener('input', updateMaintenanceButton);
+    control.addEventListener('change', updateMaintenanceButton);
+  });
+
+  function canStartQuickMaintenance(reviewed) {
+    return !(
+      maintenanceBusy ||
+      !currentMaintenanceReview(reviewed) ||
+      maintenanceFormDirty(reviewed) ||
+      !window.__CSRF_TOKEN__
+    );
+  }
+
+  function quickMaintenanceReviewChanged(reviewed) {
+    return (
+      reviewed !== confirmedMaintenance ||
+      !currentMaintenanceReview(reviewed) ||
+      maintenanceFormDirty(reviewed)
+    );
+  }
+
+  // Quick toggle maintenance mode
+  document.getElementById('quickToggleMaintenance').addEventListener('click', async () => {
+    const reviewed = confirmedMaintenance;
+    if (!canStartQuickMaintenance(reviewed)) {
+      return;
+    }
+    const newState = !reviewed.enabled;
+    maintenanceBusy = true;
+    updateMaintenanceButton();
+    try {
       const confirmed = await AdminShared.showConfirmModal({
-        title: 'Enable Maintenance Mode?',
-        message: 'Are you sure? The site will be inaccessible to non-admin users.',
-        confirmText: 'Enable',
+        title: newState ? 'Enable Maintenance Mode?' : 'Disable Maintenance Mode?',
+        message: newState
+          ? `The site will be inaccessible to non-admin users. Timer: ${reviewed.duration ? `${reviewed.duration} minutes from save time` : 'manual disable'}.`
+          : 'The site will become accessible to all users.',
+        confirmText: newState ? 'Enable' : 'Disable',
         cancelText: 'Cancel',
-        type: 'warning',
+        type: newState ? 'warning' : 'info',
       });
 
       if (!confirmed) {
         return;
       }
-    }
-
-    const saveBtn = document.getElementById('saveMaintenanceMode');
-    await AdminShared.safeAction(
-      saveBtn,
-      async () => {
-        const result = await AdminShared.adminFetch('/api/admin/settings/maintenance', {
-          method: 'PUT',
-          body: data,
-        });
-
-        updateMaintenanceButton(data.enabled);
-
-        // Reload to update countdown
-        await loadMaintenanceMode();
-
-        return result;
-      },
-      {
-        loadingText: 'Saving...',
-        successMessage: 'Maintenance mode updated',
-        errorMessage: 'Failed to update maintenance mode',
+      if (quickMaintenanceReviewChanged(reviewed)) {
+        AdminShared.showToast(
+          'Maintenance settings changed. Review the current state first.',
+          'error'
+        );
+        return;
       }
-    );
+
+      const btn = document.getElementById('quickToggleMaintenance');
+      try {
+        btn.disabled = false; // The shared busy lock still disables the other action.
+        await AdminShared.safeAction(
+          btn,
+          async () => {
+            const data = {
+              enabled: newState,
+              message:
+                reviewed.message || "We're performing scheduled maintenance. We'll be back soon!",
+              duration: reviewed.duration,
+              reviewedMaintenance: reviewed,
+            };
+            const result = await AdminShared.adminFetch('/api/admin/settings/maintenance', {
+              method: 'PUT',
+              body: data,
+            });
+            return confirmedMaintenanceWrite(result, data);
+          },
+          {
+            loadingText: 'Updating...',
+            successMessage: `Maintenance mode ${newState ? 'enabled' : 'disabled'}`,
+            errorMessage: 'Failed to toggle maintenance mode',
+          }
+        );
+      } catch {
+        // safeAction shows the error; refresh the confirmed state rather than assuming it is unchanged.
+      }
+      await loadMaintenanceMode();
+    } finally {
+      maintenanceBusy = false;
+      updateMaintenanceButton();
+    }
+  });
+
+  function describeMaintenanceDeadline(value) {
+    if (value === null) {
+      return 'Manual disable';
+    }
+    const timestamp = Date.parse(value);
+    if (!Number.isFinite(timestamp)) {
+      return 'Unavailable';
+    }
+    const formatted = new Date(timestamp).toLocaleString('en-GB', {
+      timeZone: 'UTC',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+    return `${formatted} UTC`;
+  }
+
+  function maintenanceSaveConfirmation(reviewed, data) {
+    const retain = reviewed.enabled && reviewed.duration === data.duration;
+    const previousDeadline = describeMaintenanceDeadline(reviewed.expiresAt);
+    const proposed = data.duration
+      ? describeMaintenanceDeadline(new Date(Date.now() + data.duration * 60 * 1000).toISOString())
+      : 'Manual disable';
+    if (retain) {
+      data.retainExpiresAt = reviewed.expiresAt;
+    }
+    let title = 'Enable Maintenance Mode?';
+    let confirmText = 'Enable';
+    let message = 'The site will be inaccessible to non-admin users.';
+    if (retain) {
+      title = 'Save Maintenance Settings?';
+      confirmText = 'Save';
+      message = `Existing end: ${previousDeadline}. This edit keeps the same deadline.`;
+    } else if (reviewed.enabled) {
+      title = 'Change Maintenance Timer?';
+      confirmText = 'Change timer';
+      message = `Current end: ${previousDeadline}. Proposed end: ${proposed}${data.duration ? ' (approximately, from save time)' : ''}.`;
+    }
+    return { title, message, confirmText, cancelText: 'Cancel', type: 'warning' };
+  }
+
+  // Save maintenance mode
+  document.getElementById('saveMaintenanceMode').addEventListener('click', async () => {
+    const reviewed = confirmedMaintenance;
+    if (maintenanceBusy || !currentMaintenanceReview(reviewed) || !window.__CSRF_TOKEN__) {
+      AdminShared.showToast('Maintenance settings are unavailable. Reload before saving.', 'error');
+      return;
+    }
+    const draft = maintenanceDraft();
+    const data = { ...draft, reviewedMaintenance: reviewed };
+    maintenanceBusy = true;
+    updateMaintenanceButton();
+    try {
+      if (
+        data.enabled &&
+        !(await AdminShared.showConfirmModal(maintenanceSaveConfirmation(reviewed, data)))
+      ) {
+        return;
+      }
+      const latestDraft = maintenanceDraft();
+      if (
+        reviewed !== confirmedMaintenance ||
+        !currentMaintenanceReview(reviewed) ||
+        Object.keys(draft).some(key => draft[key] !== latestDraft[key])
+      ) {
+        AdminShared.showToast(
+          'Maintenance settings changed. Review the current state first.',
+          'error'
+        );
+        return;
+      }
+      const saveBtn = document.getElementById('saveMaintenanceMode');
+      saveBtn.disabled = false;
+      try {
+        await AdminShared.safeAction(
+          saveBtn,
+          async () => {
+            const result = await AdminShared.adminFetch('/api/admin/settings/maintenance', {
+              method: 'PUT',
+              body: data,
+            });
+            return confirmedMaintenanceWrite(result, data);
+          },
+          {
+            loadingText: 'Saving...',
+            successMessage: 'Maintenance mode updated',
+            errorMessage: 'Failed to update maintenance mode',
+          }
+        );
+      } catch {
+        // An unsuccessful reviewed save may have conflicted with another editor.
+        // Preserve the typed draft and require a fresh review before any retry.
+        confirmedMaintenance = null;
+        stopMaintenanceCountdown();
+        return;
+      }
+      await loadMaintenanceMode();
+    } finally {
+      maintenanceBusy = false;
+      updateMaintenanceButton();
+    }
   });
 
   // Load system info
