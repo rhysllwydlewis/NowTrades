@@ -229,7 +229,7 @@ function paymentAmount(payment, invoiceTotals) {
  * @returns {number} Pounds refunded
  */
 function refundedPounds(payment, amount) {
-  const recorded = toPounds(payment.metadata && payment.metadata.refundAmount);
+  const recorded = toPounds(payment.metadata?.refundAmount);
   if (recorded) {
     return amount ? Math.min(recorded, amount) : recorded;
   }
@@ -499,7 +499,7 @@ function buildPaymentsView({ payments, users, invoices, subscriptions, now = new
       stripePaymentId: payment.stripePaymentId || null,
       userId: payment.userId || null,
       customerName: (user && (user.name || user.displayName)) || null,
-      customerEmail: (user && user.email) || null,
+      customerEmail: user?.email || null,
       planId: key,
       planName: key ? PLAN_NAMES[key] : metadata.planName || null,
       amount,
