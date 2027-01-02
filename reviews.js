@@ -409,6 +409,62 @@ async function getSupplierReviews(supplierId, options = {}) {
 }
 
 /**
+ * Selected trade's admin review history. A bounded, stable page with canonical
+ * publication status, without expanding the public review response.
+ */
+async function getSupplierAdminReviews(supplierId, { page = 1, perPage = 10 } = {}) {
+  const size = Math.min(100, Math.max(1, Number.parseInt(perPage, 10) || 10));
+  const stored = await dbUnified.find(
+    'reviews',
+    { supplierId },
+    { throwOnError: true, requireCurrent: true }
+  );
+  const states = new Set([
+    'approved',
+    'pending',
+    'rejected',
+    'changes_requested',
+    'disputed',
+    'dispute_approved',
+    'dispute_rejected',
+  ]);
+  const rows = stored
+    .map(review => {
+      const normalized = normaliseReview(review);
+      const state = isV2Review(review) ? review.moderation.state : normalized.state;
+      return {
+        id: normalized.id,
+        supplierId: normalized.supplierId,
+        userName: normalized.authorName || 'Anonymous',
+        rating: normalized.rating,
+        title: normalized.title,
+        comment: normalized.text,
+        createdAt: normalized.createdAt,
+        approved: normalized.state === 'approved',
+        moderationState: states.has(state) ? state : 'other',
+      };
+    })
+    .sort(
+      (a, b) =>
+        (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) || a.id.localeCompare(b.id)
+    );
+  const total = rows.length;
+  const totalPages = Math.max(1, Math.ceil(total / size));
+  const current = Math.min(totalPages, Math.max(1, Number.parseInt(page, 10) || 1));
+  return {
+    reviews: rows.slice((current - 1) * size, current * size),
+    pagination: {
+      page: current,
+      perPage: size,
+      total,
+      totalPages,
+      hasNext: current < totalPages,
+      hasPrev: current > 1,
+    },
+  };
+}
+
+/**
  * Vote on review (helpful/unhelpful)
  * @param {string} reviewId - Review ID
  * @param {string} voteType - 'helpful' or 'unhelpful'
@@ -836,6 +892,7 @@ async function getRatingDistribution(supplierId) {
 module.exports = {
   createReview,
   getSupplierReviews,
+  getSupplierAdminReviews,
   voteOnReview,
   addSupplierResponse,
   updateSupplierAnalytics,

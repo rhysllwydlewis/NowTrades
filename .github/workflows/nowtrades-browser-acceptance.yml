@@ -367,6 +367,10 @@ jobs:
         run: npx --no-install playwright test e2e/signup-popup-guest-preference.spec.js --project=chromium
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
+      - name: Verify selected trade review pagination and publication state
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/public-reviews-both-shapes.test.js tests/unit/reviews-route-loading.test.js
+      - name: Verify trade detail photo and review evidence
+        run: npx --no-install playwright test e2e/admin-trade-evidence.spec.js --project=chromium
       - name: Verify confirmed reporting period, CSV and analytics freshness
         run: npx --no-install playwright test e2e/admin-reporting-period.spec.js --project=chromium
       - name: Verify compact current Overview queue counts
