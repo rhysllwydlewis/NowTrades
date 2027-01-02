@@ -32,6 +32,51 @@ function successfulReceipt(row, now = Date.now()) {
   };
 }
 
+function attemptState(configured, receipt, last) {
+  if (configured === false) {
+    return 'not_configured';
+  }
+  if (receipt?.status === 'error') {
+    return 'last_attempt_failed';
+  }
+  if (receipt?.status === 'running') {
+    return 'running';
+  }
+  if (receipt && (receipt.status !== 'success' || !last)) {
+    return 'unavailable';
+  }
+  return null;
+}
+
+function successfulState(id, last, scoped, now) {
+  if (!last) {
+    return 'never_synced';
+  }
+  if (!scoped) {
+    return 'scope_unverified';
+  }
+  if (!last.verified) {
+    return 'legacy_recorded';
+  }
+  const oldest = now - freshnessDays[id] * DAY;
+  const periodEnd =
+    id === INGESTION_SOURCES.gsc ? validTimestamp(last.periodEnd, now) : last.lastSuccessAt;
+  return Date.parse(last.lastSuccessAt) < oldest || !periodEnd || Date.parse(periodEnd) < oldest
+    ? 'stale'
+    : 'fresh';
+}
+
+function confirmedRowsWritten(last) {
+  return Number.isSafeInteger(last?.rowsWritten) && last.rowsWritten >= 0 ? last.rowsWritten : null;
+}
+
+function sourceAuthorization(id, last, scoped) {
+  if (id === INGESTION_SOURCES.keywordCsv) {
+    return 'not_applicable';
+  }
+  return last?.verified && scoped ? 'previous_success' : 'unverified';
+}
+
 function sourceStatus({ id, configured, receipt, property, now = Date.now() }) {
   const last = successfulReceipt(receipt, now);
   const scoped = id !== INGESTION_SOURCES.gsc || Boolean(property && last?.property === property);
@@ -44,38 +89,11 @@ function sourceStatus({ id, configured, receipt, property, now = Date.now() }) {
     lastSuccessVerified: last?.verified === true,
     periodStart: last?.periodStart ?? null,
     periodEnd: last?.periodEnd ?? null,
-    rowsWritten:
-      Number.isSafeInteger(last?.rowsWritten) && last.rowsWritten >= 0 ? last.rowsWritten : null,
-    authorization:
-      id === INGESTION_SOURCES.keywordCsv
-        ? 'not_applicable'
-        : last?.verified && scoped
-          ? 'previous_success'
-          : 'unverified',
+    rowsWritten: confirmedRowsWritten(last),
+    authorization: sourceAuthorization(id, last, scoped),
     freshnessDays: freshnessDays[id],
   };
-  let state = 'never_synced';
-  if (configured === false) {
-    state = 'not_configured';
-  } else if (receipt?.status === 'error') {
-    state = 'last_attempt_failed';
-  } else if (receipt?.status === 'running') {
-    state = 'running';
-  } else if (receipt && (receipt.status !== 'success' || !last)) {
-    state = 'unavailable';
-  } else if (last && !scoped) {
-    state = 'scope_unverified';
-  } else if (last && !last.verified) {
-    state = 'legacy_recorded';
-  } else if (last) {
-    const oldest = now - freshnessDays[id] * DAY;
-    const periodEnd =
-      id === INGESTION_SOURCES.gsc ? validTimestamp(last.periodEnd, now) : last.lastSuccessAt;
-    state =
-      Date.parse(last.lastSuccessAt) < oldest || !periodEnd || Date.parse(periodEnd) < oldest
-        ? 'stale'
-        : 'fresh';
-  }
+  const state = attemptState(configured, receipt, last) ?? successfulState(id, last, scoped, now);
   return { ...info, state };
 }
 

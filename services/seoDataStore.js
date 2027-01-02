@@ -134,7 +134,7 @@ async function getSettings() {
   return existing || DEFAULT_SEO_SETTINGS;
 }
 
-async function setSettings(fields) {
+function setSettings(fields) {
   return upsertById(COLLECTIONS.seoSettings, SEO_SETTINGS_DOC_ID, fields);
 }
 
