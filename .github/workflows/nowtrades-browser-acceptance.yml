@@ -87,6 +87,7 @@ jobs:
           tests/unit/background-job-telemetry-bridge.test.js
           tests/unit/background-job-trigger-attribution.test.js
           tests/unit/admin-debug-background-jobs.test.js
+          tests/unit/newsletter-health-receipts.test.js
       - name: Verify service persistence, truthful decisions and bounded history
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -139,7 +140,7 @@ jobs:
           tests/unit/partner-cashout-strict-store.test.js
           tests/unit/partner-cashout-strict-store-edge-coverage.test.js
           tests/unit/partner-cashout-admin-ui.test.js
-          tests/unit/admin-group7.test.js
+          tests/unit/admin-group7.test.js tests/unit/admin-growth-reporting.test.js
       - name: Verify complete community report and held-content queues
         run: >-
           npx --no-install jest --runInBand --coverage=false --runTestsByPath
@@ -243,6 +244,8 @@ jobs:
           tests/unit/notifications-route-category-filter.test.js
       - name: Verify explicit policy review check receipts
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/content-review-run-receipt.test.js tests/unit/content-review-tasks.test.js
+      - name: Verify confirmed SEO provider source and report evidence
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/seo-source-status.test.js tests/unit/seoInsights.service.test.js tests/unit/seoDataStore.test.js tests/unit/gscIngestion.service.test.js tests/unit/keywordPlannerIngestion.service.test.js tests/integration/admin-seo-routes.test.js
       - name: Verify staff reset issuance and provider receipts
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/admin-password-reset-receipt.test.js
       - name: Verify independent moderation policy and held queue
@@ -255,7 +258,7 @@ jobs:
           tests/unit/admin-settings.test.js
       - run: npx playwright install --with-deps chromium
       - name: Verify moderation policy recovery and held photo visibility
-        run: npx --no-install playwright test e2e/admin-moderation-policy.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-moderation-policy.spec.js e2e/admin-photo-batch-receipts.spec.js --project=chromium
       - name: Verify homepage artwork across screen sizes and isolated editor receipts
         run: >-
           npx --no-install playwright test e2e/homepage-saved-hero.spec.js
@@ -297,6 +300,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-legacy-tab-bookmarks.spec.js --project=chromium
       - name: Verify Email Centre provider event timeline and receipt times
         run: npx --no-install playwright test e2e/admin-email-timeline-evidence.spec.js --project=chromium
+      - name: Verify admin command palette and native keyboard ownership
+        run: npx --no-install playwright test e2e/admin-command-palette.spec.js --project=chromium
       - name: Verify directory search results on phone, tablet and desktop
         run: >-
           npx playwright test e2e/nowtrades-public-journeys.spec.js --project=chromium
@@ -318,6 +323,8 @@ jobs:
           --project=chromium --output=test-results/admin-marketplace-bulk
       - name: Verify service draft retention and actual receipt in Chromium
         run: npx --no-install playwright test e2e/admin-service-write-receipts.spec.js --project=chromium
+      - name: Verify editorial featured service copy at narrow and wide viewports
+        run: npx --no-install playwright test e2e/admin-featured-placement-copy.spec.js --project=chromium
       - name: Verify mobile trade profile save clears the bottom navigation
         run: >-
           npx playwright test e2e/profile-customization-theme-modes.spec.js --project=chromium
@@ -344,11 +351,13 @@ jobs:
         run: npx playwright test e2e/admin-debug-result-notes.spec.js e2e/admin-debug-workspace.spec.js --project=chromium
       - name: Verify scoped background job telemetry and persistent stale indicators
         run: npx --no-install playwright test e2e/admin-background-job-evidence.spec.js --project=chromium
+      - name: Verify newsletter cadence and batch receipt consistency
+        run: npx --no-install playwright test e2e/admin-newsletter-health-receipts.spec.js --project=chromium
       - name: Verify responsive report, ticket and listing dialogs
         run: npx --no-install playwright test e2e/admin-case-dialog-responsive.spec.js --project=chromium
       - name: Verify responsive Settings and shared confirmations
         run: >-
-          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js e2e/admin-export-scope.spec.js
+          npx --no-install playwright test e2e/admin-confirmation-responsive.spec.js e2e/admin-settings-task-workspace.spec.js e2e/admin-export-scope.spec.js e2e/admin-maintenance-deadline.spec.js e2e/admin-maintenance-quick-action.spec.js
           --project=chromium --output=test-results/admin-confirmation-layout
       - name: Verify persisted closure billing review receipts
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/account-closure-billing.test.js
@@ -360,12 +369,28 @@ jobs:
         run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/admin-messenger-history-cursor.test.js tests/unit/admin-messenger.test.js
       - name: Verify current staff conversation list and retry state
         run: npx --no-install playwright test e2e/admin-messenger-list-freshness.spec.js --project=chromium
+      - name: Verify one-time guest signup prompt and delayed session receipt
+        run: npx --no-install playwright test e2e/signup-popup-guest-preference.spec.js --project=chromium
       - name: Verify payment availability and active-tab refresh
         run: npx --no-install playwright test e2e/admin-payments-reporting.spec.js --project=chromium
+      - name: Verify selected trade review pagination and publication state
+        run: npx --no-install jest --runInBand --coverage=false --runTestsByPath tests/unit/public-reviews-both-shapes.test.js tests/unit/reviews-route-loading.test.js
+      - name: Verify trade detail photo and review evidence
+        run: npx --no-install playwright test e2e/admin-trade-evidence.spec.js --project=chromium
       - name: Verify confirmed reporting period, CSV and analytics freshness
-        run: npx --no-install playwright test e2e/admin-reporting-period.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-reporting-period.spec.js e2e/admin-growth-date-quality.spec.js --project=chromium
       - name: Verify compact current Overview queue counts
         run: npx --no-install playwright test e2e/admin-overview-queue-counts.spec.js --project=chromium
+      - name: Stripe reporting unit and receipt checks
+        # Apply the existing thresholds to this feature's modules. Repository-wide
+        # coverage is measured by Full Regression against the complete test suite.
+        run: >-
+          npx --no-install jest --runInBand --coverage
+          --collectCoverageFrom=services/adminStripeReporting.js
+          --collectCoverageFrom=public/assets/js/utils/admin-stripe-reporting.js
+          --runTestsByPath tests/unit/admin-stripe-reporting.test.js
+          tests/unit/admin-stripe-reporting-format.test.js
+          tests/integration/stripe-analytics-integration.test.js
       - name: Verify pending and partial refunds in the Payments tab
         run: npx --no-install playwright test e2e/admin-payment-refund-receipts.spec.js --project=chromium
       - name: Verify selected cashout case privacy in Chromium
@@ -386,6 +411,8 @@ jobs:
         run: npx --no-install playwright test e2e/admin-quick-notify-audience.spec.js e2e/admin-quick-notify-labels.spec.js --project=chromium
       - name: Verify ordered public FAQ topics and structured content
         run: npx --no-install playwright test e2e/public-faq-cms.spec.js --project=chromium
+      - name: Verify SEO source status and confirmed zero reporting
+        run: npx --no-install playwright test e2e/admin-seo-source-status.spec.js --project=chromium
       - name: Verify FAQ and announcement receipts, conflicts and recovery
         run: npx --no-install playwright test e2e/admin-content-edit-receipts.spec.js --project=chromium
       - name: Verify email history paging, isolated filters and responsive records
@@ -477,6 +504,12 @@ jobs:
         env:
           MEDIA_REGISTRY_CI_SERVICE: '1'
         run: node --test scripts/homepage-media/registry-proof.test.cjs
+      - name: Verify SEO batch receipts and failed replacement rollback on isolated PostgreSQL
+        env:
+          ADMIN_SEO_INGESTION_TEST_POSTGRES: '1'
+        run: >-
+          npx --no-install jest --runInBand --coverage=false --runTestsByPath
+          tests/integration/admin-seo-ingestion-postgres.test.js
       - name: Verify homepage publishing readback and rollback on isolated PostgreSQL
         env:
           ADMIN_HOMEPAGE_TEST_POSTGRES: '1'

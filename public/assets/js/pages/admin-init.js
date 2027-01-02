@@ -534,54 +534,44 @@
     }
   }
 
-  // Revenue: fetch from Stripe analytics, fall back to v2 revenue endpoint
+  // Provider charge-cohort net and local MRR are different measures.
   async function loadRevenue() {
-    const totalRevenueEl = document.getElementById('totalRevenueCount');
-    const totalRevenueChangeEl = document.getElementById('totalRevenueChange');
+    let provider = 'unknown';
     try {
       const stripeData = await AdminShared.api('/api/admin/stripe-analytics');
-      if (stripeData?.available === true) {
-        if (totalRevenueEl) {
-          totalRevenueEl.textContent = `£${Number(stripeData.totalRevenue || 0).toFixed(2)}`;
-        }
-        if (totalRevenueChangeEl) {
-          const monthRev = Number(stripeData.monthRevenue || 0).toFixed(2);
-          totalRevenueChangeEl.textContent = `£${monthRev} this month`;
-        }
+      provider = window.AdminStripeReporting?.reportState(stripeData) || 'unknown';
+      if (provider === 'available') {
+        const { formatRows } = window.AdminStripeReporting;
+        setText('totalRevenueLabel','Net receipts (30 days)');
+        setText('totalRevenueCount',formatRows(stripeData.chargeTotals,'netMinor','No captured charges').join('\n'));
+        setText('totalRevenueChange','Stripe · after recorded refunds, before fees and disputes');
         return;
       }
     } catch {
-      // Stripe not available — try fallback
+      provider = 'unavailable';
     }
     try {
       const v2Data = await AdminShared.api('/api/v2/admin/revenue');
-      if (v2Data?.revenue) {
-        const mrr = Number(v2Data.revenue.mrr || 0).toFixed(2);
-        if (totalRevenueEl) {
-          totalRevenueEl.textContent = `£${mrr} MRR`;
-        }
-        if (totalRevenueChangeEl) {
-          totalRevenueChangeEl.textContent = '—';
-        }
+      if (Number.isFinite(v2Data?.revenue?.mrr)) {
+        setText('totalRevenueLabel','Monthly recurring revenue');
+        setText('totalRevenueCount', `£${v2Data.revenue.mrr.toFixed(2)}`);
+        setText('totalRevenueChange',provider==='partial'?'Local subscriptions · Stripe incomplete':'Local subscription records');
         return;
       }
     } catch {
-      // Both failed — show N/A
+      // Both sources failed.
     }
-    if (totalRevenueEl) {
-      totalRevenueEl.textContent = 'N/A';
-    }
-    if (totalRevenueChangeEl) {
-      totalRevenueChangeEl.textContent = '—';
-    }
+    setText('totalRevenueLabel','Revenue');
+    setText('totalRevenueCount','N/A');
+    setText('totalRevenueChange',provider==='partial'?'Stripe report incomplete':'Revenue unavailable');
   }
 
-  // What the "pending" note under a card says. A failed totals request must not read as "All approved".
+  // A missing or malformed count is not evidence of zero items awaiting approval.
   function pendingNote(pending, failed) {
-    if (failed) {
+    if (failed || !Number.isSafeInteger(pending) || pending < 0) {
       return '—';
     }
-    return pending > 0 ? `${pending} pending` : 'All approved';
+    return pending > 0 ? `${pending} pending` : 'None awaiting approval';
   }
 
   function renderTrendNotes(counts, failed) {
@@ -597,8 +587,8 @@
           ? `${recentUsers} new · last 7 days`
           : `${recentUsers} vs ${previousUsers} · prior 7 days`;
     }
-    setText('totalSuppliersChange', pendingNote(counts.pendingSuppliers || 0, failed));
-    setText('totalPackagesChange', pendingNote(counts.pendingPackages || 0, failed));
+    setText('totalSuppliersChange', pendingNote(counts.pendingSuppliers, failed));
+    setText('totalPackagesChange', pendingNote(counts.pendingPackages, failed));
   }
 
   function metricCount(value) {
@@ -648,7 +638,13 @@
       ['proOnlySuppliersCount', 'proSuppliers'],
       ['pendingPackagesCount', 'pendingPackages'],
       ['featuredPackagesCount', 'featuredPackages'],
-    ].forEach(([id, key]) => setText(id, counts[key] ?? '—'));
+    ].forEach(([id, key]) => {
+      const value = counts[key];
+      setText(
+        id,
+        ['pendingSuppliers', 'pendingPackages'].includes(key) ? metricCount(value) : value ?? '—'
+      );
+    });
 
     const proPlus = counts.supplierPlanBreakdown?.pro_plus;
     setText('proPlusAccessSources', proPlus
@@ -661,6 +657,7 @@
       'totalRevenueCount', 'totalRevenueChange',
     ].forEach(id => setText(id, '—'));
 
+    setText('totalRevenueLabel','Revenue');
     renderTrendNotes(counts, metricsFailed);
     el.innerHTML = metricsFailed
       ? '<div class="card"><p>Platform totals could not be loaded. Use Refresh to try again.</p></div>'
@@ -719,6 +716,12 @@
       nextEl.textContent = `Next: ${n} ${first.noun[n === 1 ? 0 : 1]}${
         more ? ` and ${more} more queue${more === 1 ? '' : 's'}` : ''
       }.`;
+      if (unknown) {
+        nextEl.textContent += ' Some counts are unavailable.';
+      }
+      if (loading) {
+        nextEl.textContent += ' Checking remaining queues…';
+      }
       if (primary) {
         primary.textContent = first.action;
         primary.setAttribute('href', first.href);
@@ -734,7 +737,7 @@
     } else if (unknown) {
       nextEl.textContent = 'Some queue counts could not be loaded. Use Refresh to try again.';
     } else {
-      nextEl.textContent = 'Nothing is waiting for you.';
+      nextEl.textContent = 'No items in the four queues below.';
     }
   }
 
@@ -772,7 +775,12 @@
     let counts = null;
     try {
       const result = await api('/api/admin/overview/queue-counts');
-      counts = result?.counts;
+      if (
+        result?.success !== false && !result?.error && !result?.__error &&
+        result?.counts && typeof result.counts === 'object' && !Array.isArray(result.counts)
+      ) {
+        counts = result.counts;
+      }
     } catch (error) {
       console.warn('Failed to load admin queue counts:', error.message);
     }
@@ -780,6 +788,17 @@
       const count = counts?.[key];
       setQueueCount(key, Number.isSafeInteger(count) && count >= 0 ? count : null);
     });
+  }
+
+  function hasDashboardWarnings(metricsResp, summaryFailed, currentQueues) {
+    return Boolean(
+      metricsResp.__error || summaryFailed ||
+      metricsResp.counts?.messagesTotal === null ||
+      metricsResp.counts?.threadsTotal === null ||
+      metricsResp.counts?.proPlusSuppliers === null ||
+      ['pendingSuppliers', 'pendingPackages'].some(key => metricCount(metricsResp.counts?.[key]) === '—') ||
+      QUEUES.some(q => currentQueues[q.key] === null)
+    );
   }
 
   let dashboardLoad = null;
@@ -893,9 +912,7 @@
           await Promise.all([queueLoad, sideCards]);
 
           if (statusEl) {
-            const partial = metricsResp.__error || summaryLoadFailed ||
-              metricsResp.counts?.messagesTotal === null || metricsResp.counts?.threadsTotal === null || metricsResp.counts?.proPlusSuppliers === null ||
-              QUEUES.some(q => queueCounts[q.key] === null);
+            const partial = hasDashboardWarnings(metricsResp, summaryLoadFailed, queueCounts);
             statusEl.textContent = partial
               ? 'Dashboard loaded with warnings.'
               : summary

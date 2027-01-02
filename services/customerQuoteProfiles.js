@@ -51,6 +51,8 @@ async function currentProfilePaths(db, quotes) {
 
 function withCurrentQuoteTargets(quote, paths) {
   const record = { ...quote };
+  delete record.jobPhotos;
+  delete record.photoRecipients;
   delete record.retryScope;
   delete record.retryFingerprint;
   // Historic names remain part of the customer's receipt if a trade disappears.

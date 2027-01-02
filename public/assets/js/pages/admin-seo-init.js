@@ -40,31 +40,64 @@
     );
   }
 
+  function sourceBadge(source) {
+    const labels = {
+      gsc: 'Search Console',
+      keyword_planner_api: 'Google Ads API',
+      keyword_csv: 'CSV fallback',
+    };
+    const states = {
+      not_configured: 'Not configured',
+      never_synced:
+        source.id === 'keyword_csv' ? 'Not imported' : 'Configured · no successful read recorded',
+      last_attempt_failed: 'Last attempt failed',
+      running: 'Sync in progress',
+      unavailable: 'Status unavailable',
+      scope_unverified: 'Previous sync · current property unverified',
+      stale: 'Stale sync',
+      legacy_recorded: 'Previous result · storage unverified',
+      fresh: source.id === 'keyword_csv' ? 'Recent import' : 'Last sync verified',
+    };
+    const date = value =>
+      value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('en-GB') : null;
+    const last = date(source.lastSuccessAt);
+    const attempt = date(source.lastAttemptAt);
+    const details = [
+      last
+        ? `${source.lastSuccessVerified === true ? 'Last successful sync' : 'Previous result recorded'}: ${last}`
+        : 'No confirmed success time',
+      source.periodStart && source.periodEnd
+        ? `Period: ${source.periodStart}–${source.periodEnd}`
+        : '',
+      source.state === 'last_attempt_failed' && attempt ? `Failed: ${attempt}` : '',
+      source.state === 'stale' ? `Freshness window: ${source.freshnessDays} days` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return `<span class="seo-source-badge ${source.state === 'fresh' ? 'ok' : 'warn'}"><strong>${escapeHtml(labels[source.id] || 'Source')}: ${escapeHtml(states[source.state] || 'Status unavailable')}</strong><br>${escapeHtml(details)}</span>`;
+  }
+
   async function loadStatus() {
     const bar = document.getElementById('seoSourceBar');
     try {
       const { data } = await AdminShared.api('/api/v2/admin/seo/status');
-      const gscBadge = data.gscConfigured
-        ? '<span class="seo-source-badge ok">Search Console: connected</span>'
-        : '<span class="seo-source-badge warn">Search Console: not configured</span>';
-      const adsBadge = data.googleAdsConfigured
-        ? '<span class="seo-source-badge ok">Google Ads API: connected</span>'
-        : '<span class="seo-source-badge warn">Google Ads API: not configured — use CSV import</span>';
-
-      const csvStatus = (data.ingestionStatus || []).find(s => s.id === 'keyword_csv');
-      const csvBadge = csvStatus
-        ? `<span class="seo-source-badge ok">CSV fallback: last imported ${new Date(csvStatus.lastRunAt).toLocaleDateString('en-GB')}</span>`
-        : '';
-
-      bar.innerHTML = `${gscBadge} ${adsBadge} ${csvBadge}`;
-    } catch (error) {
-      bar.textContent = `Could not load data source status: ${error.message}`;
+      if (!Array.isArray(data?.sources) || data.sources.length !== 3) {
+        throw new Error('Unconfirmed source status');
+      }
+      bar.innerHTML = data.sources.map(sourceBadge).join(' ');
+    } catch {
+      bar.textContent = 'Data source status unavailable. CSV fallback remains available.';
     }
   }
 
   async function loadOverview() {
     try {
       const { data } = await AdminShared.api('/api/v2/admin/seo/overview');
+      const period = document.getElementById('seoPeriodStatus');
+      period.textContent =
+        data.periodStart && data.periodEnd
+          ? `Reported Search Console period: ${data.periodStart}–${data.periodEnd}`
+          : 'No confirmed Search Console period.';
       document.getElementById('seo-totalQueries').textContent = formatNumber(
         data.totalNonBrandedQueries
       );
@@ -77,6 +110,16 @@
       document.getElementById('seo-lowCtrCount').textContent = formatNumber(data.lowCtrCount);
       document.getElementById('seo-gapCount').textContent = formatNumber(data.contentGapCount);
     } catch (error) {
+      [
+        'seo-totalQueries',
+        'seo-totalImpressions',
+        'seo-strikingCount',
+        'seo-lowCtrCount',
+        'seo-gapCount',
+      ].forEach(id => {
+        document.getElementById(id).textContent = '—';
+      });
+      document.getElementById('seoPeriodStatus').textContent = 'Search Console report unavailable.';
       AdminShared.showToast(`Could not load overview: ${error.message}`, 'error');
     }
   }
@@ -85,9 +128,12 @@
     try {
       const { data } = await AdminShared.api('/api/v2/admin/seo/financial-estimate');
       const el = document.getElementById('seo-financialEstimate');
-      el.textContent = data.needsValuePerClick
-        ? 'Set value/click below'
-        : formatGBP(data.estimatedMonthlyValue);
+      el.textContent =
+        data.dataAvailable === false
+          ? '—'
+          : data.needsValuePerClick
+            ? 'Set value/click below'
+            : formatGBP(data.estimatedMonthlyValue);
     } catch {
       document.getElementById('seo-financialEstimate').textContent = '—';
     }
@@ -138,7 +184,9 @@
           },
         ],
         data.rows,
-        'No striking-distance queries yet — pull Search Console data above.'
+        data.periodStart
+          ? 'No striking-distance queries in this period.'
+          : 'No confirmed Search Console period.'
       );
     } catch (error) {
       table.innerHTML = `<tr><td class="seo-empty">${escapeHtml(error.message)}</td></tr>`;
@@ -159,7 +207,9 @@
           { key: 'impressions', label: 'Impressions', render: r => formatNumber(r.impressions) },
         ],
         data.rows,
-        'No low-CTR opportunities yet — pull Search Console data above.'
+        data.periodStart
+          ? 'No low-CTR opportunities in this period.'
+          : 'No confirmed Search Console period.'
       );
     } catch (error) {
       table.innerHTML = `<tr><td class="seo-empty">${escapeHtml(error.message)}</td></tr>`;
@@ -184,7 +234,9 @@
           { key: 'source', label: 'Source' },
         ],
         data.rows,
-        'No content gaps found yet — import keyword volume data above.'
+        data.dataAvailable === false
+          ? 'Content gaps require confirmed query and keyword demand data.'
+          : 'No content gaps found in the reported data.'
       );
     } catch (error) {
       table.innerHTML = `<tr><td class="seo-empty">${escapeHtml(error.message)}</td></tr>`;
@@ -284,7 +336,9 @@
           },
         ],
         data.rows,
-        'No Search Console data yet — pull it above.'
+        data.periodStart
+          ? 'No queries in this confirmed period.'
+          : 'No confirmed Search Console period.'
       );
       table.querySelectorAll('[data-noise-query]').forEach(btn => {
         btn.addEventListener('click', () => markNoise(btn.getAttribute('data-noise-query')));
@@ -320,6 +374,7 @@
         await loadAll();
       } catch (error) {
         AdminShared.showToast(`Search Console pull failed: ${error.message}`, 'error');
+        await loadStatus();
       } finally {
         event.target.disabled = false;
       }
@@ -339,6 +394,7 @@
           `Google Ads pull failed: ${error.message} — try the CSV import instead`,
           'error'
         );
+        await loadStatus();
       } finally {
         event.target.disabled = false;
       }

@@ -1089,3 +1089,8 @@ body.adh-page.has-admin-navbar.admin {
   outline: 2px solid var(--adh-accent);
   outline-offset: 2px;
 }
+
+.adh-page #totalRevenueCount {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

@@ -63,7 +63,13 @@ const {
 } = require('../utils/adminExportSanitizer');
 const { runActionPrompts, notifyCronChanged } = require('../services/actionPromptScheduler');
 const { boundedCronExpression } = require('../utils/actionPromptCron');
-const { isActiveAdminService, countSignups, buildGrowthSeries, messengerCounts, supplierAccessCounts, supplierReviewMetrics } = require('../services/adminDashboardMetrics.service');
+const {
+  isActiveAdminService,
+  countSignups,
+  messengerCounts,
+  supplierAccessCounts,
+  supplierReviewMetrics,
+} = require('../services/adminDashboardMetrics.service');
 const locationRegistry = require('../services/locationRegistry.service');
 const locationPageService = require('../services/locationPage.service');
 const { approvalDecision } = require('../services/seoRecordLifecycle.util');
@@ -81,7 +87,10 @@ const { canPublishPublicCalendar } = require('../utils/calendarPermissions');
 const { buildPaymentsView } = require('../services/adminPaymentsView');
 const { addPublicProfilePath } = require('../utils/publicSupplierProfilePath');
 const { reportSummary } = require('../utils/reportEvidence');
+const { buildGrowthReport } = require('../services/adminGrowthReporting.service');
 const { getOverviewQueueCounts } = require('../services/adminOverviewCounts.service');
+const { maintenanceDeadline } = require('../utils/maintenanceDeadline');
+const { applyReviewedMaintenance } = require('../services/adminMaintenanceReview.service');
 
 const router = express.Router();
 
@@ -97,6 +106,7 @@ function isCollageDebugEnabled() {
 }
 
 // Initialize Stripe if available
+const { readAdminStripeReport } = require('../services/adminStripeReporting');
 let stripe = null;
 let STRIPE_ENABLED = false;
 
@@ -546,14 +556,15 @@ router.get('/export/all', authRequired, roleRequired('admin'), async (req, res) 
  */
 router.get('/metrics/timeseries', authRequired, roleRequired('admin'), async (_req, res) => {
   try {
+    const now = Date.now();
     const [users, plans] = await Promise.all([
       dbUnified.readAdminReportFields('platformUsers'),
       dbUnified.readAdminReportFields('platformPlans'),
     ]);
-    res.json({ series: buildGrowthSeries(users, plans) });
+    return res.json(buildGrowthReport(users, plans, now));
   } catch (error) {
     logger.error('Error fetching timeseries metrics:', error);
-    res.status(500).json({ error: 'Failed to fetch timeseries metrics', series: [] });
+    return res.status(500).json({ error: 'Failed to fetch timeseries metrics', series: [] });
   }
 });
 
@@ -576,14 +587,15 @@ router.get('/metrics', authRequired, roleRequired('admin'), async (_req, res) =>
     // The actual complete rolling windows, not the dashboard's recent-user page.
     const now = Date.now();
     const access = await supplierAccessCounts(dbUnified, suppliers);
-    let series = null;
+    let growth = null;
     try {
-      series = buildGrowthSeries(users, plans, new Date(now));
+      growth = buildGrowthReport(users, plans, now);
     } catch (error) {
       logger.warn('Growth series unavailable in platform metrics:', error.message);
     }
     res.json({
-      series,
+      series: growth?.series ?? null,
+      coverage: growth?.coverage ?? null,
       counts: {
         usersTotal: users.length,
         signupsLast7Days: countSignups(users, 7, now),
@@ -3709,11 +3721,14 @@ router.post(
  */
 router.get('/settings/maintenance', authRequired, roleRequired('admin'), async (req, res) => {
   try {
-    const settings = (await dbUnified.read('settings')) || {};
-    const maintenance = settings.maintenance || {
+    const settings = await dbUnified.read('settings', { requireCurrent: true, throwOnError: true });
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+      throw new Error('Current maintenance settings are unavailable.');
+    }
+    const maintenance = settings.maintenance === undefined ? {
       enabled: false,
       message: "We're performing scheduled maintenance. We'll be back soon!",
-    };
+    } : settings.maintenance;
     res.json(maintenance);
   } catch (error) {
     logger.error('Error reading maintenance settings:', error);
@@ -3730,14 +3745,32 @@ router.put('/settings/maintenance', authRequired, roleRequired('admin'), csrfPro
     try {
       const { enabled, message, duration } = req.body;
 
-      const settings = (await dbUnified.read('settings')) || {};
-
-      // Calculate expiration time if duration is provided and maintenance is being enabled
-      let expiresAt = null;
-      if (enabled && duration && Number(duration) > 0) {
-        const durationMs = Number(duration) * 60 * 1000; // duration is in minutes
-        expiresAt = new Date(Date.now() + durationMs).toISOString();
+      if (Object.hasOwn(req.body, 'reviewedMaintenance')) {
+        const result = await applyReviewedMaintenance(dbUnified, req.body, req.user);
+        if (result.conflict) {
+          return res.status(409).json({ error: 'Maintenance settings changed; reload before saving.' });
+        }
+        auditLog({
+          adminId: req.user.id,
+          adminEmail: req.user.email,
+          action: 'MAINTENANCE_UPDATED',
+          targetType: 'maintenance',
+          targetId: null,
+          details: { enabled, message, duration, expiresAt: result.maintenance.expiresAt },
+        });
+        return res.json({ success: true, maintenance: result.maintenance });
       }
+
+      const retainsDeadline = Object.prototype.hasOwnProperty.call(req.body, 'retainExpiresAt');
+      const settings = retainsDeadline
+        ? await dbUnified.read('settings', { requireCurrent: true })
+        : (await dbUnified.read('settings')) || {};
+
+      const deadline = maintenanceDeadline(settings.maintenance, req.body);
+      if (deadline.conflict) {
+        return res.status(409).json({ error: 'Maintenance settings changed; reload before saving.' });
+      }
+      const { expiresAt } = deadline;
 
       settings.maintenance = {
         enabled: enabled === true,
@@ -3761,10 +3794,10 @@ router.put('/settings/maintenance', authRequired, roleRequired('admin'), csrfPro
       });
 
       // Return verified data from database
-      res.json({ success: true, maintenance: result.data.maintenance });
+      return res.json({ success: true, maintenance: result.data.maintenance });
     } catch (error) {
       logger.error('Error updating maintenance settings:', error);
-      res.status(500).json({ error: 'Failed to update settings' });
+      return res.status(500).json({ error: 'Failed to update settings' });
     }
   }
 );
@@ -4573,88 +4606,22 @@ router.get('/stripe-analytics', authRequired, roleRequired('admin'), async (_req
     return res.json({
       error: 'Stripe not configured',
       available: false,
+      reportAvailable: false,
       status: 'not_configured',
       message: 'Stripe analytics are not available. Using local payment data instead.',
     });
   }
 
   try {
-    const now = Math.floor(Date.now() / 1000);
-    const thirtyDaysAgo = now - 30 * 24 * 60 * 60;
-
-    // Fetch data from Stripe
-    const [charges, subscriptions, customers, balance] = await Promise.all([
-      stripe.charges.list({
-        limit: 100,
-        created: { gte: thirtyDaysAgo },
-      }),
-      stripe.subscriptions.list({
-        limit: 100,
-        status: 'active',
-      }),
-      stripe.customers.list({
-        limit: 100,
-        created: { gte: thirtyDaysAgo },
-      }),
-      stripe.balance.retrieve(),
-    ]);
-
-    // Calculate analytics
-    const totalRevenue = charges.data.reduce((sum, charge) => {
-      return sum + (charge.amount_captured || 0);
-    }, 0);
-
-    const monthRevenue = charges.data
-      .filter(charge => charge.created >= thirtyDaysAgo)
-      .reduce((sum, charge) => {
-        return sum + (charge.amount_captured || 0);
-      }, 0);
-
-    // What was actually kept: captured money less what was refunded, successful charges only
-    const netRevenueLast30Days = charges.data
-      .filter(charge => charge.paid && charge.status === 'succeeded')
-      .reduce(
-        (sum, charge) => sum + (charge.amount_captured || 0) - (charge.amount_refunded || 0),
-        0
-      );
-
-    const analytics = {
-      available: true,
-      totalRevenue: totalRevenue / 100, // Convert from pence to pounds
-      monthRevenue: monthRevenue / 100,
-      netRevenueLast30Days: netRevenueLast30Days / 100,
-      activeSubscriptions: subscriptions.data.length,
-      totalCharges: charges.data.length,
-      newCustomers: customers.data.length,
-      availableBalance:
-        balance.available && balance.available.length > 0 ? balance.available[0].amount / 100 : 0,
-      pendingBalance:
-        balance.pending && balance.pending.length > 0 ? balance.pending[0].amount / 100 : 0,
-      currency:
-        balance.available && balance.available.length > 0 ? balance.available[0].currency : 'gbp',
-      recentCharges: charges.data.slice(0, 10).map(charge => ({
-        id: charge.id,
-        amount: charge.amount / 100,
-        currency: charge.currency,
-        status: charge.status,
-        created: charge.created,
-        description: charge.description,
-        customer: charge.customer,
-      })),
-      subscriptionBreakdown: {
-        active: subscriptions.data.filter(s => s.status === 'active').length,
-        trialing: subscriptions.data.filter(s => s.status === 'trialing').length,
-        past_due: subscriptions.data.filter(s => s.status === 'past_due').length,
-      },
-    };
-
-    return res.json(analytics);
+    return res.json(await readAdminStripeReport(stripe));
   } catch (error) {
     logger.error('Error fetching Stripe analytics:', error);
     return res.status(500).json({
       error: 'Failed to fetch Stripe analytics',
       available: false,
-      message: error.message,
+      reportAvailable: false,
+      status: 'unavailable',
+      message: 'Stripe reporting evidence could not be confirmed.',
     });
   }
 });

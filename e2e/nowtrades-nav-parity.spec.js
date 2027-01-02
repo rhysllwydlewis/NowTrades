@@ -8,6 +8,8 @@ const more = [
   '/#request-quotes', '/categories', '/locations', '/faq',
 ];
 const menu = [...primary, ...more];
+const tradePrimary = ['/suppliers', '/#request-quotes', '/#launch-section', '/marketplace'];
+const tradeMenu = [...tradePrimary, ...menu.filter(path => !tradePrimary.includes(path))];
 const pages = [
   '/', '/suppliers', '/for-suppliers', '/pricing', '/guides', '/articles/choosing-a-tradesperson',
   '/marketplace', '/community', '/public-calendar', '/faq', '/legal', '/auth', '/exchange-info',
@@ -16,6 +18,12 @@ const footerLinks = [
   '/suppliers', '/#request-quotes', '/#launch-section', '/categories', '/locations',
   '/guides', '/marketplace', '/faq', '/community', '/public-calendar', '/for-suppliers',
   '/pricing', '/contact', '/terms', '/privacy', '/legal', '/data-rights',
+];
+const homepageFooterLinks = [
+  '/categories', '/locations', '/#request-quotes', '/guides',
+  '/auth?tab=create&role=supplier', '/pricing', '/contact', '/marketplace',
+  '/about', '/community', '/faq', '/contact', '/terms', '/privacy',
+  '/data-rights', '/legal#illegal-content',
 ];
 const guestBottom = ['/#request-quotes', '/suppliers', '/categories'];
 const roleBottom = {
@@ -81,7 +89,7 @@ for (const width of [320, 390, 768, 1440]) {
   });
 }
 
-test('canonical desktop menu and footer stay in the same order across public templates', async ({
+test('desktop menus keep every destination and the footer order stays consistent', async ({
   page, context, baseURL,
 }) => {
   await arrange(page, context, baseURL, 1440);
@@ -93,10 +101,11 @@ test('canonical desktop menu and footer stay in the same order across public tem
     const trigger = disclosure.locator('summary');
     await expect(desktop).toBeVisible();
     await expect(trigger).toHaveText('More');
-    expect(await paths(desktop.locator('a[href]:visible'))).toEqual(primary);
+    const tradePage = path === '/' || path === '/suppliers';
+    expect(await paths(desktop.locator('a[href]:visible'))).toEqual(tradePage ? tradePrimary : primary);
     await trigger.click();
     await expect(disclosure).toHaveAttribute('open', '');
-    expect(await paths(desktop.locator('a[href]:visible'))).toEqual(menu);
+    expect(await paths(desktop.locator('a[href]:visible'))).toEqual(tradePage ? tradeMenu : menu);
     await disclosure.getByRole('link', { name: 'Pricing', exact: true }).focus();
     await page.keyboard.press('Escape');
     await expect(disclosure).not.toHaveAttribute('open', '');
@@ -104,14 +113,21 @@ test('canonical desktop menu and footer stay in the same order across public tem
 
     const sharedFooter = footer(page);
     await expect(sharedFooter).toHaveCount(1);
-    for (const heading of ['For homeowners', 'For tradespeople', 'About NowTrades']) {
+    const groups = path === '/'
+      ? ['Find a trade', 'For tradespeople', 'NowTrades', 'Legal & safety']
+      : ['For homeowners', 'For tradespeople', 'About NowTrades'];
+    for (const heading of groups) {
       await expect(sharedFooter.getByRole('heading', { name: heading })).toBeVisible();
     }
     const foundFooter = await paths(sharedFooter.locator('a[href]:visible'));
-    expect(foundFooter).toEqual(expect.arrayContaining(footerLinks));
+    expect(foundFooter).toEqual(expect.arrayContaining(path === '/' ? homepageFooterLinks : footerLinks));
     expect(foundFooter).toContain('#top');
-    if (!firstFooter) firstFooter = foundFooter;
-    expect(foundFooter).toEqual(firstFooter);
+    if (path === '/') {
+      expect(await paths(sharedFooter.locator('nav a[href]:visible'))).toEqual(homepageFooterLinks);
+    } else {
+      if (!firstFooter) firstFooter = foundFooter;
+      expect(foundFooter).toEqual(firstFooter);
+    }
     await expect(sharedFooter.getByRole('button', { name: 'Cookie preferences' })).toBeVisible();
     await expectNoOverflow(page);
   }
@@ -127,7 +143,6 @@ test('only the destination actually viewed is current, including same-page fragm
   await expect(desktop.locator('[aria-current]')).toHaveCount(0);
 
   for (const hash of ['#request-quotes', '#launch-section']) {
-    if (!(await disclosure.evaluate(el => el.open))) await disclosure.locator('summary').click();
     await desktop.locator('a[href="/' + hash + '"]').click();
     await expect(page).toHaveURL(url => url.hash === hash);
     const current = desktop.locator('[aria-current]');
@@ -188,7 +203,12 @@ for (const width of [320, 390, 768]) {
       await page.keyboard.press('Escape');
       await expect(launcher).toHaveAttribute('aria-expanded', 'false');
       await expect(launcher).toBeFocused();
-      const footerPricing = footer(page).getByRole('link', { name: 'Pricing', exact: true });
+      if (path === '/' && width <= 720) {
+        await footer(page).getByRole('button', { name: 'For tradespeople' }).click();
+      }
+      const footerPricing = footer(page).getByRole('link', {
+        name: path === '/' ? 'Membership & pricing' : 'Pricing', exact: true,
+      });
       await footerPricing.scrollIntoViewIfNeeded();
       await expect(footerPricing).toBeInViewport();
       await expectNoOverflow(page);
@@ -225,10 +245,11 @@ test.describe('markup before JavaScript loads', () => {
     for (const path of ['/', '/suppliers', '/faq']) {
       await openPage(page, path);
       const desktop = page.getByRole('navigation', { name: 'Main navigation' });
-      expect(await paths(desktop.locator('a[href]:visible'))).toEqual(primary);
+      const tradePage = path === '/' || path === '/suppliers';
+      expect(await paths(desktop.locator('a[href]:visible'))).toEqual(tradePage ? tradePrimary : primary);
       await desktop.locator('.ef-nav-more > summary').click();
-      expect(await paths(desktop.locator('a[href]:visible'))).toEqual(menu);
-      expect(await paths(footer(page).locator('a[href]:visible'))).toEqual(expect.arrayContaining(footerLinks));
+      expect(await paths(desktop.locator('a[href]:visible'))).toEqual(tradePage ? tradeMenu : menu);
+      expect(await paths(footer(page).locator('a[href]:visible'))).toEqual(expect.arrayContaining(path === '/' ? homepageFooterLinks : footerLinks));
     }
   });
 });

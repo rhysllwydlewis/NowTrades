@@ -7,8 +7,8 @@
 'use strict';
 (function () {
   const AUTO_REFRESH_INTERVAL_MS = 15 * 1000;
-  const DECISION_STYLE = '/assets/css/admin-analytics-decision.css?v=e6c128732704';
-  const DECISION_SCRIPT = '/assets/js/pages/admin-analytics-decision.js?v=79e78cdb9106';
+  const DECISION_STYLE = '/assets/css/admin-analytics-decision.css?v=f04c64f4fa6d';
+  const DECISION_SCRIPT = '/assets/js/pages/admin-analytics-decision.js?v=d9def7a2e18d';
   let autoRefreshTimer = null;
   let refreshInFlight = false;
   let refreshButton = null;
@@ -78,93 +78,98 @@
     }
   }
 
-  function updateRevenueLabel() {
-    const value = document.getElementById('an-totalRevenue');
-    const card = value?.closest('.stat-card');
-    const label = card?.querySelector('.stat-label');
-    if (label) {
-      label.textContent = 'Stripe Revenue (Latest Charges)';
-    }
-  }
-
-  function hasStripeFigures(data) {
-    return (
-      data?.available === true &&
-      ['totalRevenue', 'monthRevenue', 'activeSubscriptions', 'availableBalance'].every(key =>
-        Number.isFinite(data[key])
-      )
-    );
-  }
-
   function showStripeFigures(data, badge, message) {
     if (badge) {
       badge.textContent = 'Connected';
       badge.style.background = '#dcfce7';
-      badge.style.color = '#16a34a';
+      badge.style.color = '#166534';
     }
     if (message) {
       message.textContent =
-        'Live Stripe data is displayed below. The revenue total covers the latest returned charges, not guaranteed lifetime revenue.';
+        'Stripe charges created in the last 30 days. Net is after recorded refunds, before fees and disputes.';
     }
-    setText('an-totalRevenue', formatGBP(data.totalRevenue));
-    setText('an-monthRevenue', formatGBP(data.monthRevenue));
-    setText('an-activeSubs', String(data.activeSubscriptions || 0));
-    setText('an-availableBalance', formatGBP(data.availableBalance));
-    setText('an-totalRevenueNote', 'From Stripe · latest 100 charges');
+    const { formatRows } = window.AdminStripeReporting;
+    setText(
+      'an-totalRevenue',
+      formatRows(data.chargeTotals, 'grossMinor', 'No captured charges').join('\n')
+    );
+    setText(
+      'an-monthRevenue',
+      formatRows(data.chargeTotals, 'netMinor', 'No captured charges').join('\n')
+    );
+    setText('an-totalRevenueNote', `${data.successfulCharges} successful charges · Stripe`);
+    setText(
+      'an-netRevenueNote',
+      `Refunds: ${formatRows(data.chargeTotals, 'refundedMinor', 'No recorded refunds').join('; ')}`
+    );
+    setText('an-activeSubsLabel', 'Active subscriptions (Stripe)');
+    setText('an-activeSubs', String(data.activeSubscriptions));
+    setText(
+      'an-activeSubsNote',
+      `Trialling: ${data.subscriptionBreakdown.trialing} · Past due: ${data.subscriptionBreakdown.past_due}`
+    );
+    setText(
+      'an-availableBalance',
+      formatRows(data.balanceTotals, 'availableMinor', 'No reported balance').join('\n')
+    );
+    setText(
+      'an-balanceNote',
+      `Pending: ${formatRows(data.balanceTotals, 'pendingMinor', 'No reported balance').join('; ')}`
+    );
   }
 
   function showUnavailableStripe(provider, badge, message) {
+    const descriptions = {
+      disabled: ['Not configured', 'Stripe is not configured.'],
+      unavailable: ['Unavailable', 'Stripe figures could not be confirmed.'],
+      partial: [
+        'Incomplete',
+        'Stripe report reached its page limit. Provider totals are withheld.',
+      ],
+      unknown: ['Unknown', 'Stripe figures could not be confirmed.'],
+    };
+    const [label, detail] = descriptions[provider] || descriptions.unknown;
     if (badge) {
-      badge.textContent =
-        provider === 'disabled'
-          ? 'Not configured'
-          : provider === 'unavailable'
-            ? 'Unavailable'
-            : 'Unknown';
+      badge.textContent = label;
       badge.style.background = '#fef9c3';
       badge.style.color = '#92400e';
     }
     if (message) {
-      message.textContent =
-        provider === 'disabled'
-          ? 'Stripe is not configured.'
-          : 'Stripe figures could not be confirmed.';
+      message.textContent = detail;
     }
-    setText('an-totalRevenue', 'N/A');
-    setText('an-monthRevenue', 'N/A');
-    setText('an-availableBalance', 'N/A');
+    ['an-totalRevenue', 'an-monthRevenue', 'an-availableBalance'].forEach(id => setText(id, 'N/A'));
     setText('an-activeSubs', '—');
+    setText('an-activeSubsLabel', 'Active subscriptions');
     setText(
       'an-totalRevenueNote',
-      provider === 'disabled' ? 'Stripe not configured' : 'Provider data unavailable'
+      provider === 'partial'
+        ? 'Provider report incomplete'
+        : provider === 'disabled'
+          ? 'Stripe not configured'
+          : 'Provider data unavailable'
     );
+    ['an-netRevenueNote', 'an-activeSubsNote', 'an-balanceNote'].forEach(id => setText(id, ''));
   }
 
   async function loadStripeRevenue() {
-    let provider = 'unknown';
     let stripeData = null;
     try {
       stripeData = await AdminShared.api('/api/admin/stripe-analytics');
     } catch {
-      provider = 'unavailable';
+      stripeData = { status: 'unavailable' };
     }
-
     const notice = document.getElementById('stripeNotice');
     const badge = document.getElementById('stripeStatusBadge');
     const message = document.getElementById('stripeStatusMsg');
     if (notice) {
       notice.style.display = '';
     }
-    updateRevenueLabel();
-
-    if (hasStripeFigures(stripeData)) {
+    const provider = window.AdminStripeReporting?.reportState(stripeData) || 'unknown';
+    if (provider === 'available') {
       showStripeFigures(stripeData, badge, message);
-      return 'available';
+    } else {
+      showUnavailableStripe(provider, badge, message);
     }
-    if (stripeData?.available === false && stripeData.status === 'not_configured') {
-      provider = 'disabled';
-    }
-    showUnavailableStripe(provider, badge, message);
     return provider;
   }
 
@@ -186,7 +191,9 @@
       }
       setText('an-mrr', formatGBP(data.revenue.mrr));
       if (provider !== 'available') {
-        setText('an-activeSubs', String(data.revenue.activeSubscriptions || 0));
+        setText('an-activeSubs', String(data.revenue.activeSubscriptions));
+        setText('an-activeSubsLabel', 'Active / trialling (local)');
+        setText('an-activeSubsNote', 'Local subscription records');
       }
       setText('an-churnRate', `${Number(data.churn.churnRate || 0).toFixed(1)}%`);
       return 'available';
@@ -273,7 +280,7 @@
       renderPendingCount('an-suppliersPending', counts.pendingSuppliers);
       renderPendingCount('an-packagesPending', counts.pendingPackages);
       renderRoleBreakdown(counts);
-      return { availability, series: data.series };
+      return { availability, series: data.series, coverage: data.coverage };
     } catch {
       [
         'usersTotal',
@@ -322,34 +329,58 @@
     });
   }
 
-  async function loadUserGrowth(confirmedSeries) {
+  function validGrowthCoverage(coverage) {
+    return (
+      coverage?.timeZone === 'UTC' &&
+      [coverage.unknownSignupDates, coverage.unknownPlanDates].every(
+        count => Number.isSafeInteger(count) && count >= 0
+      )
+    );
+  }
+
+  function growthCoverage(message) {
+    const note = document.getElementById('an-growthCoverage');
+    if (note) {
+      note.textContent = message;
+      note.hidden = !message;
+    }
+  }
+
+  async function loadUserGrowth(confirmedSeries, confirmedCoverage) {
     try {
       // A legacy response without a series can use the standalone report.
-      // An explicitly unavailable or incomplete combined series is not a fresh report.
-      const series =
+      // An explicitly unavailable or incomplete combined receipt is not a fresh report.
+      const data =
         confirmedSeries === undefined
-          ? (await AdminShared.api('/api/admin/metrics/timeseries'))?.series
-          : confirmedSeries;
-      if (!confirmedGrowthRange(series)) {
+          ? await AdminShared.api('/api/admin/metrics/timeseries')
+          : { series: confirmedSeries, coverage: confirmedCoverage };
+      if (!confirmedGrowthRange(data?.series) || !validGrowthCoverage(data.coverage)) {
         throw new Error('Incomplete growth report');
       }
       const body = document.getElementById('an-timeseriesBody');
       if (!body) {
         return 'unknown';
       }
-      body.innerHTML = series.length
-        ? series
-            .map(
-              (row, index) => `<tr style="${index % 2 ? 'background:#f7f6f3' : ''}">
-                <td style="padding:.5rem 1rem;font-size:.875rem;color:#3d4955">${row.date}</td>
-                <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.signups}</td>
-                <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.plans}</td>
-              </tr>`
-            )
-            .join('')
-        : '<tr><td colspan="3" style="padding:1.5rem;text-align:center;color:#566176">No data available</td></tr>';
+      body.innerHTML = data.series
+        .map(
+          (row, index) => `<tr style="${index % 2 ? 'background:#f7f6f3' : ''}">
+            <td style="padding:.5rem 1rem;font-size:.875rem;color:#3d4955">${row.date}</td>
+            <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.signups}</td>
+            <td style="padding:.5rem 1rem;text-align:center;font-size:.875rem">${row.plans}</td>
+          </tr>`
+        )
+        .join('');
+      const { unknownSignupDates, unknownPlanDates } = data.coverage;
+      if (unknownSignupDates || unknownPlanDates) {
+        growthCoverage(
+          `Unknown or invalid creation dates excluded (any age): ${unknownSignupDates} signup records, ${unknownPlanDates} plan records.`
+        );
+        return 'partial';
+      }
+      growthCoverage('');
       return 'available';
     } catch {
+      growthCoverage('');
       const body = document.getElementById('an-timeseriesBody');
       if (body) {
         body.innerHTML =
@@ -365,7 +396,7 @@
       loadMetrics(),
     ]);
     if (generation === overviewGeneration && window.AdminOverviewActive === true) {
-      const growth = await loadUserGrowth(metrics.series);
+      const growth = await loadUserGrowth(metrics.series, metrics.coverage);
       if (generation === overviewGeneration && window.AdminOverviewActive === true) {
         snapshot = [...revenue, metrics.availability, growth];
       }
