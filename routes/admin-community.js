@@ -254,6 +254,115 @@ router.get('/categories', apiLimiter, requireModerator, async (req, res) => {
   }
 });
 
+const categoryDecisionTransaction = {
+  requireRollback: true,
+  lockCollections: [COLLECTIONS.categories, COLLECTIONS.moderationActions],
+};
+
+function categoryCreation(body, name, slug) {
+  return {
+    id: community.createRecordId('ccat'),
+    slug,
+    name,
+    description: stripHtml(String(body.description || '')).slice(0, 500),
+    icon: stripHtml(String(body.icon || '💬')).slice(0, 8),
+    order: Number(body.order) || 999,
+    visible: body.visible !== false,
+    archived: false,
+    rules: stripHtml(String(body.rules || '')).slice(0, 2000) || null,
+    officialSupport: Boolean(body.officialSupport),
+    structuredRecommendations: Boolean(body.structuredRecommendations),
+    marketplaceSafetyNotice: Boolean(body.marketplaceSafetyNotice),
+    discussionCount: 0,
+    followerCount: 0,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function categoryTextFields(body) {
+  const update = {};
+  if (typeof body.name === 'string') {
+    update.name = stripHtml(body.name).trim().slice(0, 120);
+  }
+  if (typeof body.description === 'string') {
+    update.description = stripHtml(body.description).slice(0, 500);
+  }
+  if (typeof body.rules === 'string') {
+    update.rules = stripHtml(body.rules).slice(0, 2000) || null;
+  }
+  if (typeof body.icon === 'string') {
+    update.icon = stripHtml(body.icon).slice(0, 8);
+  }
+  return update;
+}
+
+function categoryUpdate(body, category) {
+  const update = { ...categoryTextFields(body), updatedAt: nextRevision(category) };
+  if (body.order !== undefined) {
+    update.order = Number(body.order) || 0;
+  }
+  if (body.visible !== undefined) {
+    update.visible = Boolean(body.visible);
+  }
+  if (body.archived !== undefined) {
+    update.archived = Boolean(body.archived);
+  }
+  return update;
+}
+
+function requireReviewedCategoryRevision(category, body) {
+  if (
+    !Object.hasOwn(body, 'expectedUpdatedAt') ||
+    (body.expectedUpdatedAt !== null &&
+      (typeof body.expectedUpdatedAt !== 'string' ||
+        !Number.isFinite(Date.parse(body.expectedUpdatedAt))))
+  ) {
+    decisionError(409, 'Review the current category before editing it.');
+  }
+  verifyDecisionRevision(category, body);
+}
+
+async function requireCategoryAudit(req, id, action) {
+  const auditId = await audit(
+    req,
+    { action, targetType: 'category', targetId: id },
+    { required: true }
+  );
+  if (typeof auditId !== 'string' || !auditId) {
+    throw new Error('Category audit could not be confirmed');
+  }
+  const recorded = await dbUnified.findOne(
+    COLLECTIONS.moderationActions,
+    { id: auditId },
+    strictDecision
+  );
+  const expected = {
+    id: auditId,
+    action,
+    targetType: 'category',
+    targetId: id,
+    moderatorId: req.user.id,
+  };
+  if (!recorded || Object.entries(expected).some(([key, value]) => recorded[key] !== value)) {
+    throw new Error('Category audit could not be confirmed');
+  }
+  return auditId;
+}
+
+async function confirmedCategory(req, id, requested, action) {
+  const stored = await dbUnified.findOne(COLLECTIONS.categories, { id }, strictDecision);
+  if (
+    !stored ||
+    stored.id !== id ||
+    Object.entries(requested).some(([key, value]) => stored[key] !== value)
+  ) {
+    throw new Error('Category write could not be confirmed');
+  }
+  const auditId = await requireCategoryAudit(req, id, action);
+  return { category: community.stripInternalFields(stored), auditId };
+}
+
 /**
  * POST /api/v1/admin/community/categories
  * Create a category.
@@ -270,35 +379,21 @@ router.post(
         return res.status(400).json({ error: 'Give the category a name.' });
       }
       const slug = community.slugify(req.body.slug || name);
-      const existing = await dbUnified.findOne(COLLECTIONS.categories, { slug });
-      if (existing) {
-        return res.status(409).json({ error: 'A category with that address already exists.' });
-      }
-
-      const category = {
-        id: community.createRecordId('ccat'),
-        slug,
-        name,
-        description: stripHtml(String(req.body.description || '')).slice(0, 500),
-        icon: stripHtml(String(req.body.icon || '💬')).slice(0, 8),
-        order: Number(req.body.order) || 999,
-        visible: req.body.visible !== false,
-        archived: false,
-        rules: stripHtml(String(req.body.rules || '')).slice(0, 2000) || null,
-        officialSupport: Boolean(req.body.officialSupport),
-        structuredRecommendations: Boolean(req.body.structuredRecommendations),
-        marketplaceSafetyNotice: Boolean(req.body.marketplaceSafetyNotice),
-        discussionCount: 0,
-        followerCount: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      await dbUnified.insertOne(COLLECTIONS.categories, category);
-      await audit(req, { action: 'approve', targetType: 'category', targetId: category.id });
-      res.status(201).json({ category });
+      const receipt = await dbUnified.withTransaction(async () => {
+        const existing = await dbUnified.findOne(COLLECTIONS.categories, { slug }, strictDecision);
+        if (existing) {
+          decisionError(409, 'A category with that address already exists.');
+        }
+        const record = categoryCreation(req.body, name, slug);
+        // The adapter may attach an internal _id to its input document.
+        if (!(await dbUnified.insertOne(COLLECTIONS.categories, { ...record }, strictDecision))) {
+          throw new Error('Category creation could not be confirmed');
+        }
+        return confirmedCategory(req, record.id, record, 'approve');
+      }, categoryDecisionTransaction);
+      return res.status(201).json(receipt);
     } catch (error) {
-      logger.error('Could not create community category:', error);
-      res.status(500).json({ error: 'Could not create category' });
+      return decisionFailure(res, error, 'Could not create category');
     }
   }
 );
@@ -314,40 +409,39 @@ router.patch(
   csrfProtection,
   async (req, res) => {
     try {
-      const category = await dbUnified.findOne(COLLECTIONS.categories, { id: req.params.id });
-      if (!category) {
-        return res.status(404).json({ error: 'Category not found' });
-      }
-
-      const update = { updatedAt: new Date().toISOString() };
-      if (typeof req.body.name === 'string') {
-        update.name = stripHtml(req.body.name).trim().slice(0, 120);
-      }
-      if (typeof req.body.description === 'string') {
-        update.description = stripHtml(req.body.description).slice(0, 500);
-      }
-      if (typeof req.body.rules === 'string') {
-        update.rules = stripHtml(req.body.rules).slice(0, 2000) || null;
-      }
-      if (typeof req.body.icon === 'string') {
-        update.icon = stripHtml(req.body.icon).slice(0, 8);
-      }
-      if (req.body.order !== undefined) {
-        update.order = Number(req.body.order) || 0;
-      }
-      if (req.body.visible !== undefined) {
-        update.visible = Boolean(req.body.visible);
-      }
-      if (req.body.archived !== undefined) {
-        update.archived = Boolean(req.body.archived);
-      }
-
-      await dbUnified.updateOne(COLLECTIONS.categories, { id: category.id }, { $set: update });
-      await audit(req, { action: 'move', targetType: 'category', targetId: category.id });
-      res.json({ category: { ...category, ...update } });
+      const receipt = await dbUnified.withTransaction(async () => {
+        const current = await dbUnified.findOne(
+          COLLECTIONS.categories,
+          { id: req.params.id },
+          strictDecision
+        );
+        if (!current) {
+          decisionError(404, 'Category not found');
+        }
+        requireReviewedCategoryRevision(current, req.body);
+        const update = categoryUpdate(req.body, current);
+        const filter = {
+          id: current.id,
+          updatedAt: current.updatedAt === undefined ? { $exists: false } : current.updatedAt,
+        };
+        if (
+          !(await dbUnified.updateOne(
+            COLLECTIONS.categories,
+            filter,
+            { $set: update },
+            strictDecision
+          ))
+        ) {
+          decisionError(
+            409,
+            'Category changed or the edit could not be confirmed. Reload and review it.'
+          );
+        }
+        return confirmedCategory(req, current.id, update, 'move');
+      }, categoryDecisionTransaction);
+      return res.json(receipt);
     } catch (error) {
-      logger.error('Could not update community category:', error);
-      res.status(500).json({ error: 'Could not update category' });
+      return decisionFailure(res, error, 'Could not update category');
     }
   }
 );

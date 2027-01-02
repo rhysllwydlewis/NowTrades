@@ -209,6 +209,434 @@
   };
   const REPORT_STATUS_LABELS = { open: 'Open', in_review: 'In review', escalated: 'Escalated' };
   let loadSequence = 0;
+  // Page-memory only. Each form retains its own exact reviewed revision.
+  const categoryDrafts = new Map();
+  const categoryFormContexts = new WeakMap();
+
+  function categoryRevisionReady(category) {
+    return (
+      typeof category?.id === 'string' &&
+      Boolean(category.id.trim()) &&
+      typeof category.updatedAt === 'string' &&
+      Number.isFinite(Date.parse(category.updatedAt))
+    );
+  }
+
+  function categoryValues(category = null) {
+    return {
+      name: String(category?.name ?? '').trim(),
+      description: String(category?.description ?? '').trim(),
+      icon: String(category?.icon ?? (category ? '' : '💬')).trim(),
+      order: Number(category?.order ?? 999),
+      visible: category?.visible !== false,
+      rules: String(category?.rules ?? '').trim(),
+      archived: category?.archived === true,
+    };
+  }
+
+  function categoryField(name, label, value, limit, multiline = false) {
+    const required = ['name', 'slug'].includes(name) ? ' required' : '';
+    const input = multiline
+      ? `<textarea name="${name}" rows="3" maxlength="${limit}" style="min-height:5rem">${EFC.esc(value)}</textarea>`
+      : `<input name="${name}" maxlength="${limit}" value="${EFC.esc(value)}"${required}>`;
+    return `<div class="efc-field"><label>${label}${input}</label></div>`;
+  }
+
+  function categoryToggle(name, label, checked) {
+    return `<label style="display:flex;gap:.5rem;align-items:center;min-height:44px"><input type="checkbox" name="${name}"${checked ? ' checked' : ''}>${label}</label>`;
+  }
+
+  function categoryEditor(category = null) {
+    const editing = Boolean(category);
+    const values = categoryValues(category);
+    const identity = editing
+      ? `data-category-id="${EFC.esc(category.id)}" data-revision="${EFC.esc(category.updatedAt)}"`
+      : '';
+    return `<details style="max-width:100%;min-width:0;overflow-wrap:anywhere">
+      <summary class="efc-action" style="min-height:44px;cursor:pointer">${editing ? 'Edit category' : 'Create category'}</summary>
+      <form data-category-maintenance ${identity} style="display:grid;gap:.4rem;max-width:100%;margin-top:.5rem">
+        ${categoryField('name', 'Name', values.name, 120)}
+        ${editing ? '' : categoryField('slug', 'Address (slug)', '', 80)}
+        ${categoryField('description', 'Description', values.description, 500, true)}
+        ${categoryField('icon', 'Icon', values.icon, 8)}
+        <div class="efc-field"><label>Order<input name="order" type="number" step="1" required value="${EFC.esc(values.order)}"></label></div>
+        ${categoryField('rules', 'Rules', values.rules, 2000, true)}
+        ${categoryToggle('visible', 'Visible', values.visible)}
+        ${editing ? categoryToggle('archived', 'Archived', values.archived) : ''}
+        <p class="efc-meta" data-category-draft-note role="status" hidden style="display:none"></p>
+        <button type="button" class="efc-action" data-category-review hidden style="display:none;min-height:44px">Review draft</button>
+        <button type="submit" class="efc-action" style="min-height:44px;justify-content:center">${editing ? 'Save category' : 'Create category'}</button>
+      </form>
+    </details>`;
+  }
+
+  function categoryDraft(form, editing) {
+    const fields = new FormData(form);
+    const text = name => String(fields.get(name) ?? '').trim();
+    const values = {
+      name: text('name'),
+      description: text('description'),
+      icon: text('icon'),
+      order: fields.get('order') === '' ? NaN : Number(fields.get('order')),
+      visible: fields.has('visible'),
+      rules: text('rules'),
+    };
+    if (editing) {
+      values.archived = fields.has('archived');
+    } else {
+      values.slug = text('slug');
+    }
+    return values;
+  }
+
+  function categoryFieldsValid(fields, creating) {
+    const limits = { name: 120, description: 500, icon: 8, rules: 2000 };
+    const validText = Object.entries(limits).every(
+      ([name, limit]) =>
+        !Object.hasOwn(fields, name) ||
+        (fields[name].length <= limit && !/[<>&]/.test(fields[name]))
+    );
+    if (!validText || (Object.hasOwn(fields, 'name') && fields.name.length < 3)) {
+      return false;
+    }
+    if (Object.hasOwn(fields, 'order') && !Number.isSafeInteger(fields.order)) {
+      return false;
+    }
+    return (
+      !creating ||
+      (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(fields.slug) &&
+        fields.slug.length <= 80 &&
+        fields.order > 0)
+    );
+  }
+
+  function categoryChange(form, category) {
+    const creating = !category;
+    const draft = categoryDraft(form, !creating);
+    const original = categoryValues(category);
+    const fields = creating
+      ? draft
+      : Object.fromEntries(Object.entries(draft).filter(([key, value]) => value !== original[key]));
+    if (!Object.keys(fields).length) {
+      EFC.announce('No category changes to save.');
+      return null;
+    }
+    if (!categoryFieldsValid(fields, creating)) {
+      EFC.announce('Check the name, plain-text fields, address and order.', 'error');
+      return null;
+    }
+    const expected = { ...fields };
+    if (Object.hasOwn(expected, 'rules')) {
+      expected.rules = expected.rules || null;
+    }
+    if (creating) {
+      expected.icon = expected.icon || '💬';
+      expected.archived = false;
+      return { body: fields, expected, method: 'POST', path: `${ADMIN}/categories` };
+    }
+    return {
+      body: { ...fields, expectedUpdatedAt: category.updatedAt },
+      expected,
+      method: 'PATCH',
+      path: `${ADMIN}/categories/${encodeURIComponent(category.id)}`,
+    };
+  }
+
+  function categoryReceiptIdentity(record, category) {
+    if (!categoryRevisionReady(record)) {
+      return false;
+    }
+    if (category) {
+      return (
+        record.id === category.id && Date.parse(record.updatedAt) > Date.parse(category.updatedAt)
+      );
+    }
+    return (
+      /^ccat_[0-9a-f]{18}$/.test(record.id) &&
+      typeof record.createdAt === 'string' &&
+      Date.parse(record.createdAt) <= Date.parse(record.updatedAt)
+    );
+  }
+
+  function confirmedCategoryReceipt(result, category, expected) {
+    const record = result?.category;
+    return (
+      typeof result?.auditId === 'string' &&
+      /^cmod_[0-9a-f]{18}$/.test(result.auditId) &&
+      categoryReceiptIdentity(record, category) &&
+      Object.entries(expected).every(([key, value]) => record[key] === value)
+    );
+  }
+
+  function reviewedCategory(form, categories) {
+    const id = form.dataset.categoryId;
+    if (!id) {
+      return null;
+    }
+    const category = categories.find(record => record.id === id);
+    return categoryRevisionReady(category) && form.dataset.revision === category.updatedAt
+      ? category
+      : undefined;
+  }
+
+  function categoryFormKey(form) {
+    return form.dataset.categoryId ? `edit:${form.dataset.categoryId}` : 'create';
+  }
+
+  function categoryInputSnapshot(form) {
+    return Object.fromEntries(
+      Array.from(form.elements)
+        .filter(control => control.name)
+        .map(control => [
+          control.name,
+          control.type === 'checkbox' ? control.checked : control.value,
+        ])
+    );
+  }
+
+  function categoryDirtyFields(draft) {
+    return Object.fromEntries(
+      Object.entries(draft.values).filter(([key, value]) => value !== draft.baseline[key])
+    );
+  }
+
+  function restoreCategoryInputs(form, values) {
+    for (const control of form.elements) {
+      if (!control.name || !Object.hasOwn(values, control.name)) {
+        continue;
+      }
+      if (control.type === 'checkbox') {
+        control.checked = values[control.name];
+      } else {
+        control.value = values[control.name];
+      }
+    }
+  }
+
+  function saveCategoryDraft(form, context) {
+    const previous = categoryDrafts.get(context.key);
+    if (previous?.pending || previous?.reviewRequired) {
+      return;
+    }
+    const next = {
+      revision: context.revision,
+      baseline: context.baseline,
+      values: categoryInputSnapshot(form),
+      pending: false,
+      reviewRequired: false,
+      fresh: true,
+    };
+    if (previous || Object.keys(categoryDirtyFields(next)).length) {
+      categoryDrafts.set(context.key, next);
+    }
+  }
+
+  function categoryCurrentValues(draft, context) {
+    return Object.keys(categoryDirtyFields(draft))
+      .map(key => `${key}: ${String(context.baseline[key] ?? '')}`)
+      .join(' · ');
+  }
+
+  function categoryDraftStatus(draft, context) {
+    if (draft.pending) {
+      return 'Saving category…';
+    }
+    if (!draft.reviewRequired && draft.revision === context.revision) {
+      return '';
+    }
+    if (!draft.fresh) {
+      return 'Change not confirmed. Refresh and review the current category before retrying.';
+    }
+    if (draft.revision !== context.revision) {
+      return `Category changed. Current values for the edited fields: ${categoryCurrentValues(draft, context)}. Review before using your draft.`;
+    }
+    if (
+      context.key === 'create' &&
+      context.categories.some(row => row.slug === draft.values.slug)
+    ) {
+      return 'A current category already uses this address. Review it before choosing a different address.';
+    }
+    return 'Current list checked. Review the retained draft before submitting again.';
+  }
+
+  function showCategoryDraft(form, context, draft) {
+    restoreCategoryInputs(form, draft.values);
+    form.closest('details').open = true;
+    const note = form.querySelector('[data-category-draft-note]');
+    const review = form.querySelector('[data-category-review]');
+    const message = categoryDraftStatus(draft, context);
+    const locked = Boolean(message);
+    note.textContent = message;
+    note.hidden = !message;
+    note.style.display = message ? '' : 'none';
+    review.hidden = !locked || draft.pending;
+    review.style.display = review.hidden ? 'none' : '';
+    review.disabled = draft.pending;
+    review.textContent = draft.fresh ? 'Use reviewed draft' : 'Refresh to review';
+    for (const control of form.elements) {
+      if (control !== review) {
+        control.disabled = locked;
+      }
+    }
+  }
+
+  function reviewCategoryDraft(form, context) {
+    const draft = categoryDrafts.get(context.key);
+    if (!draft || draft.pending) {
+      return;
+    }
+    if (!draft.fresh) {
+      load();
+      return;
+    }
+    // Explicit review: only the dirty fields are applied to the latest reviewed
+    // revision. Old untouched fields must never overwrite the current record.
+    const next = {
+      revision: context.revision,
+      baseline: context.baseline,
+      values: { ...context.baseline, ...categoryDirtyFields(draft) },
+      pending: false,
+      reviewRequired: false,
+      fresh: true,
+    };
+    categoryDrafts.set(context.key, next);
+    showCategoryDraft(form, context, next);
+  }
+
+  function currentCategoryForm(key) {
+    return Array.from(document.querySelectorAll('[data-category-maintenance]')).find(
+      form => categoryFormKey(form) === key
+    );
+  }
+
+  async function submitCategory(form, context) {
+    const previous = categoryDrafts.get(context.key);
+    if (
+      previous?.pending ||
+      previous?.reviewRequired ||
+      (previous && previous.revision !== context.revision)
+    ) {
+      return;
+    }
+    const category = reviewedCategory(form, context.categories);
+    if (category === undefined) {
+      EFC.announce('Review the current category before editing it.', 'error');
+      return;
+    }
+    const change = categoryChange(form, category);
+    if (!change) {
+      return;
+    }
+    if (!category && context.categories.some(row => row.slug === change.body.slug)) {
+      EFC.announce(
+        'A category with this address already exists. Review it or choose a different address.',
+        'error'
+      );
+      return;
+    }
+    const draft = {
+      revision: context.revision,
+      baseline: context.baseline,
+      values: categoryInputSnapshot(form),
+      pending: true,
+      reviewRequired: false,
+      fresh: true,
+    };
+    categoryDrafts.set(context.key, draft);
+    showCategoryDraft(form, context, draft);
+    try {
+      const result = await EFC.api(change.path, { method: change.method, body: change.body });
+      if (!confirmedCategoryReceipt(result, category, change.expected)) {
+        throw Error('Category change was not confirmed. Reload and review before retrying.');
+      }
+      categoryDrafts.delete(context.key);
+      EFC.announce(category ? 'Category saved.' : 'Category created.');
+      if (active === 'categories') {
+        await load();
+      }
+    } catch (error) {
+      draft.pending = false;
+      draft.reviewRequired = true;
+      draft.fresh = false;
+      // An already in-flight GET may predate the uncertain response. Only a
+      // later list request can unlock explicit review.
+      draft.reviewAfterSequence = loadSequence + 1;
+      EFC.announce(error.message, 'error');
+      const currentForm = currentCategoryForm(context.key);
+      if (currentForm) {
+        showCategoryDraft(currentForm, categoryFormContexts.get(currentForm), draft);
+      }
+    }
+  }
+
+  function mountCategoryForm(form, categories) {
+    const key = categoryFormKey(form);
+    const context = {
+      key,
+      revision: form.dataset.revision || null,
+      baseline: categoryInputSnapshot(form),
+      categories,
+    };
+    categoryFormContexts.set(form, context);
+    const draft = categoryDrafts.get(key);
+    if (draft) {
+      // A new panel is rendered only after a fresh successful list/role read.
+      draft.fresh = !draft.reviewAfterSequence || loadSequence >= draft.reviewAfterSequence;
+      showCategoryDraft(form, context, draft);
+    }
+    form.addEventListener('input', () => saveCategoryDraft(form, context));
+    form.addEventListener('change', () => saveCategoryDraft(form, context));
+    form
+      .querySelector('[data-category-review]')
+      .addEventListener('click', () => reviewCategoryDraft(form, context));
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      submitCategory(form, context);
+    });
+  }
+
+  function wireCategoryForms(panel, categories) {
+    panel
+      .querySelectorAll('[data-category-maintenance]')
+      .forEach(form => mountCategoryForm(form, categories));
+    // If a category has disappeared or has no confirmed revision, keep its dirty
+    // text visible for review but never offer a stale mutation form.
+    for (const [key, draft] of categoryDrafts) {
+      if (key === 'create' || currentCategoryForm(key)) {
+        continue;
+      }
+      const note = document.createElement('p');
+      note.className = 'efc-meta';
+      note.textContent = `Category draft retained; current record unavailable. ${Object.entries(
+        categoryDirtyFields(draft)
+      )
+        .map(([name, value]) => `${name}: ${String(value)}`)
+        .join(' · ')}`;
+      panel.append(note);
+    }
+  }
+
+  function renderCategoryPanel(panel, data, viewer) {
+    if (!Array.isArray(data?.categories)) {
+      throw Error('Category list unavailable');
+    }
+    const canEdit = viewer?.authenticated === true && viewer.role === 'senior_moderator';
+    panel.innerHTML = `${canEdit ? categoryEditor() : '<p class="efc-meta">Category maintenance requires senior moderator access.</p>'}<ul class="efc-list">${data.categories
+      .map(
+        category => `<li class="efc-discussion efc-discussion--stacked">
+          <h3 class="efc-discussion__title">${EFC.esc(category.icon || '')} ${EFC.esc(category.name)}</h3>
+          <p class="efc-meta">/${EFC.esc(category.slug)} · order ${EFC.esc(category.order)} · ${
+            category.visible === false ? 'hidden' : 'visible'
+          }${category.archived ? ' · archived' : ''}</p>
+          <p class="efc-discussion__excerpt">${EFC.esc(category.description || '')}</p>
+          ${canEdit && categoryRevisionReady(category) ? categoryEditor(category) : ''}
+        </li>`
+      )
+      .join('')}</ul>`;
+    if (canEdit) {
+      wireCategoryForms(panel, data.categories);
+    }
+  }
 
   function queueFrame(panel, tab) {
     if (panel.dataset.queueTab !== tab || !panel.querySelector('[data-queue-results]')) {
@@ -479,21 +907,14 @@
       }
 
       if (active === 'categories') {
-        const data = await EFC.api(`${ADMIN}/categories`);
+        const [data, viewer] = await Promise.all([
+          EFC.api(`${ADMIN}/categories`),
+          EFC.me().catch(() => null),
+        ]);
         if (!current()) {
           return;
         }
-        panel.innerHTML = `<ul class="efc-list">${data.categories
-          .map(
-            category => `<li class="efc-discussion efc-discussion--stacked">
-              <h3 class="efc-discussion__title">${EFC.esc(category.icon || '')} ${EFC.esc(category.name)}</h3>
-              <p class="efc-meta">/${EFC.esc(category.slug)} · order ${category.order} · ${
-                category.visible === false ? 'hidden' : 'visible'
-              }${category.archived ? ' · archived' : ''}</p>
-              <p class="efc-discussion__excerpt">${EFC.esc(category.description || '')}</p>
-            </li>`
-          )
-          .join('')}</ul>`;
+        renderCategoryPanel(panel, data, viewer);
         return;
       }
 
