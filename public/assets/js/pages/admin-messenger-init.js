@@ -4,7 +4,8 @@
   let currentPage = 0;
   let currentSearch = '';
   let currentStatus = '';
-  let totalConversations = 0;
+  let requestGeneration = 0;
+  let confirmedPage = null;
 
   const TYPE_LABELS = {
     marketplace_listing: 'Marketplace Listing',
@@ -45,125 +46,190 @@
   }
 
   function formatStatus(rawStatus) {
-    const s = rawStatus || 'active';
+    const s = ['active', 'closed', 'archived', 'deleted'].includes(rawStatus)
+      ? rawStatus
+      : 'Unknown';
     const modClass = STATUS_BADGE_CLASS[s] || '';
     return `<span class="admin-messenger-status-badge ${modClass}">${escapeHtml(s)}</span>`;
   }
 
-  async function fetchConversations() {
-    const tbody = document.getElementById('conversationsBody');
+  function conversationId(conversation) {
+    const id = conversation?._id || conversation?.id;
+    return typeof id === 'string' && id.length > 0 && id.trim() === id ? id : '';
+  }
+
+  function renderRows(conversations) {
+    return conversations
+      .map(conv => {
+        const names = getParticipantNames(conv.participants);
+        const type = formatType(conv.type || '—');
+        const lastMsg =
+          (conv.lastMessage && (conv.lastMessage.content || conv.lastMessage.text)) || '—';
+        const preview = escapeHtml(
+          lastMsg.length > 80 ? `${lastMsg.substring(0, 80)}…` : lastMsg
+        );
+        const updated = formatDate(conv.updatedAt);
+        const statusHtml = formatStatus(conv.displayStatus || conv.status);
+        const id = escapeHtml(encodeURIComponent(conversationId(conv)));
+        return `<tr class="admin-messenger-row">
+        <td class="admin-messenger-cell admin-messenger-cell--participants" title="${names}">${names}</td>
+        <td class="admin-messenger-cell"><span class="admin-messenger-type-badge">${type}</span></td>
+        <td class="admin-messenger-cell admin-messenger-cell--preview" title="${preview}">${preview}</td>
+        <td class="admin-messenger-cell admin-messenger-cell--meta">${updated}</td>
+        <td class="admin-messenger-cell">${statusHtml}</td>
+        <td class="admin-messenger-cell">
+          ${
+            id
+              ? `<a href="/admin-messenger-view?conversation=${id}" target="_blank" rel="noopener"
+                    class="admin-messenger-link">Open ↗</a>`
+              : '—'
+          }
+        </td>
+      </tr>`;
+      })
+      .join('');
+  }
+
+  function setPendingState(error = false) {
+    confirmedPage = null;
     const summary = document.getElementById('resultsSummary');
-    tbody.innerHTML =
-      '<tr><td colspan="6" class="admin-messenger-state admin-messenger-state--loading">Loading…</td></tr>';
+    const tbody = document.getElementById('conversationsBody');
+    document.getElementById('conversationsTable').setAttribute('aria-busy', String(!error));
+    summary.textContent = error ? 'Conversations unavailable.' : 'Loading conversations…';
+    tbody.innerHTML = error
+      ? '<tr><td colspan="6" class="admin-messenger-state admin-messenger-state--error">Failed to load conversations. <button type="button" id="retryConversationsBtn" class="ef-cta btn btn-secondary">Retry</button></td></tr>'
+      : '<tr><td colspan="6" class="admin-messenger-state admin-messenger-state--loading">Loading…</td></tr>';
+    if (error) {
+      document.getElementById('retryConversationsBtn').addEventListener('click', () => {
+        summary.focus();
+        fetchConversations();
+      });
+    }
+    updatePagination(error ? 'Unavailable' : 'Loading…');
+  }
+
+  function validatePage(data, page) {
+    if (
+      data?.success !== true ||
+      !Array.isArray(data.conversations) ||
+      !Number.isSafeInteger(data.total) ||
+      data.total < 0
+    ) {
+      throw new Error('Incomplete conversation page');
+    }
+    const expected = Math.min(PAGE_SIZE, Math.max(0, data.total - page * PAGE_SIZE));
+    if (data.conversations.length !== expected) {
+      throw new Error('Conversation count does not match page');
+    }
+    const ids = data.conversations.map(conversationId);
+    if (ids.some(id => !id) || new Set(ids).size !== ids.length) {
+      throw new Error('Conversation identities could not be confirmed');
+    }
+    return data;
+  }
+
+  async function fetchConversations(allowClamp = true) {
+    const generation = ++requestGeneration;
+    const page = currentPage;
+    const search = currentSearch;
+    const status = currentStatus;
+    setPendingState();
 
     try {
-      const params = new URLSearchParams({
-        limit: PAGE_SIZE,
-        skip: currentPage * PAGE_SIZE,
-      });
-      if (currentSearch.trim()) {
-        params.set('search', currentSearch.trim());
+      const params = new URLSearchParams({ limit: PAGE_SIZE, skip: page * PAGE_SIZE });
+      if (search) {
+        params.set('search', search);
       }
-      if (currentStatus) {
-        params.set('status', currentStatus);
+      if (status) {
+        params.set('status', status);
       }
-
-      const data = await AdminShared.api(
+      const response = await AdminShared.api(
         `/api/v4/messenger/admin/conversations?${params.toString()}`
       );
-
-      totalConversations = data.total || 0;
-      const conversations = data.conversations || [];
-
-      summary.textContent =
-        totalConversations === 0
-          ? 'No conversations found.'
-          : `Showing ${currentPage * PAGE_SIZE + 1}–${Math.min((currentPage + 1) * PAGE_SIZE, totalConversations)} of ${totalConversations} conversations`;
-
-      if (conversations.length === 0) {
-        tbody.innerHTML =
-          '<tr><td colspan="6" class="admin-messenger-state admin-messenger-state--empty">No conversations found.</td></tr>';
-        updatePagination();
+      if (generation !== requestGeneration) {
         return;
       }
-
-      tbody.innerHTML = conversations
-        .map(conv => {
-          const names = getParticipantNames(conv.participants);
-          const type = formatType(conv.type || '—');
-          const lastMsg =
-            (conv.lastMessage && (conv.lastMessage.content || conv.lastMessage.text)) || '—';
-          const preview = escapeHtml(
-            lastMsg.length > 80 ? `${lastMsg.substring(0, 80)}…` : lastMsg
-          );
-          const updated = formatDate(conv.updatedAt);
-          const statusHtml = formatStatus(conv.displayStatus || conv.status);
-          const id = escapeHtml(conv._id || conv.id || '');
-          return `<tr class="admin-messenger-row">
-          <td class="admin-messenger-cell admin-messenger-cell--participants" title="${names}">${names}</td>
-          <td class="admin-messenger-cell"><span class="admin-messenger-type-badge">${type}</span></td>
-          <td class="admin-messenger-cell admin-messenger-cell--preview" title="${preview}">${preview}</td>
-          <td class="admin-messenger-cell admin-messenger-cell--meta">${updated}</td>
-          <td class="admin-messenger-cell">${statusHtml}</td>
-          <td class="admin-messenger-cell">
-            ${
-              id
-                ? `<a href="/admin-messenger-view?conversation=${id}" target="_blank" rel="noopener"
-                      class="admin-messenger-link">Open ↗</a>`
-                : '—'
-            }
-          </td>
-        </tr>`;
-        })
-        .join('');
-
+      const { total, conversations } = validatePage(response, page);
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (page >= totalPages && total > 0) {
+        if (!allowClamp) {
+          throw new Error('Conversation page changed while loading');
+        }
+        currentPage = totalPages - 1;
+        return fetchConversations(false);
+      }
+      if (total === 0) {
+        currentPage = 0;
+      }
+      const tbody = document.getElementById('conversationsBody');
+      const summary = document.getElementById('resultsSummary');
+      const first = currentPage * PAGE_SIZE + 1;
+      tbody.innerHTML = total === 0
+        ? '<tr><td colspan="6" class="admin-messenger-state admin-messenger-state--empty">No conversations found.</td></tr>'
+        : renderRows(conversations);
+      summary.textContent = total === 0
+        ? 'No conversations found.'
+        : `Showing ${first}–${first + conversations.length - 1} of ${total} conversations`;
+      document.getElementById('conversationsTable').setAttribute('aria-busy', 'false');
+      confirmedPage = { page: currentPage, totalPages };
       updatePagination();
     } catch (err) {
+      if (generation !== requestGeneration) {
+        return;
+      }
       AdminShared.debugError('Admin messenger: fetch failed', err);
-      tbody.innerHTML =
-        '<tr><td colspan="6" class="admin-messenger-state admin-messenger-state--error">Failed to load conversations. Please try again.</td></tr>';
+      setPendingState(true);
     }
   }
 
-  function updatePagination() {
-    const totalPages = Math.ceil(totalConversations / PAGE_SIZE) || 1;
-    document.getElementById('pageInfo').textContent = `Page ${currentPage + 1} of ${totalPages}`;
-    document.getElementById('prevPageBtn').disabled = currentPage === 0;
-    document.getElementById('nextPageBtn').disabled = currentPage + 1 >= totalPages;
+  function updatePagination(message = '') {
+    const pageInfo = document.getElementById('pageInfo');
+    const prev = document.getElementById('prevPageBtn');
+    const next = document.getElementById('nextPageBtn');
+    pageInfo.textContent = confirmedPage
+      ? `Page ${confirmedPage.page + 1} of ${confirmedPage.totalPages}`
+      : message;
+    prev.disabled = !confirmedPage || confirmedPage.page === 0;
+    next.disabled = !confirmedPage || confirmedPage.page + 1 >= confirmedPage.totalPages;
   }
 
-  // Wire up controls
-  document.getElementById('searchBtn').addEventListener('click', () => {
+  function applySearch() {
     currentPage = 0;
-    currentSearch = document.getElementById('messengerSearch').value;
+    currentSearch = document.getElementById('messengerSearch').value.trim();
     currentStatus = document.getElementById('statusFilter').value;
     fetchConversations();
-  });
+  }
 
+  // Search remains available even while a previous query is in flight.
+  document.getElementById('searchBtn').addEventListener('click', applySearch);
+  document.getElementById('statusFilter').addEventListener('change', applySearch);
   document.getElementById('messengerSearch').addEventListener('keydown', e => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.isComposing && !e.defaultPrevented) {
       document.getElementById('searchBtn').click();
     }
   });
 
   document.getElementById('prevPageBtn').addEventListener('click', () => {
-    if (currentPage > 0) {
-      currentPage--;
+    if (confirmedPage && confirmedPage.page > 0) {
+      currentPage = confirmedPage.page - 1;
       fetchConversations();
     }
   });
 
   document.getElementById('nextPageBtn').addEventListener('click', () => {
-    currentPage++;
-    fetchConversations();
+    if (confirmedPage && confirmedPage.page + 1 < confirmedPage.totalPages) {
+      currentPage = confirmedPage.page + 1;
+      fetchConversations();
+    }
   });
 
-  document.getElementById('navRefreshBtn').addEventListener('click', fetchConversations);
+  // The shared navbar calls this once, rather than also reloading the document.
+  window.refreshDashboardData = () => fetchConversations();
 
   // Initial load – use readyState check since script is at bottom of body
   // (DOMContentLoaded may have already fired by the time this script runs)
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', fetchConversations);
+    document.addEventListener('DOMContentLoaded', () => fetchConversations());
   } else {
     fetchConversations();
   }
