@@ -258,7 +258,7 @@ jobs:
           tests/unit/admin-settings.test.js
       - run: npx playwright install --with-deps chromium
       - name: Verify moderation policy recovery and held photo visibility
-        run: npx --no-install playwright test e2e/admin-moderation-policy.spec.js --project=chromium
+        run: npx --no-install playwright test e2e/admin-moderation-policy.spec.js e2e/admin-photo-batch-receipts.spec.js --project=chromium
       - name: Verify homepage artwork across screen sizes and isolated editor receipts
         run: >-
           npx --no-install playwright test e2e/homepage-saved-hero.spec.js
