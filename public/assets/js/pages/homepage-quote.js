@@ -13,7 +13,7 @@ const choices = new Map();
 let stage = 0;
 let page = 0;
 let pending = false;
-let lastSearch;
+let lastSearch = null;
 let refreshOnReturn = false;
 const searchTrade = document.getElementById('nt-category');
 const searchArea = document.getElementById('nt-location');
@@ -143,8 +143,8 @@ async function findMatches(nextPage) {
   }
   data.results.forEach(addMatch);
   page = nextPage;
-  const { pages, total, limit = 20 } = data.pagination || {};
-  more.hidden = !(pages != null ? page < pages : page * limit < total);
+  const { pages, total = 0, limit = 20 } = data.pagination || {};
+  more.hidden = Number.isInteger(pages) ? page >= pages : page * limit >= total;
   next.disabled = !choices.size;
   if (!choices.size && more.hidden) {
     showStep(0);
@@ -229,7 +229,7 @@ async function submitJob() {
   transport.pendingSubmission = null;
   form.reset();
   clearMatches();
-  lastSearch = undefined;
+  lastSearch = null;
   showStep(3);
   statusLine.textContent = `Request sent to ${suppliers.map(s => s.supplierName).join(', ')}. Look out for replies by email or phone.`;
 }
