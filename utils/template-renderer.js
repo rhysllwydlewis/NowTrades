@@ -25,8 +25,8 @@ const templateCache = new Map();
 const ANONYMOUS_SANITIZER_COMMENT = '<!-- eventflow-anonymous-sanitizer: active -->';
 const GLOBAL_ANALYTICS_SCRIPTS = [
   '    <script src="/assets/js/cookie-consent.js?v=7ab884371ae0" defer></script>',
-  '    <script src="/assets/js/analytics-consent-upgrade.js?v=27a7d906e944" defer></script>',
-  '    <script src="/assets/js/behaviour-analytics.js?v=1e5c02f57633" defer></script>',
+  '    <script src="/assets/js/analytics-consent-upgrade.js?v=9e4cb8f9ea28" defer></script>',
+  '    <script src="/assets/js/behaviour-analytics.js?v=cf537036da07" defer></script>',
 ];
 const ADMIN_BEHAVIOUR_ANALYTICS_SCRIPT =
   '    <script src="/assets/js/pages/admin-behaviour-analytics.js?v=a73b1012ea9b" defer></script>';

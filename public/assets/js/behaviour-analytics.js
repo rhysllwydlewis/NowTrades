@@ -369,7 +369,7 @@
       capturePostHog(cleanName, analyticsEvent);
     }
 
-    if (options && options.immediate) {
+    if (options?.immediate) {
       flush(false);
     } else if (state.queue.length >= 10) {
       flush(false);
@@ -532,7 +532,7 @@
       }
 
       const entityContext = elementEntityContext(element);
-      const explicitEvent = cleanIdentifier(element.dataset && element.dataset.analyticsEvent);
+      const explicitEvent = cleanIdentifier(element.dataset?.analyticsEvent);
       if (shouldTrackExplicitClick(explicitEvent, pageType())) {
         track(explicitEvent, {
           eventLabel: cleanIdentifier(element.dataset.analyticsLabel || ''),
@@ -902,13 +902,13 @@
   }
 
   window.EFAnalytics = {
-    track: function (eventName, properties) {
+    track(eventName, properties) {
       return track(eventName, properties || {});
     },
-    trackFirstParty: function (eventName, properties) {
+    trackFirstParty(eventName, properties) {
       return track(eventName, properties || {}, { firstPartyOnly: true });
     },
-    flush: function () {
+    flush() {
       flush(false);
     },
     hasAnalyticsConsent,

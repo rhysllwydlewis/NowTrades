@@ -688,7 +688,7 @@
     }
     // Quote creation's existing receipt distinguishes an actual new row from a
     // replay. Never forward the quote ID, supplier IDs or request fields.
-    let copy;
+    let copy = null;
     try {
       copy = response.clone();
     } catch {
