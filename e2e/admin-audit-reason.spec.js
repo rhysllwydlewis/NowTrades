@@ -64,7 +64,10 @@ for (const width of [320, 390, 1440]) {
       if (url.pathname === '/api/admin/audit/export') {
         exportQuery = Object.fromEntries(url.searchParams);
         return route.fulfill({
-          contentType: 'text/csv',
+          headers: {
+            'Content-Type': 'text/csv',
+            'Content-Disposition': 'attachment; filename=fixture.csv',
+          },
           body: `Action,Target\n${action},${targetId}`,
         });
       }

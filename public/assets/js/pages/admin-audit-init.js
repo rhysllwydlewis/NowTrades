@@ -6,6 +6,10 @@
   let allLogs = [];
   let listSequence = 0;
   let detailSequence = 0;
+  let confirmedFilters = null;
+  let exportPending = false;
+  let filterTimer = null;
+  let filterVersion = 0;
 
   const field = elementId => document.getElementById(elementId);
 
@@ -127,42 +131,165 @@
     return !startDate || !endDate || startDate <= endDate;
   }
 
-  async function loadAuditLogs() {
+  function updateExportState() {
+    const button = field('exportAuditBtn');
+    if (button) {
+      button.disabled =
+        exportPending ||
+        confirmedFilters === null ||
+        totalEntries === 0 ||
+        currentFilters().toString() !== confirmedFilters;
+      button.setAttribute('aria-busy', String(exportPending));
+    }
+  }
+
+  function invalidateAuditList(message) {
+    confirmedFilters = null;
+    allLogs = [];
+    totalEntries = 0;
+    field('auditCount').textContent = message;
+    renderPager();
+    updateExportState();
+  }
+
+  function showAuditListError(message) {
+    invalidateAuditList(message);
+    const container = field('auditContainer');
+    container.innerHTML =
+      '<div class="data-section"><p class="small">Audit entries unavailable. <button type="button" id="auditRetryList" class="ef-cta btn btn-secondary">Retry</button></p></div>';
+    field('auditRetryList')?.addEventListener('click', () => loadAuditLogs());
+  }
+
+  function auditFilterKey(value) {
+    return typeof value === 'string' ? value.trim().toLowerCase() : '';
+  }
+
+  function matchesAuditIdentity(row, filters) {
+    return (
+      (!filters.has('adminId') || String(row.adminId ?? '') === filters.get('adminId')) &&
+      (!filters.has('adminEmail') ||
+        auditFilterKey(row.adminEmail) === auditFilterKey(filters.get('adminEmail'))) &&
+      (!filters.has('action') ||
+        auditFilterKey(row.action) === auditFilterKey(filters.get('action'))) &&
+      (!filters.has('targetType') ||
+        filters
+          .get('targetType')
+          .split(',')
+          .map(auditFilterKey)
+          .includes(auditFilterKey(row.targetType))) &&
+      (!filters.has('targetId') || String(row.targetId ?? '') === filters.get('targetId'))
+    );
+  }
+
+  function matchesAuditDates(row, filters) {
+    const time = Date.parse(row.timestamp);
+    if (
+      filters.has('startDate') &&
+      !(time >= Date.parse(`${filters.get('startDate')}T00:00:00.000Z`))
+    ) {
+      return false;
+    }
+    if (
+      filters.has('endDate') &&
+      !(time <= Date.parse(`${filters.get('endDate')}T23:59:59.999Z`))
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  function auditRowOrder(row) {
+    const parsed = Date.parse(row.timestamp);
+    return Number.isFinite(parsed) ? parsed : -Infinity;
+  }
+
+  function hasAuditOrder(rows) {
+    return rows.every((row, index) => {
+      if (index === 0) {
+        return true;
+      }
+      const prior = rows[index - 1];
+      const previousTime = auditRowOrder(prior);
+      const currentTime = auditRowOrder(row);
+      return (
+        previousTime > currentTime ||
+        (previousTime === currentTime &&
+          String(prior.id ?? '').localeCompare(String(row.id ?? '')) <= 0)
+      );
+    });
+  }
+
+  function validateAuditPage(data, page, filters) {
+    if (
+      !Array.isArray(data?.logs) ||
+      !Number.isSafeInteger(data.total) ||
+      data.total < 0 ||
+      data.page !== page ||
+      data.limit !== PAGE_SIZE ||
+      data.count !== data.logs.length
+    ) {
+      throw new Error('Invalid audit page');
+    }
+    const expected = Math.min(PAGE_SIZE, Math.max(0, data.total - (page - 1) * PAGE_SIZE));
+    if (
+      data.logs.length !== expected ||
+      data.logs.some(
+        row =>
+          !row ||
+          typeof row !== 'object' ||
+          !matchesAuditIdentity(row, filters) ||
+          !matchesAuditDates(row, filters)
+      ) ||
+      !hasAuditOrder(data.logs)
+    ) {
+      throw new Error('Audit page could not be confirmed');
+    }
+  }
+
+  async function loadAuditLogs({ allowClamp = true } = {}) {
     const container = field('auditContainer');
     const requestId = ++listSequence;
+    const filters = currentFilters();
+    const filterKey = filters.toString();
+    const requestedPage = currentPage;
+    invalidateAuditList('Loading audit entries…');
+    container.innerHTML = '<p class="small">Loading audit logs…</p>';
     if (!datesAreInOrder()) {
+      invalidateAuditList('The "to" date is before the "from" date.');
+      container.textContent = 'Choose a valid date range.';
       AdminShared.showToast('The "to" date is before the "from" date.', 'error');
       return;
     }
     try {
-      const params = currentFilters();
-      params.set('page', String(currentPage));
+      const params = new URLSearchParams(filters);
+      params.set('page', String(requestedPage));
       params.set('limit', String(PAGE_SIZE));
       const data = await AdminShared.api(`/api/admin/audit-logs?${params.toString()}`);
-      // Response is { logs: [...], count, total, page, limit }
-      if (requestId !== listSequence) {
+      if (requestId !== listSequence || currentFilters().toString() !== filterKey) {
         return;
       }
-      if (
-        !Array.isArray(data.logs) ||
-        !Number.isInteger(data.total) ||
-        data.total < data.logs.length
-      ) {
-        throw new Error('Invalid audit response');
+      validateAuditPage(data, requestedPage, filters);
+      const lastPage = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
+      if (requestedPage > lastPage) {
+        if (!allowClamp) {
+          throw new Error('Audit entries changed during paging');
+        }
+        currentPage = lastPage;
+        await loadAuditLogs({ allowClamp: false });
+        return;
       }
       allLogs = data.logs;
       totalEntries = data.total;
+      currentPage = requestedPage;
+      confirmedFilters = filterKey;
       renderAuditLogs();
+      updateExportState();
     } catch (error) {
       if (requestId !== listSequence) {
         return;
       }
-      allLogs = [];
-      totalEntries = 0;
-      renderPager();
       console.error('Error loading audit logs:', error);
-      container.innerHTML =
-        '<div class="data-section"><p class="small" style="color:#dc2626;">Failed to load audit logs. Please try again.</p></div>';
+      showAuditListError('Audit entries unavailable.');
     }
   }
 
@@ -171,15 +298,16 @@
     const count = field('auditCount');
     const first = totalEntries ? (currentPage - 1) * PAGE_SIZE + 1 : 0;
     const last = (currentPage - 1) * PAGE_SIZE + allLogs.length;
-    if (count) {
+    if (count && confirmedFilters !== null) {
       count.textContent = totalEntries
         ? `Showing ${first}–${last} of ${totalEntries} entries, newest first`
-        : '';
+        : '0 matching entries';
     }
     if (pager) {
-      pager.hidden = totalEntries <= PAGE_SIZE;
-      field('auditPrev').disabled = currentPage <= 1;
-      field('auditNext').disabled = last >= totalEntries;
+      pager.hidden = confirmedFilters === null || totalEntries <= PAGE_SIZE;
+      pager.style.display = pager.hidden ? 'none' : '';
+      field('auditPrev').disabled = confirmedFilters === null || currentPage <= 1;
+      field('auditNext').disabled = confirmedFilters === null || last >= totalEntries;
     }
   }
 
@@ -340,6 +468,11 @@
 
   // Changing a filter starts again from the newest entries
   function applyFilters() {
+    clearTimeout(filterTimer);
+    filterVersion += 1;
+    if (!exportPending) {
+      field('auditExportStatus').textContent = '';
+    }
     currentPage = 1;
     loadAuditLogs();
   }
@@ -347,6 +480,17 @@
   field('actionFilter')?.addEventListener('change', applyFilters);
   field('targetTypeFilter')?.addEventListener('change', applyFilters);
   field('actorFilter')?.addEventListener('change', applyFilters);
+  field('targetIdFilter')?.addEventListener('input', () => {
+    clearTimeout(filterTimer);
+    filterVersion += 1;
+    if (!exportPending) {
+      field('auditExportStatus').textContent = '';
+    }
+    listSequence += 1;
+    invalidateAuditList('Filters changed. Loading audit entries…');
+    field('auditContainer').textContent = 'Loading audit logs…';
+    filterTimer = setTimeout(applyFilters, 250);
+  });
   field('targetIdFilter')?.addEventListener('change', applyFilters);
   field('startDateFilter')?.addEventListener('change', applyFilters);
   field('endDateFilter')?.addEventListener('change', applyFilters);
@@ -376,38 +520,71 @@
     window.location.href = '/admin';
   });
 
-  // Export button: the file holds everything the current filters match, not just this page
-  field('exportAuditBtn')?.addEventListener('click', async () => {
-    if (!datesAreInOrder()) {
-      AdminShared.showToast('The "to" date is before the "from" date.', 'error');
+  // All matches for the confirmed filter scope, not merely the displayed page.
+  async function exportAuditLogs() {
+    if (
+      exportPending ||
+      confirmedFilters === null ||
+      totalEntries === 0 ||
+      currentFilters().toString() !== confirmedFilters
+    ) {
       return;
     }
-    const params = currentFilters();
+    const requestedFilters = confirmedFilters;
+    const requestedFilterVersion = filterVersion;
+    const params = new URLSearchParams(requestedFilters);
     params.set('format', 'csv');
-
+    const status = field('auditExportStatus');
+    exportPending = true;
+    updateExportState();
+    status.textContent = 'Preparing CSV…';
     try {
-      const response = await fetch(`/api/admin/audit/export?${params.toString()}`, {
-        credentials: 'include',
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `audit-logs-${Date.now()}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-        a.remove();
-      } else {
-        AdminShared.showToast('Failed to export audit logs', 'error');
+      const url = `/api/admin/audit/export?${params.toString()}`;
+      const options = { credentials: 'include', headers: { Accept: 'text/csv' } };
+      const response = AdminShared.fetchWithTimeout
+        ? await AdminShared.fetchWithTimeout(url, options, 20000)
+        : await fetch(url, options);
+      if (
+        !response.ok ||
+        !/^text\/csv(?:\s*;|$)/i.test(response.headers.get('content-type') || '') ||
+        !/^attachment(?:\s*;|$)/i.test(response.headers.get('content-disposition') || '')
+      ) {
+        throw new Error('Unconfirmed CSV response');
       }
+      const blob = await response.blob();
+      if (!blob.size) {
+        throw new Error('Empty CSV response');
+      }
+      if (
+        requestedFilterVersion !== filterVersion ||
+        currentFilters().toString() !== requestedFilters
+      ) {
+        status.textContent = 'Filters changed before download. No file opened.';
+        return;
+      }
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `audit-logs-${Date.now()}.csv`;
+      link.hidden = true;
+      try {
+        document.body.appendChild(link);
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+      }
+      status.textContent = 'Matching entries CSV download started.';
     } catch (error) {
       console.error('Export error:', error);
+      status.textContent = 'Could not start the audit CSV download.';
       AdminShared.showToast('Failed to export audit logs', 'error');
+    } finally {
+      exportPending = false;
+      updateExportState();
     }
-  });
+  }
+  field('exportAuditBtn')?.addEventListener('click', exportAuditLogs);
 
   // Initialize
   loadFilterOptions();
