@@ -127,10 +127,7 @@ function isProtectedUser(user, actor, action = 'destructive') {
   if (action === 'destructive' && ['admin', 'moderator', 'support'].includes(user.role)) {
     return true;
   }
-  if (action === 'verify' && ['admin', 'moderator', 'support'].includes(user.role)) {
-    return true;
-  }
-  return false;
+  return action === 'verify' && ['admin', 'moderator', 'support'].includes(user.role);
 }
 
 function buildBulkResult(userIds, users, actor, action) {
@@ -1185,7 +1182,7 @@ router.post(
             { $set: { isPro: true } }
           );
         }
-      } catch (_e) {
+      } catch {
         // ignore errors from user store
       }
 
@@ -1256,7 +1253,7 @@ router.delete(
             { $set: { isPro: false } }
           );
         }
-      } catch (_e) {
+      } catch {
         // ignore errors from user store
       }
 
