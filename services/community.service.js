@@ -330,6 +330,20 @@ async function bumpUserStats(userId, increments = {}, set = {}) {
 
 // ─── Restrictions and community roles ────────────────────────────────────────
 
+const STAFF_RESTRICTION_SEVERITY = ['suspended', 'read_only', 'link_blocked', 'warned'];
+function isActiveStaffRestriction(item, now = new Date()) {
+  if (
+    !item ||
+    item.active !== true ||
+    item.selfApplied === true ||
+    !STAFF_RESTRICTION_SEVERITY.includes(item.type)
+  ) {
+    return false;
+  }
+  const expiry = item.expiresAt ? Date.parse(item.expiresAt) : NaN;
+  return !Number.isFinite(expiry) || expiry > now.getTime();
+}
+
 /**
  * Find any active restriction for a member.
  * @param {string} userId User id.
@@ -347,15 +361,13 @@ async function getActiveRestriction(userId, now = new Date()) {
   );
   // Self-applied mutes are notification preferences, never posting sanctions.
   // Choose the strongest current staff restriction, independent of row order.
-  const severity = ['suspended', 'read_only', 'link_blocked', 'warned'];
-  const live = (restrictions || []).filter(item => {
-    if (item.selfApplied === true || !severity.includes(item.type)) {
-      return false;
-    }
-    const expiry = item.expiresAt ? Date.parse(item.expiresAt) : NaN;
-    return !Number.isFinite(expiry) || expiry > now.getTime();
-  });
-  return live.sort((a, b) => severity.indexOf(a.type) - severity.indexOf(b.type))[0] || null;
+  const live = (restrictions || []).filter(item => isActiveStaffRestriction(item, now));
+  return (
+    live.sort(
+      (a, b) =>
+        STAFF_RESTRICTION_SEVERITY.indexOf(a.type) - STAFF_RESTRICTION_SEVERITY.indexOf(b.type)
+    )[0] || null
+  );
 }
 
 /**
@@ -1512,6 +1524,7 @@ module.exports = {
   bumpUserStats,
   setConfirmed,
   getActiveRestriction,
+  isActiveStaffRestriction,
   communityRoleFor,
   isModerator,
   isSeniorModerator,
