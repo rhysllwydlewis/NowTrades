@@ -34,7 +34,7 @@
   <link rel="stylesheet" href="/assets/css/ui-ux-fixes.css?v=256fde761e15">
   <link rel="stylesheet" href="/assets/css/admin-ui-improvements.css?v=e5bbe9f12f9c">
   <link rel="stylesheet" href="/assets/css/admin-workspace.css?v=9e22e880ae39">
-  <link rel="stylesheet" href="/assets/css/admin-dashboard-home.css?v=879170fada1c">
+  <link rel="stylesheet" href="/assets/css/admin-dashboard-home.css?v=2bb57bd5f369">
 </head>
 <body class="has-admin-navbar admin adh-page">
 <div id="adminNavbarMount"></div>
@@ -79,7 +79,7 @@
       <a class="adh-summary__link" href="/admin-suppliers">Manage trade businesses</a>
     </div>
     <div class="adh-summary__cell">
-      <p class="adh-summary__label">Revenue</p>
+      <p class="adh-summary__label" id="totalRevenueLabel">Revenue</p>
       <p class="adh-summary__value" id="totalRevenueCount">—</p>
       <p class="adh-summary__note" id="totalRevenueChange">—</p>
       <a id="paymentsAnalyticsBtn" class="adh-summary__link" href="/admin-analytics?tab=payments">Payments</a>
@@ -321,7 +321,8 @@
 <script src="/assets/js/utils/global-error-handler.js?v=18.8.5" defer></script>
 <script src="/assets/js/utils/sentry-browser-init.js?v=9e634fe01eeb" defer></script>
 <script src="/assets/js/pages/admin-exchange-nav.js?v=185edd0cf086" defer></script>
-<script src="/assets/js/pages/admin-init.js?v=d1796c0f74dc" defer></script>
+<script src="/assets/js/utils/admin-stripe-reporting.js?v=7b368b8d1cf6" defer></script>
+<script src="/assets/js/pages/admin-init.js?v=37f4aabaff84" defer></script>
 <script src="/assets/js/admin-features.js?v=18.7.0" defer></script>
 <script src="/assets/js/pages/admin-messages-init.js?v=7324132c3d2b" defer></script>
 
