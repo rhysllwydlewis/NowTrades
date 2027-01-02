@@ -147,6 +147,7 @@
 .nt-home .home-words h2 {font-size:clamp(36px,3.4vw,54px);line-height:1.03}
 .nt-home .home-words em {display:block;color:#ffb316}
 .nt-home .home-words p {margin:18px 0 26px;font-size:clamp(1rem,1.35vw,1.25rem);color:#e0ebf2;max-width:510px}
+.nt-home .home-words p a {display:inline;padding:0;text-underline-offset:3px}
 .home-words>div {display:flex;gap:27px}
 
 /* Common questions */
