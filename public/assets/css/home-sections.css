@@ -11,7 +11,7 @@
 .nt-home main .nt-button {border-radius:9px;box-shadow:none;padding:.8rem 1.2rem;background:#ffb00d;color:#061d2f;border:0;font-weight:700;line-height:1.4}
 .nt-home main .nt-button:hover {background:#ffbf3c;color:#061d2f}
 .nt-home main :is(button,a,summary):focus-visible {outline:3px solid #b45b00;outline-offset:3px}
-.nt-home .nt-hero .nt-hero-controls {left:4vw;bottom:1vw}
+.nt-home .nt-hero .nt-hero-controls {left:4vw;bottom:1vw;z-index:3}
 .nt-home .nt-hero .nt-hero-controls button {color:white}
 .nt-home .nt-hero .nt-hero-controls button:is(:hover,:focus-visible) {color:#ffb00d;border-color:#ffb00d}
 .nt-home .nt-hero-controls svg {width:18px}
@@ -21,6 +21,10 @@
   .nt-home .nt-hero .nt-hero-copy .nt-lead {font-size:max(.93rem,3.43vw + var(--growth));line-height:1.35}
   .nt-home .nt-hero .nt-quick-search {font-size:.8125rem;gap:.4rem .8rem;margin:.9rem 0}
   .nt-home .nt-hero .nt-quick-search > span {display:none}
+}
+@media (max-width:370px) {
+  .nt-home .nt-hero .nt-hero-copy .nt-lead {text-wrap:balance}
+  .nt-home .nt-hero .nt-quick-search {column-gap:1.8vw;font-size:.75rem}
 }
 /* Keep the search labels legible in narrow hero columns, including tablets. */
 @container (max-width: 34rem) {
@@ -250,7 +254,7 @@
 .home-words>div {align-items:center}
 .nt-home .home-foot :focus-visible {outline:3px solid #ffb00d;outline-offset:3px}
 .nt-home .home-foot [hidden] {display:none!important}
-.nt-home .home-foot .home-end a {color:inherit}
+.nt-home .home-foot .home-end a {color:inherit;display:inline}
 .nt-home .home-groups p a:hover {text-decoration:underline}
 .nt-location-links {display:flex;gap:0 18px}
 .nt-home .nt-location-links a {padding-block:11px;text-decoration:underline}
@@ -267,7 +271,7 @@
   .nt-home .brief-grid {grid-template-columns:1fr}
   .nt-home .home-how .home-wrap {align-items:stretch}
   #request-quotes {order:4}
-  .nt-home .home-foot .home-groups button {width:100%;padding:13px 0;text-align:left;line-height:1.22;min-width:0;min-height:0!important}
+  .nt-home .home-foot .home-groups button {letter-spacing:inherit;width:100%;padding:13px 0;text-align:left;line-height:1.22;min-width:0;min-height:0!important}
   .nt-home .home-groups h2 {padding-block:12px}
   .nt-home .home-groups h2:has(button) {padding:0}
   .nt-home .home-groups button:after {font-size:1em;line-height:1.22}

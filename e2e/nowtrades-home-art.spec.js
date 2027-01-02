@@ -431,6 +431,16 @@ for (const width of [320, 390, 720, 721, 768, 1280, 1440, 1920]) {
       return controls.getBoundingClientRect().top - above.getBoundingClientRect().bottom;
     });
     expect(clearance).toBeGreaterThanOrEqual(0);
+    // The padded text column must not intercept pointer events over the album controls.
+    const next = page.getByRole('button', { name: 'Next trade image' });
+    const number = page.locator('.home-count span').first();
+    await next.click();
+    await expect(number).toHaveText('02');
+    await next.click();
+    await expect(number).toHaveText('03');
+    await expect(page.locator('.nt-hero-art img')).toHaveAttribute('src', /03-carpenter/);
+    await page.getByRole('button', { name: 'Previous trade image' }).click();
+    await expect(number).toHaveText('02');
   });
 }
 
@@ -580,11 +590,14 @@ test('footer clears the mobile rail and enlarged desktop navigation stays on scr
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     if (width < 768) {
       // The text and footer can reflow after changing viewport or font size.
-      await expect.poll(() => page.evaluate(() => {
+      await expect.poll(() => page.evaluate(async () => {
         window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const rail = document.querySelector('.ef-bottom-nav').getBoundingClientRect();
         const row = document.querySelector('.home-end').getBoundingClientRect();
-        return row.top >= 0 && row.bottom <= rail.top && rail.height > 0;
+        const prefs = document.querySelector('footer [data-cookie-prefs]').getBoundingClientRect();
+        return row.top >= 0 && row.bottom <= rail.top && rail.height > 0 &&
+          prefs.height > 0 && prefs.top >= 0 && prefs.bottom <= rail.top;
       })).toBe(true);
       await expect(page.locator('footer [data-cookie-prefs]')).toBeInViewport();
     } else {

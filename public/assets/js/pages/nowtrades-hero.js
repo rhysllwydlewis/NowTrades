@@ -54,12 +54,13 @@
   function load(index) {
     const image = new Image(1536, 1024);
     const stem = `/assets/nowtrades/trades-v3/${scenes[index]}`;
+    const revision = scenes[index] === '03-carpenter' ? '?v=ccd56f7c56ad' : '';
     image.alt = '';
     image.decoding = 'async';
     image.fetchPriority = 'low';
     image.sizes = first.sizes;
-    image.srcset = `${stem}-768.webp 768w, ${stem}.webp 1536w`;
-    image.src = `${stem}.webp`;
+    image.srcset = `${stem}-768.webp${revision} 768w, ${stem}.webp${revision} 1536w`;
+    image.src = `${stem}.webp${revision}`;
     return { index, image };
   }
 
