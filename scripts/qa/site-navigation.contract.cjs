@@ -222,7 +222,7 @@ describe('NowTrades source navigation contracts', () => {
         const options = tradePage ? [['/start', 'Plan a project'], ...SITE_OPTIONS.slice(1)] : SITE_OPTIONS;
         const direct = ['/suppliers', '/#request-quotes', '/#launch-section', '/marketplace'];
         const ordered = tradePage ? [
-          ...direct.map(path => options.find(([href]) => href === path)),
+          ...direct.map(destination => options.find(([href]) => href === destination)),
           ...options.filter(([href]) => !direct.includes(href)),
         ] : options;
         const count = tradePage ? direct.length : DESKTOP_DIRECT_COUNT;

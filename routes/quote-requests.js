@@ -200,10 +200,8 @@ router.post('/', writeLimiter, csrfProtection, async (req, res) => {
       return res.status(400).json({ success: false, error: contactError });
     }
 
-    let photos;
-    try {
-      photos = await prepareQuotePhotos(req.body.photos);
-    } catch {
+    const photos = await prepareQuotePhotos(req.body.photos).catch(() => null);
+    if (!photos) {
       return res.status(400).json({
         success: false,
         error: 'Choose up to three smaller JPEG photos or remove them and try again.',

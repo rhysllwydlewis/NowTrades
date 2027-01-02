@@ -626,13 +626,13 @@ router.get('/lead-quality', authRequired, async (req, res) => {
       }
     });
 
-    res.json({
+    return res.json({
       success: true,
       breakdown,
     });
   } catch (error) {
     logger.error('Error fetching lead quality:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to fetch lead quality',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });
@@ -686,7 +686,7 @@ router.get('/reviews/stats', authRequired, async (req, res) => {
     // 1-5 rating, so percentages of the bars must use ratedReviews, which they sum to.
     const ratedReviews = Object.values(distribution).reduce((sum, n) => sum + n, 0);
 
-    res.json({
+    return res.json({
       success: true,
       stats: {
         totalReviews,
@@ -697,7 +697,7 @@ router.get('/reviews/stats', authRequired, async (req, res) => {
     });
   } catch (error) {
     logger.error('Error fetching review stats:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to fetch review stats',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });
@@ -728,7 +728,7 @@ router.get('/verification/status', authRequired, async (req, res) => {
 
     const state = normaliseState(supplier.verificationStatus, supplier.verified);
 
-    res.json({
+    return res.json({
       verificationStatus: state,
       verified: supplier.verified || false,
       submittedAt: supplier.verificationSubmittedAt || null,
@@ -741,7 +741,7 @@ router.get('/verification/status', authRequired, async (req, res) => {
     });
   } catch (error) {
     logger.error('Error fetching verification status:', error);
-    res.status(500).json({ error: 'Failed to fetch verification status' });
+    return res.status(500).json({ error: 'Failed to fetch verification status' });
   }
 });
 
@@ -892,14 +892,14 @@ router.post(
         }
       }
 
-      res.json({
+      return res.json({
         message: 'Verification submitted successfully. An admin will review your profile shortly.',
         verificationStatus: VERIFICATION_STATES.PENDING_REVIEW,
         submittedAt: now,
       });
     } catch (error) {
       logger.error('Error submitting verification:', error);
-      res.status(500).json({ error: 'Failed to submit verification' });
+      return res.status(500).json({ error: 'Failed to submit verification' });
     }
   }
 );
@@ -939,10 +939,10 @@ router.get('/dashboard-summary', authRequired, async (req, res) => {
       requestedDays: parseDaysParam(req.query.days).value,
     });
 
-    res.json(summary);
+    return res.json(summary);
   } catch (error) {
     logger.error('Error fetching dashboard summary:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to fetch dashboard summary',
       details: process.env.NODE_ENV !== 'production' ? error.message : undefined,
     });
