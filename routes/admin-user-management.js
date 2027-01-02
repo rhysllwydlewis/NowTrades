@@ -34,6 +34,7 @@ const bcrypt = require('bcryptjs');
 const { passwordOk } = require('../utils/validators');
 const { serializeCsv } = require('../utils/csv');
 const { stripSecretFields } = require('../utils/adminExportSanitizer');
+const { readCurrentExportRows } = require('../services/adminExportReads.service');
 const domainAdmin = require('../middleware/domain-admin');
 const { dropLiveSessions, getAccountRestriction } = require('../utils/accountRestriction');
 const { currentOwner, requireCurrentOwner } = require('../middleware/ownerAuthority');
@@ -614,7 +615,7 @@ async function sendUsersCsv(req, res) {
       .map(id => id.trim())
       .filter(Boolean);
     const idSet = new Set(ids);
-    const users = (await dbUnified.read('users')).filter(
+    const users = (await readCurrentExportRows('users')).filter(
       u => !idSet.size || idSet.has(String(getUserIdentifier(u) || ''))
     );
     const csv = serializeCsv(
@@ -645,7 +646,7 @@ async function sendUsersCsv(req, res) {
     res.send(csv);
   } catch (error) {
     logger.error('Error exporting users:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    return res.status(503).json({ error: 'Users export unavailable' });
   }
 }
 
