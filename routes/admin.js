@@ -92,6 +92,7 @@ const { getOverviewQueueCounts } = require('../services/adminOverviewCounts.serv
 const { maintenanceDeadline } = require('../utils/maintenanceDeadline');
 const { applyReviewedMaintenance } = require('../services/adminMaintenanceReview.service');
 
+const { readServiceEditorWindow } = require('../services/adminServiceEditorWindow.service');
 const router = express.Router();
 
 // Constants
@@ -1355,6 +1356,10 @@ router.post(
  */
 router.get('/packages', authRequired, roleRequired('admin'), async (req, res) => {
   try {
+    if (req.query.view === 'editor-window') {
+      res.json(await readServiceEditorWindow(dbUnified, req.query));
+      return;
+    }
     let items = await dbUnified.read('packages', strictPackageStorage);
     if (!Array.isArray(items)) {
       throw new Error('Service list could not be confirmed');
@@ -1371,6 +1376,10 @@ router.get('/packages', authRequired, roleRequired('admin'), async (req, res) =>
     }
     res.json({ items });
   } catch (error) {
+    if (req.query.view === 'editor-window' && error.status === 400) {
+      res.status(400).json({ error: 'Invalid service window request' });
+      return;
+    }
     logger.error('Error reading packages:', error);
     res.status(500).json({ error: 'Failed to load packages' });
   }

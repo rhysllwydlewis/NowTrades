@@ -1,19 +1,24 @@
 'use strict';
 (function () {
-  let allPackages = [];
+  let currentPackages = [];
   let packagesAvailable = false;
   let allSuppliers = [];
   // Keep pending files and asynchronous callbacks tied to the editor that owns them.
   let activeDraft = {};
   let imageUploadPolicy = null;
   let currentFilter = 'all'; // Track current filter state
-  const activeOnly = new URLSearchParams(window.location.search).get('state') === 'active';
-  // 221 packages used to be drawn at once; now 50 a page, with Previous / Next under the table
+  const params = new URLSearchParams(window.location.search);
+  const activeOnly = params.get('state') === 'active';
+  // Each request returns only the current page and an exact total.
   const PACKAGE_PAGE_SIZE = 50;
   let packagePage = 1;
   let packagePager = null;
+  let listGeneration = 0;
+  let listSnapshot = '';
+  let lastConfirmedWindow = null;
+  let searchTimer = null;
   // Set by a link such as /admin-packages?supplierId=… (from the supplier page)
-  let supplierFilterId = null;
+  let supplierFilterId = params.get('supplierId');
 
   // Gliding to the form is skipped for anyone who has asked their device for less motion
   function scrollToForm() {
@@ -36,56 +41,135 @@
     return window.AdminShared ? window.AdminShared.escapeHtml(text) : String(text || '');
   }
 
-  async function loadPackages() {
+  // As in app.js, text escaping alone does not encode quotes in an attribute.
+  function escapeAttribute(value) {
+    return escapeHtml(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function setListState(message, busy) {
+    const container = document.getElementById('packagesContainer');
+    const status = document.getElementById('serviceWindowStatus');
+    container.setAttribute('aria-busy', String(busy));
+    container.inert = !packagesAvailable;
+    const pager = container.nextElementSibling;
+    if (pager?.classList.contains('admin-pager')) {
+      pager.inert = !packagesAvailable;
+    }
+    status.textContent = message;
+    status.hidden = !message;
+  }
+
+  function windowQuery(selectedId, preserveSnapshot) {
+    const query = new URLSearchParams({
+      view: 'editor-window',
+      page: String(packagePage),
+      filter: currentFilter,
+      search: document.getElementById('searchInput').value,
+      supplier: supplierFilterId || '',
+    });
+    if (activeOnly) {
+      query.set('state', 'active');
+    }
+    if (selectedId) {
+      query.set('selected', selectedId);
+    }
+    if (preserveSnapshot && listSnapshot) {
+      query.set('snapshot', listSnapshot);
+    }
+    return query;
+  }
+
+  function validWindowCounts(data, requestedPage) {
+    return Number.isSafeInteger(data.total) && data.total >= 0 &&
+      Number.isSafeInteger(data.baseTotal) && data.baseTotal >= data.total &&
+      data.limit === PACKAGE_PAGE_SIZE &&
+      data.pages === Math.max(1, Math.ceil(data.total / PACKAGE_PAGE_SIZE)) &&
+      typeof data.restarted === 'boolean' &&
+      data.page === (data.restarted ? 1 : Math.min(requestedPage, data.pages)) &&
+      data.items.length === Math.min(PACKAGE_PAGE_SIZE, data.total - (data.page - 1) * PACKAGE_PAGE_SIZE);
+  }
+
+  function validEditorIdentity(row) {
+    return row && typeof row === 'object' && !Array.isArray(row) &&
+      typeof row.id === 'string' && Boolean(row.id.trim());
+  }
+
+  function validWindowRows(rows) {
+    if (!Array.isArray(rows)) {
+      return false;
+    }
+    const ids = new Set();
+    return rows.every(row => {
+      if (!validEditorIdentity(row) || ids.has(row.id)) {
+        return false;
+      }
+      ids.add(row.id);
+      return true;
+    });
+  }
+
+  function confirmedWindow(data, selectedId, requestedPage, requestedSnapshot) {
+    return validWindowRows(data?.items) &&
+      validWindowCounts(data, requestedPage) &&
+      typeof data.snapshot === 'string' && /^[a-f0-9]{64}$/.test(data.snapshot) &&
+      data.restarted === Boolean(requestedSnapshot && requestedSnapshot !== data.snapshot) &&
+      (data.selected === null || (selectedId && validEditorIdentity(data.selected) && data.selected.id === selectedId));
+  }
+
+  async function loadPackages({ resetPage = false, selectedId = '', preserveSnapshot = false } = {}) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+    if (resetPage) {
+      packagePage = 1;
+    }
+    const generation = ++listGeneration;
+    const requestedPage = packagePage;
+    const query = windowQuery(selectedId, preserveSnapshot);
+    packagesAvailable = false;
+    lastConfirmedWindow = null;
+    setListState('Loading services…', true);
     try {
-      // Load from MongoDB API
-      const data = await api(activeOnly ? '/api/admin/packages?state=active' : '/api/admin/packages');
-      if (!Array.isArray(data.items)) {
+      const data = await api(`/api/admin/packages?${query.toString()}`);
+      if (generation !== listGeneration) {
+        return null;
+      }
+      if (!confirmedWindow(data, selectedId, requestedPage, query.get('snapshot'))) {
         throw new Error('Service list could not be confirmed');
       }
-      allPackages = data.items;
+      currentPackages = data.items;
+      packagePage = data.page;
+      listSnapshot = data.snapshot;
       packagesAvailable = true;
-      applyFiltersAndRender();
+      lastConfirmedWindow = data;
+      renderPackages(data);
+      setListState(data.restarted ? 'Services changed. Showing the first page.' : '', false);
+      return data;
     } catch (err) {
+      if (generation !== listGeneration) {
+        return null;
+      }
+      currentPackages = [];
       packagesAvailable = false;
+      lastConfirmedWindow = null;
+      setListState('Services could not be loaded. Change a filter or refresh to retry.', false);
       console.error('Failed to load services:', err);
       if (typeof Toast !== 'undefined') {
         Toast.error(`Failed to load services: ${err.message}`);
       }
+      return null;
     }
   }
 
-  function applyFiltersAndRender(options) {
-    // A new search or filter starts again at page 1; saving or deleting a package keeps the page
-    if (options && options.resetPage === true) {
-      packagePage = 1;
-    }
-    let filtered = allPackages;
-
-    // Apply test data filter
-    if (currentFilter === 'test') {
-      filtered = filtered.filter(pkg => pkg.isTest === true);
-    } else if (currentFilter === 'real') {
-      filtered = filtered.filter(pkg => !pkg.isTest);
-    }
-
-    if (supplierFilterId) {
-      filtered = filtered.filter(pkg => pkg.supplierId === supplierFilterId);
-    }
-    showSupplierFilterNote();
-
-    // Apply search filter if present
-    const searchInput = document.getElementById('searchInput');
-    if (searchInput?.value.trim()) {
-      const query = searchInput.value.toLowerCase();
-      filtered = filtered.filter(
-        pkg =>
-          (pkg.title && pkg.title.toLowerCase().includes(query)) ||
-          (pkg.description && pkg.description.toLowerCase().includes(query))
-      );
-    }
-
-    renderPackages(filtered);
+  function queueSearch() {
+    // Disable old rows immediately. Even an in-flight response which wins the
+    // network race before the debounce ends belongs to the previous filter.
+    clearTimeout(searchTimer);
+    listGeneration++;
+    packagePage = 1;
+    packagesAvailable = false;
+    lastConfirmedWindow = null;
+    setListState('Loading services…', true);
+    searchTimer = setTimeout(() => loadPackages({ resetPage: true }), 250);
   }
 
   function showSupplierFilterNote() {
@@ -108,26 +192,22 @@
    *   ?id=ID           that package's Edit form
    * @returns {void} Nothing.
    */
-  function applyDeepLink() {
-    const params = new URLSearchParams(window.location.search);
+  function applyDeepLink([windowResult]) {
     const supplierId = params.get('supplierId');
     const packageId = params.get('id');
-    if (supplierId) {
-      supplierFilterId = supplierId;
-      applyFiltersAndRender({ resetPage: true });
-      if (params.get('add') === '1') {
-        document.getElementById('addPackageBtn').click();
-        document.getElementById('packageSupplierId').value = supplierId;
-      }
+    showSupplierFilterNote();
+    if (supplierId && params.get('add') === '1') {
+      document.getElementById('addPackageBtn').click();
+      document.getElementById('packageSupplierId').value = supplierId;
     }
     if (packageId) {
       const status = document.getElementById('linkedServiceStatus');
-      if (!packagesAvailable) {
+      if (!windowResult || windowResult !== lastConfirmedWindow) {
         status.textContent = 'This service could not be loaded. Refresh to retry.';
-      } else if (!allPackages.some(pkg => pkg.id === packageId)) {
+      } else if (!windowResult.selected) {
         status.textContent = 'This service was not found. It may have been deleted.';
       } else {
-        window.editPackage(packageId);
+        openPackageEditor(windowResult.selected);
       }
     }
   }
@@ -158,7 +238,7 @@
     });
   }
 
-  function renderPackages(packages) {
+  function renderPackages({ items, total, baseTotal }) {
     const container = document.getElementById('packagesContainer');
     if (!container) {
       return;
@@ -169,27 +249,25 @@
       window.AdminPager.mount({
         after: container,
         onChange(page) {
-          packagePage = page;
-          applyFiltersAndRender();
+          if (packagesAvailable) {
+            packagePage = page;
+            loadPackages({ preserveSnapshot: true });
+          }
         },
       });
 
-    if (!packages.length) {
+    if (!items.length) {
       container.innerHTML = '<p class="small">No services found.</p>';
       packagePager.update({ page: 1, size: PACKAGE_PAGE_SIZE, total: 0, noun: 'services' });
       return;
     }
-    const total = packages.length;
-    packagePage = window.AdminPager.range(packagePage, PACKAGE_PAGE_SIZE, total).page;
-    const pageRows = window.AdminPager.slice(packages, packagePage, PACKAGE_PAGE_SIZE);
-
     let html =
       '<table class="table" role="table" aria-label="Services list"><thead role="rowgroup"><tr role="row">';
     html +=
       '<th role="columnheader" scope="col">Image</th><th role="columnheader" scope="col">Title</th><th role="columnheader" scope="col">Price</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Actions</th>';
     html += '</tr></thead><tbody role="rowgroup">';
 
-    pageRows.forEach(pkg => {
+    items.forEach(pkg => {
       html += '<tr role="row">';
       html += `<td role="cell"><img src="${escapeHtml(
         pkg.image || PLACEHOLDER_IMAGE
@@ -212,22 +290,19 @@
       }
       html += '</td>';
       html += '<td role="cell">';
-      html += `<button class="ef-cta btn btn-primary btn-small" data-action="editPackage" data-id="${
-        pkg.id
-      }">Edit</button> `;
+      const idAttribute = escapeAttribute(pkg.id);
+      html += `<button class="ef-cta btn btn-primary btn-small" data-action="editPackage" data-id="${idAttribute}">Edit</button> `;
       html += `<button class="ef-cta btn btn-small ${
         pkg.approved ? 'btn-secondary' : 'btn-primary'
-      }" data-action="toggleApproval" data-id="${pkg.id}" data-param="${!pkg.approved}">${
+      }" data-action="toggleApproval" data-id="${idAttribute}" data-param="${!pkg.approved}">${
         pkg.approved ? 'Unapprove' : 'Approve'
       }</button> `;
       html += `<button class="ef-cta btn btn-small ${
         pkg.featured ? 'btn-secondary' : 'btn-primary'
-      }" data-action="toggleFeatured" data-id="${pkg.id}" data-param="${!pkg.featured}">${
+      }" data-action="toggleFeatured" data-id="${idAttribute}" data-param="${!pkg.featured}">${
         pkg.featured ? 'Unfeature' : 'Feature'
       }</button> `;
-      html += `<button class="ef-cta btn btn-danger btn-small" data-action="deletePackage" data-id="${
-        pkg.id
-      }">Delete</button>`;
+      html += `<button class="ef-cta btn btn-danger btn-small" data-action="deletePackage" data-id="${idAttribute}">Delete</button>`;
       html += '</td>';
       html += '</tr>';
     });
@@ -238,7 +313,7 @@
       page: packagePage,
       size: PACKAGE_PAGE_SIZE,
       total,
-      noun: total === allPackages.length ? 'services' : 'matching services',
+      noun: total === baseTotal ? 'services' : 'matching services',
     });
   }
 
@@ -438,14 +513,17 @@
    * the existing URL will be used to preserve the image.
    */
   window.editPackage = function (id) {
-    const pkg = allPackages.find(p => p.id === id);
+    const pkg = packagesAvailable && currentPackages.find(p => p.id === id);
     if (!pkg) {
       if (typeof Toast !== 'undefined') {
         Toast.error('Service not found');
       }
       return;
     }
+    openPackageEditor(pkg);
+  };
 
+  function openPackageEditor(pkg) {
     activeDraft = { imageUrl: pkg.image };
     resetImageSelectionError();
     document.getElementById('imageFileInput').value = '';
@@ -469,7 +547,7 @@
 
     document.getElementById('packageFormSection').style.display = 'block';
     scrollToForm();
-  };
+  }
 
   function requireServiceReceipt(receipt, id, expected = {}, created = false) {
     const pkg = receipt?.package;
@@ -832,9 +910,7 @@
   });
 
   // Search functionality
-  document.getElementById('searchInput').addEventListener('input', () => {
-    applyFiltersAndRender({ resetPage: true });
-  });
+  document.getElementById('searchInput').addEventListener('input', queueSearch);
 
   // Test data filter functionality
   document.querySelectorAll('.filter-btn').forEach(btn => {
@@ -850,7 +926,7 @@
       chosen.classList.add('active');
       chosen.setAttribute('aria-pressed', 'true');
 
-      applyFiltersAndRender({ resetPage: true });
+      loadPackages({ resetPage: true });
     });
   });
 
@@ -863,13 +939,14 @@
     setupImageUpload();
     loadImageUploadPolicy();
     // Both lists are needed before a link from another page can pick a supplier or a package
-    Promise.all([loadPackages(), loadSuppliers()]).then(applyDeepLink);
+    Promise.all([loadPackages({ selectedId: params.get('id') || '' }), loadSuppliers()]).then(applyDeepLink);
 
     const clearSupplierFilter = document.getElementById('supplierFilterClear');
     if (clearSupplierFilter) {
       clearSupplierFilter.addEventListener('click', () => {
         supplierFilterId = null;
-        applyFiltersAndRender({ resetPage: true });
+        showSupplierFilterNote();
+        loadPackages({ resetPage: true });
       });
     }
 
@@ -887,6 +964,9 @@
 
       const id = target.getAttribute('data-id');
       const param = target.getAttribute('data-param');
+      if (!packagesAvailable) {
+        return;
+      }
 
       switch (action) {
         case 'editPackage':

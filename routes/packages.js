@@ -23,6 +23,7 @@ const {
   invalidateConfirmedPackageChange,
   writeFlatPackageAudit,
 } = require('../services/adminPackagePersistence.service');
+const { readServiceEditorWindow } = require('../services/adminServiceEditorWindow.service');
 const router = express.Router();
 
 // Keep eventTypes on the wire so existing records and API clients remain readable.
@@ -1162,10 +1163,16 @@ router.put(
  * GET /api/admin/packages
  * List all packages (admin only)
  */
-router.get('/admin/packages', applyAuthRequired, applyRoleRequired('admin'), async (_req, res) => {
+router.get('/admin/packages', applyAuthRequired, applyRoleRequired('admin'), async (req, res) => {
   try {
-    res.json({ items: await dbUnified.read('packages') });
+    if (req.query.view === 'editor-window') {
+      return res.json(await readServiceEditorWindow(dbUnified, req.query));
+    }
+    return res.json({ items: await dbUnified.read('packages') });
   } catch (error) {
+    if (req.query.view === 'editor-window' && error.status === 400) {
+      return res.status(400).json({ error: 'Invalid service window request' });
+    }
     logger.error('Error reading packages for admin:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }

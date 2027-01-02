@@ -36,10 +36,21 @@ for (const width of [320, 1440]) {
         return route.fulfill({ json: { csrfToken: 'fixture' } });
       if (url.pathname === '/api/admin/suppliers')
         return route.fulfill({ json: { items: [{ id: 'fixture', name: 'Fixture trade' }] } });
-      if (url.pathname === '/api/admin/packages') return route.fulfill({ json: { items: [] } });
+      if (url.pathname === '/api/admin/packages') {
+        if (url.searchParams.get('view') === 'editor-window') {
+          return route.fulfill({ json: {
+            items: [], total: 0, baseTotal: 0, page: 1, pages: 1, limit: 50,
+            snapshot: 'a'.repeat(64), restarted: false, selected: null,
+          } });
+        }
+        // Content Manager still consumes the unchanged default featured list.
+        return route.fulfill({ json: { items: [] } });
+      }
       return route.fulfill({ json: [] });
     });
     await page.goto(`${origin}/admin-packages`);
+    await expect(page.locator('.admin-pager__label')).toHaveText('No services');
+    await expect(page.locator('#serviceWindowStatus')).toBeHidden();
     await expect(page.locator('#servicesFeatureHelp')).toBeVisible();
     await expect(page.locator('#servicesFeatureHelp')).toHaveText(
       'Feature prioritises category listings; homepage sponsorship is plan-based.'

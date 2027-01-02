@@ -50,8 +50,13 @@ beforeAll(() => {
 describe('Admin Regression — Empty-State Table Rendering', () => {
   it('admin-packages-init shows empty state when no packages', () => {
     // The JS should guard against undefined/empty data gracefully
-    expect(packagesInitContent).toContain('Array.isArray(data.items)');
-    expect(packagesInitContent).toContain('allPackages = data.items;');
+    expect(packagesInitContent).toContain('validWindowRows(data?.items)');
+    expect(packagesInitContent).toContain('Array.isArray(rows)');
+    expect(packagesInitContent).toContain('ids.has(row.id)');
+    expect(packagesInitContent).toContain('validWindowCounts(data, requestedPage)');
+    expect(packagesInitContent).toContain('currentPackages = data.items;');
+    expect(packagesInitContent).toContain("if (!items.length)");
+    expect(packagesInitContent).toContain('Services could not be loaded');
   });
 
   it('admin-photos-init shows empty state when no pending photos', () => {
@@ -175,7 +180,9 @@ describe('Admin Regression — Badge & Button Render Consistency', () => {
 describe('Admin Regression — Route Error Resilience', () => {
   it('GET /packages has try/catch error handler', () => {
     const idx = adminContent.indexOf("router.get('/packages'");
-    const section = adminContent.substring(idx, idx + 800);
+    const end = adminContent.indexOf("router.get('/packages/image-upload-policy'", idx);
+    expect(end).toBeGreaterThan(idx);
+    const section = adminContent.slice(idx, end);
     expect(section).toContain('try {');
     expect(section).toContain('catch');
     expect(section).toContain('status(500)');
